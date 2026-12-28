@@ -208,13 +208,55 @@ async function hashPw(pw){
     return Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,"0")}).join("");
   }catch(e){var h=0;for(var i=0;i<pw.length;i++){h=(h*31+pw.charCodeAt(i))>>>0}return "x"+h.toString(16)}
 }
+var SEED_SECTIONS=[
+  {id:"sec-cashiers",name:"Cashiers",dutyHours:9},
+  {id:"sec-csd",name:"CSD",dutyHours:9},
+  {id:"sec-security",name:"Security",dutyHours:9},
+  {id:"sec-supervisors",name:"Supervisors",dutyHours:9},
+  {id:"sec-packing",name:"Packing Staff",dutyHours:10}
+];
+/* Seeded staff list provided by Nizam (name, staffId, section). Empty staffId = no ID yet. */
+var SEED_STAFF=[
+  ["ZAINAB","64081","Cashiers"],["YASRI","64082","Cashiers"],["ELHAM","64534","Cashiers"],
+  ["KIFAH","79515","Cashiers"],["ZAHRA","310581","Cashiers"],["AL ANOOD","320120","Cashiers"],
+  ["HANEEN SAMI","320445","Cashiers"],["SAMAR","320705","Cashiers"],["REHMA","332275","Cashiers"],
+  ["SUHA","333729","Cashiers"],["SALAH","64084","Cashiers"],["QUSSAI","84100","Cashiers"],
+  ["ABDLLAH","80971","Cashiers"],["MAJID","320126","Cashiers"],["ASHRAF","320696","Cashiers"],
+  ["SULIMAN","320444","Cashiers"],["ALI","332260","Cashiers"],["AHMAD","333732","Cashiers"],
+  ["MUHAMMED","","Cashiers"],
+  ["ABDULLAH","64527","CSD"],["JURIR","76536","CSD"],["MALAK","320155","CSD"],["AZZA","61619","CSD"],
+  ["MOHD ABDULLAH","319047","Security"],["MHD HAROON","306825","Security"],["HASAN","302944","Security"],
+  ["ABDULLAH SULAIM","79517","Security"],["KHALID","300225","Security"],
+  ["KHALID","80475","Supervisors"],["HUDHA","310821","Supervisors"],["AKSHAY","61037","Supervisors"],
+  ["NIZAMUDDIN","302441","Supervisors"],["VIPIN","70863","Supervisors"],
+  ["SANDESH","68027","Packing Staff"],["AMEENUL","304531","Packing Staff"],["PAHAL","307329","Packing Staff"],
+  ["ASLAM","307540","Packing Staff"],["PEMBA","307331","Packing Staff"],["ABID","303798","Packing Staff"],
+  ["MUHYADHEEN","","Packing Staff"],["SHIHABUDHEEN","","Packing Staff"]
+];
+function dispId(s){return s&&s.staffId?String(s.staffId):"—"}
+function mergeSeed(){
+  if(state.seededStaffV1)return;
+  if(!Array.isArray(state.sections))state.sections=[];
+  if(!Array.isArray(state.staff))state.staff=[];
+  SEED_SECTIONS.forEach(function(seed){
+    var exists=state.sections.some(function(sec){return String(sec.name).toLowerCase()===seed.name.toLowerCase()});
+    if(!exists)state.sections.push({id:seed.id,name:seed.name,dutyHours:seed.dutyHours});
+  });
+  SEED_STAFF.forEach(function(row){
+    var name=row[0],sid=row[1],secName=row[2];
+    var exists=state.staff.some(function(s){
+      return String(s.name).trim().toLowerCase()===name.toLowerCase()&&String(s.staffId||"").trim().toLowerCase()===sid.toLowerCase();
+    });
+    if(exists)return;
+    var sec=state.sections.find(function(x){return String(x.name).toLowerCase()===secName.toLowerCase()});
+    state.staff.push({id:uid(),name:name,staffId:sid,sectionId:sec?sec.id:"",phone:"",joiningDate:"",dutyOverride:"",notes:"",active:true});
+  });
+  state.seededStaffV1=true;
+}
 async function defaultState(){
   return {
     admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true}],
-    sections:[
-      {id:"sec-cashiers",name:"Cashiers",dutyHours:9},
-      {id:"sec-packing",name:"Packing Staff",dutyHours:10}
-    ],
+    sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours}}),
     staff:[],movements:[],approvals:[],audit:[],
     settings:{breakLimitMins:60,managers:[]}
   };
@@ -222,7 +264,8 @@ async function defaultState(){
 async function load(){
   var raw=null;try{raw=localStorage.getItem(KEY)}catch(e){}
   if(raw){try{state=JSON.parse(raw)}catch(e){state=null}}
-  if(!state||!state.admins){state=await defaultState();save()}
+  if(!state||!state.admins)state=await defaultState();
+  mergeSeed();save();
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 function audit(action,detail){
@@ -308,9 +351,9 @@ function refreshFilters(){
   var secOpts='<option value="">All sections</option>'+state.sections.map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+"</option>"}).join("");
   document.getElementById("sectionFilter").innerHTML=secOpts;
   document.getElementById("rSection").innerHTML=secOpts;
-  var staffOpts='<option value="">All staff</option>'+state.staff.filter(function(s){return s.active!==false}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(s.staffId)+")</option>"}).join("");
+  var staffOpts='<option value="">All staff</option>'+state.staff.filter(function(s){return s.active!==false}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(dispId(s))+")</option>"}).join("");
   document.getElementById("rStaff").innerHTML=staffOpts;
-  document.getElementById("mStaff").innerHTML=state.staff.filter(function(s){return s.active!==false}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(s.staffId)+")</option>"}).join("")||'<option value="">No staff yet — add in Admin Panel</option>';
+  document.getElementById("mStaff").innerHTML=state.staff.filter(function(s){return s.active!==false}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(dispId(s))+")</option>"}).join("")||'<option value="">No staff yet — add in Admin Panel</option>';
   var mgr=state.settings.managers;
   document.getElementById("waManager").innerHTML='<option value="">WhatsApp: choose chat</option>'+mgr.map(function(m,i){return '<option value="'+i+'">'+esc(m.name)+" ("+esc(m.phone)+")</option>"}).join("");
 }
@@ -367,7 +410,7 @@ function renderDashboard(){
     var statusLabel=om?("On "+om.type.charAt(0).toUpperCase()+om.type.slice(1)):"On Duty";
     var head='<div class="row" style="justify-content:space-between"><div class="row"><div class="avatar">'+esc(initials(s.name))+'</div>'+
       '<div><div class="name">'+esc(s.name)+(over?' <span class="badge over">🔴 OVER BREAK</span>':"")+'</div>'+
-      '<div class="meta">ID: '+esc(s.staffId)+" • "+esc(sec.name)+" • Duty "+duty+"h</div></div></div>"+
+      '<div class="meta">ID: '+esc(dispId(s))+" • "+esc(sec.name)+" • Duty "+duty+"h</div></div></div>"+
       '<span class="badge '+status+'">'+statusLabel+"</span></div>";
     var mid="";
     if(om){
@@ -483,7 +526,7 @@ function renderReport(){
   var d=reportData();
   var th="<tr><th>Staff</th><th>ID</th><th>Section</th><th>Duty</th><th>Break</th><th>Prayer</th><th>Other</th><th>Status</th></tr>";
   document.getElementById("totalsTable").innerHTML=th+(d.totals.length?d.totals.map(function(t){
-    return '<tr class="'+(t.over?"overrow":"")+'"><td>'+esc(t.staff.name)+"</td><td>"+esc(t.staff.staffId)+"</td><td>"+esc(t.section)+
+    return '<tr class="'+(t.over?"overrow":"")+'"><td>'+esc(t.staff.name)+"</td><td>"+esc(dispId(t.staff))+"</td><td>"+esc(t.section)+
       "</td><td>"+t.duty+"h</td><td>"+fmtDur(t.breakMins)+"</td><td>"+fmtDur(t.prayerMins)+"</td><td>"+fmtDur(t.otherMins)+
       "</td><td>"+(t.over?"🔴 Over break":"OK")+"</td></tr>";
   }).join(""):'<tr><td colspan="8" class="empty">No staff.</td></tr>');
@@ -545,7 +588,7 @@ function downloadBlob(content,type,filename){
 function reportRows(){
   var d=reportData();
   var rows=[["Staff","Staff ID","Section","Duty Hours","Break","Prayer","Other","Over Break"]];
-  d.totals.forEach(function(t){rows.push([t.staff.name,t.staff.staffId,t.section,t.duty,fmtDur(t.breakMins),fmtDur(t.prayerMins),fmtDur(t.otherMins),t.over?"YES":"No"])});
+  d.totals.forEach(function(t){rows.push([t.staff.name,dispId(t.staff),t.section,t.duty,fmtDur(t.breakMins),fmtDur(t.prayerMins),fmtDur(t.otherMins),t.over?"YES":"No"])});
   rows.push([]);rows.push(["Date","Staff","Type","Went","Came Back","Duration","Note","Entered By"]);
   d.entries.forEach(function(m){var s=staffById(m.staffId)||{name:""};
     rows.push([fmtDate(m.outAt),s.name,m.type,fmtTime(m.outAt),fmtTime(m.inAt),m.inAt?fmtDur(durMins(m.outAt,m.inAt)):"Still out",m.note||"",m.by||""])});
@@ -578,7 +621,7 @@ function shareWhatsApp(){
   var lines=["*Staff Break Time Report*",
     d.range.period+" • "+fmtDate(d.range.from.toISOString())+" to "+fmtDate(d.range.to.toISOString()),""];
   d.totals.forEach(function(t){
-    lines.push((t.over?"🔴 ":"• ")+t.staff.name+" ("+t.staff.staffId+") — Break "+fmtDur(t.breakMins)+", Prayer "+fmtDur(t.prayerMins)+", Other "+fmtDur(t.otherMins)+(t.over?" — OVER BREAK":""));
+    lines.push((t.over?"🔴 ":"• ")+t.staff.name+" ("+dispId(t.staff)+") — Break "+fmtDur(t.breakMins)+", Prayer "+fmtDur(t.prayerMins)+", Other "+fmtDur(t.otherMins)+(t.over?" — OVER BREAK":""));
   });
   if(!d.totals.length)lines.push("No staff data.");
   var idx=document.getElementById("waManager").value;
@@ -619,7 +662,7 @@ function renderAdmin(){
   if(!state.staff.length)html+='<tr><td colspan="8" class="empty">No staff yet. Click Add Staff.</td></tr>';
   state.staff.forEach(function(s){
     var sec=sectionOf(s);
-    html+="<tr><td>"+esc(s.name)+"</td><td>"+esc(s.staffId)+"</td><td>"+esc(sec.name)+"</td><td>"+
+    html+="<tr><td>"+esc(s.name)+"</td><td>"+esc(dispId(s))+"</td><td>"+esc(sec.name)+"</td><td>"+
       (s.dutyOverride?Number(s.dutyOverride):sec.dutyHours)+"h</td><td>"+esc(s.phone||"")+"</td><td>"+esc(s.joiningDate||"")+
       "</td><td>"+(s.active===false?"Inactive":"Active")+"</td>"+
       '<td><button class="btn ghost sm" onclick="staffForm(\''+s.id+'\')">Edit</button> '+
@@ -673,7 +716,7 @@ function staffForm(id){
   var s=id?staffById(id):{name:"",staffId:"",sectionId:state.sections[0]?state.sections[0].id:"",phone:"",joiningDate:"",notes:"",dutyOverride:""};
   openModal("<h2>"+(id?"✏️ Edit Staff":"➕ Add Staff")+"</h2>"+
     '<label>Name *</label><input id="fName" value="'+esc(s.name)+'">'+
-    '<label>Staff ID * (unique)</label><input id="fStaffId" value="'+esc(s.staffId)+'">'+
+    '<label>Staff ID (unique, leave blank if no ID)</label><input id="fStaffId" value="'+esc(s.staffId||"")+'">'+
     '<label>Section</label><select id="fSection">'+state.sections.map(function(sec){return '<option value="'+sec.id+'"'+(s.sectionId===sec.id?" selected":"")+">"+esc(sec.name)+" ("+sec.dutyHours+"h duty)</option>"}).join("")+"</select>"+
     '<label>Phone</label><input id="fPhone" value="'+esc(s.phone||"")+'">'+
     '<label>Joining date</label><input id="fJoin" type="date" value="'+esc(s.joiningDate||"")+'">'+
@@ -684,14 +727,14 @@ function staffForm(id){
 }
 function saveStaff(id){
   var name=document.getElementById("fName").value.trim(),sid=document.getElementById("fStaffId").value.trim();
-  if(!name||!sid){alert("Name and Staff ID are required.");return}
-  var dup=state.staff.find(function(s){return s.id!==id&&String(s.staffId).toLowerCase()===sid.toLowerCase()});
+  if(!name){alert("Name is required.");return}
+  var dup=sid?state.staff.find(function(s){return s.id!==id&&String(s.staffId||"").trim().toLowerCase()===sid.toLowerCase()}):null;
   if(dup){alert("Staff ID already used by "+dup.name+". Staff ID must be unique.");return}
   var data={name:name,staffId:sid,sectionId:document.getElementById("fSection").value,
     phone:document.getElementById("fPhone").value.trim(),joiningDate:document.getElementById("fJoin").value,
     dutyOverride:document.getElementById("fDuty").value,notes:document.getElementById("fNotes").value.trim()};
-  if(id){Object.assign(staffById(id),data);audit("Staff edited",name+" ("+sid+")")}
-  else{data.id=uid();data.active=true;state.staff.push(data);audit("Staff added",name+" ("+sid+")")}
+  if(id){Object.assign(staffById(id),data);audit("Staff edited",name+" ("+(sid||"—")+")")}
+  else{data.id=uid();data.active=true;state.staff.push(data);audit("Staff added",name+" ("+(sid||"—")+")")}
   save();closeModal();refreshFilters();renderAll();
 }
 function toggleStaff(id){var s=staffById(id);s.active=s.active===false?true:false;audit(s.active?"Staff activated":"Staff deactivated",s.name);save();refreshFilters();renderAll()}
