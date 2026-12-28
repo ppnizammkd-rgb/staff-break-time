@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Staff Break Time — Retail &amp; Wholesale</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b1226;--card:#ffffff;--ink:#16213c;--muted:#64748b;--blue:#2563eb;--teal:#0d9488;--amber:#d97706;--violet:#7c3aed;--red:#dc2626;--green:#16a34a;--line:#e2e8f0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:radial-gradient(1100px 550px at 15% -10%,#1d4ed8 0%,transparent 55%),radial-gradient(900px 500px at 105% 0%,#0d9488 0%,transparent 50%),linear-gradient(160deg,#0b1226,#111c3f 60%,#0b1226);min-height:100vh;color:var(--ink);padding:18px 14px 40px}
+.wrap{max-width:1180px;margin:0 auto}
+header.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;color:#fff;margin:6px 2px 18px}
+.brand{display:flex;gap:14px;align-items:center}
+.logo{width:56px;height:56px;border-radius:16px;background:linear-gradient(145deg,#38bdf8,#2563eb 55%,#1e3a8a);display:grid;place-items:center;font-size:28px;box-shadow:0 14px 28px rgba(0,0,0,.45),inset 0 2px 3px rgba(255,255,255,.55),inset 0 -6px 10px rgba(0,0,0,.35);transform:perspective(500px) rotateX(8deg) rotateY(-10deg)}
+h1{font-size:26px;letter-spacing:.2px;text-shadow:0 2px 8px rgba(0,0,0,.5)}
+.sub{color:#bfdbfe;font-size:13px;margin-top:2px}
+.clockbox{text-align:right;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.22);border-radius:16px;padding:10px 16px;backdrop-filter:blur(6px);box-shadow:0 10px 24px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35)}
+.clockbox .t{font-size:24px;font-weight:800}
+.clockbox .d{font-size:12px;color:#bfdbfe}
+.card{background:linear-gradient(180deg,#ffffff,#f1f5f9);border-radius:20px;padding:20px;box-shadow:0 22px 44px rgba(0,0,0,.42),inset 0 1px 0 #fff;margin-bottom:18px;border:1px solid rgba(255,255,255,.7)}
+.card h2{font-size:18px;margin-bottom:12px}
+.card h3{font-size:15px;margin:16px 0 8px}
+label{font-size:13px;font-weight:600;color:#334155;display:block;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:11px 12px;border:1.5px solid #cbd5e1;border-radius:12px;font-size:15px;background:#fff;box-shadow:inset 0 2px 4px rgba(15,23,42,.06)}
+input:focus,select:focus,textarea:focus{outline:2px solid #93c5fd;border-color:var(--blue)}
+.btn{display:inline-block;border:none;cursor:pointer;font-weight:700;font-size:14px;padding:11px 18px;border-radius:13px;color:#fff;background:linear-gradient(180deg,#3b82f6,#1d4ed8);box-shadow:0 8px 16px rgba(37,99,235,.4),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -3px 0 rgba(0,0,0,.22);transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translateY(2px);box-shadow:0 3px 8px rgba(37,99,235,.4)}
+.btn.teal{background:linear-gradient(180deg,#14b8a6,#0f766e);box-shadow:0 8px 16px rgba(13,148,136,.4),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -3px 0 rgba(0,0,0,.22)}
+.btn.amber{background:linear-gradient(180deg,#f59e0b,#b45309);box-shadow:0 8px 16px rgba(217,119,6,.4),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -3px 0 rgba(0,0,0,.22)}
+.btn.violet{background:linear-gradient(180deg,#8b5cf6,#6d28d9);box-shadow:0 8px 16px rgba(124,58,237,.4),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -3px 0 rgba(0,0,0,.22)}
+.btn.green{background:linear-gradient(180deg,#22c55e,#15803d);box-shadow:0 8px 16px rgba(22,163,74,.4),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -3px 0 rgba(0,0,0,.22)}
+.btn.red{background:linear-gradient(180deg,#ef4444,#b91c1c);box-shadow:0 8px 16px rgba(220,38,38,.4),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -3px 0 rgba(0,0,0,.22)}
+.btn.ghost{background:linear-gradient(180deg,#f8fafc,#e2e8f0);color:#1e293b;box-shadow:0 6px 12px rgba(15,23,42,.15),inset 0 1px 0 #fff,inset 0 -3px 0 rgba(0,0,0,.12)}
+.btn.sm{padding:8px 12px;font-size:13px;border-radius:10px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.row>*{flex:0 1 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+nav.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+nav.tabs button{border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#e0eaff;font-weight:700;padding:10px 18px;border-radius:999px;cursor:pointer;backdrop-filter:blur(6px)}
+nav.tabs button.on{background:linear-gradient(180deg,#fff,#dbeafe);color:#1e3a8a;box-shadow:0 8px 18px rgba(0,0,0,.35)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:18px}
+.stat{background:linear-gradient(160deg,#fff,#e8eefc);border-radius:18px;padding:16px;text-align:center;box-shadow:0 16px 30px rgba(0,0,0,.38),inset 0 1px 0 #fff;transform:perspective(600px) rotateX(4deg)}
+.stat .n{font-size:30px;font-weight:900}
+.stat .l{font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.6px}
+.stat.red .n{color:var(--red)}
+.staffcard{background:linear-gradient(165deg,#ffffff,#eef2ff);border-radius:20px;padding:18px;box-shadow:0 18px 34px rgba(0,0,0,.4),inset 0 1px 0 #fff;border-top:6px solid var(--blue);transform:perspective(800px) rotateX(2deg)}
+.staffcard.out-break{border-top-color:var(--amber)}
+.staffcard.out-prayer{border-top-color:var(--teal)}
+.staffcard.out-other{border-top-color:var(--violet)}
+.staffcard.over{border:2.5px solid var(--red);border-top:8px solid var(--red);background:linear-gradient(165deg,#fff5f5,#ffe4e6)}
+.avatar{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:900;font-size:19px;background:linear-gradient(145deg,#38bdf8,#1d4ed8);box-shadow:0 8px 16px rgba(37,99,235,.45),inset 0 2px 3px rgba(255,255,255,.6)}
+.name{font-size:17px;font-weight:800}
+.meta{font-size:12.5px;color:var(--muted);margin-top:1px}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:800;color:#fff;background:#64748b}
+.badge.duty{background:var(--green)}.badge.break{background:var(--amber)}.badge.prayer{background:var(--teal)}.badge.other{background:var(--violet)}
+.badge.over{background:var(--red);animation:pulse 1.1s infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
+.timer{font-size:21px;font-weight:900;font-variant-numeric:tabular-nums}
+.timer.over{color:var(--red)}
+.totals{font-size:12.5px;color:#475569;background:rgba(255,255,255,.75);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:10px 0;line-height:1.55}
+.actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.actions .btn{padding:11px 4px;font-size:13px}
+.actions .full{grid-column:1/-1}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:#eff6ff;font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:#1e40af}
+.tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:#fff}
+tr.overrow td{background:#fef2f2;color:#991b1b;font-weight:600}
+.empty{text-align:center;color:var(--muted);padding:26px 10px;font-size:14px}
+.note{font-size:12.5px;color:var(--muted);line-height:1.55}
+.alert{background:#fef2f2;border:1.5px solid #fecaca;color:#991b1b;border-radius:14px;padding:12px 14px;font-weight:700;font-size:14px;margin-bottom:14px}
+.ok{background:#f0fdf4;border:1.5px solid #bbf7d0;color:#166534;border-radius:14px;padding:12px 14px;font-weight:700;font-size:14px;margin-bottom:14px}
+.loginbox{max-width:430px;margin:34px auto}
+.modal{position:fixed;inset:0;background:rgba(2,6,23,.66);display:none;place-items:center;padding:16px;z-index:50}
+.modal.open{display:grid}
+.modal .box{background:linear-gradient(180deg,#fff,#f1f5f9);border-radius:20px;padding:22px;width:100%;max-width:520px;max-height:92vh;overflow:auto;box-shadow:0 30px 60px rgba(0,0,0,.55)}
+footer{color:#93a7d4;font-size:12px;text-align:center;line-height:1.6;margin-top:8px}
+.hidden{display:none!important}
+@media(max-width:560px){h1{font-size:21px}.clockbox .t{font-size:19px}.actions{grid-template-columns:1fr 1fr 1fr}.card{padding:15px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <div class="brand"><div class="logo">🕐</div>
+    <div><h1>Staff Break Time</h1><div class="sub">Retail &amp; Wholesale • Break • Prayer • Duty</div></div>
+  </div>
+  <div class="clockbox"><div class="t" id="clock">--:-- --</div><div class="d" id="clockDate"></div></div>
+</header>
+
+<!-- LOGIN -->
+<section id="loginView" class="card loginbox">
+  <h2>🔐 Login</h2>
+  <div id="loginMsg"></div>
+  <label>Username</label><input id="liUser" autocomplete="username" placeholder="admin">
+  <label>Password</label><input id="liPass" type="password" autocomplete="current-password" placeholder="Password">
+  <div style="height:16px"></div>
+  <button class="btn" style="width:100%" onclick="doLogin()">Login</button>
+  <p class="note" style="margin-top:14px">First login (Main Admin): username <b>admin</b>, password <b>admin123</b>. You will be asked to change the password immediately.</p>
+</section>
+
+<!-- APP -->
+<main id="appView" class="hidden">
+  <div class="row" style="justify-content:space-between;margin-bottom:12px">
+    <div style="color:#dbeafe;font-weight:700" id="whoami"></div>
+    <div class="row">
+      <button class="btn ghost sm" onclick="openChangePassword()">Change Password</button>
+      <button class="btn red sm" onclick="logout()">Logout</button>
+    </div>
+  </div>
+  <nav class="tabs">
+    <button id="tab-dashboard" class="on" onclick="showTab('dashboard')">🏠 Dashboard</button>
+    <button id="tab-manual" onclick="showTab('manual')">✍️ Manual Entry</button>
+    <button id="tab-reports" onclick="showTab('reports')">📊 Reports</button>
+    <button id="tab-admin" onclick="showTab('admin')">🛠️ Admin Panel <span id="pendingBadge"></span></button>
+  </nav>
+  <div id="appMsg"></div>
+
+  <!-- DASHBOARD -->
+  <section id="view-dashboard">
+    <div class="stats" id="stats"></div>
+    <div id="overAlert"></div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Staff Board — Today</h2>
+        <div class="row">
+          <input id="searchBox" placeholder="🔎 Search name or Staff ID" style="width:230px" oninput="renderDashboard()">
+          <select id="sectionFilter" style="width:190px" onchange="renderDashboard()"></select>
+        </div>
+      </div>
+      <div style="height:14px"></div>
+      <div class="grid" id="staffGrid"></div>
+    </div>
+  </section>
+
+  <!-- MANUAL -->
+  <section id="view-manual" class="hidden">
+    <div class="card" style="max-width:640px">
+      <h2>✍️ Manual Time Entry</h2>
+      <p class="note" id="manualNote"></p>
+      <label>Staff</label><select id="mStaff"></select>
+      <label>Type</label>
+      <select id="mType"><option value="break">Break</option><option value="prayer">Prayer</option><option value="other">Other</option></select>
+      <label>Date</label><input id="mDate" type="date">
+      <div class="grid2">
+        <div><label>Going time</label><input id="mOut" type="time"></div>
+        <div><label>Coming back time (optional)</label><input id="mIn" type="time"></div>
+      </div>
+      <label>Note (optional)</label><input id="mNote" placeholder="Reason / details">
+      <div style="height:16px"></div>
+      <button class="btn" onclick="submitManual()">Save Manual Entry</button>
+    </div>
+  </section>
+
+  <!-- REPORTS -->
+  <section id="view-reports" class="hidden">
+    <div class="card">
+      <h2>📊 Reports</h2>
+      <div class="grid2">
+        <div><label>Period</label>
+          <select id="rPeriod" onchange="renderReport()"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></div>
+        <div><label>Date</label><input id="rDate" type="date" onchange="renderReport()"></div>
+        <div><label>Section</label><select id="rSection" onchange="renderReport()"></select></div>
+        <div><label>Staff</label><select id="rStaff" onchange="renderReport()"></select></div>
+      </div>
+      <div style="height:14px"></div>
+      <div class="row">
+        <button class="btn teal sm" onclick="downloadExcel()">⬇ Excel</button>
+        <button class="btn red sm" onclick="downloadPDF()">⬇ PDF</button>
+        <button class="btn ghost sm" onclick="downloadCSV()">⬇ CSV</button>
+        <select id="waManager" style="width:220px"></select>
+        <button class="btn green sm" onclick="shareWhatsApp()">💬 Share to WhatsApp</button>
+      </div>
+      <p class="note" style="margin-top:8px">WhatsApp opens with the report summary ready to send. For PDF/Excel, download the file first, then attach it in WhatsApp.</p>
+      <h3>Totals per staff</h3>
+      <div class="tblwrap"><table id="totalsTable"></table></div>
+      <h3>Entries</h3>
+      <div class="tblwrap"><table id="entriesTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ADMIN -->
+  <section id="view-admin" class="hidden">
+    <div id="adminContent"></div>
+  </section>
+</main>
+
+<footer>
+  Staff Break Time • Retail &amp; Wholesale<br>
+  ⚠️ GitHub Pages version: data is stored in <b>this browser/device only</b> (localStorage). It is not synced across devices. Use the same device/browser for daily noting, and download reports regularly as backup.
+</footer>
+</div>
+
+<!-- MODAL -->
+<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+
+<script>
+"use strict";
+/* ============ State ============ */
+var KEY="staffBreakTime.v1";
+var state=null, me=null;
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+async function hashPw(pw){
+  try{var buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("sbt:"+pw));
+    return Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,"0")}).join("");
+  }catch(e){var h=0;for(var i=0;i<pw.length;i++){h=(h*31+pw.charCodeAt(i))>>>0}return "x"+h.toString(16)}
+}
+async function defaultState(){
+  return {
+    admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true}],
+    sections:[
+      {id:"sec-cashiers",name:"Cashiers",dutyHours:9},
+      {id:"sec-packing",name:"Packing Staff",dutyHours:10}
+    ],
+    staff:[],movements:[],approvals:[],audit:[],
+    settings:{breakLimitMins:60,managers:[]}
+  };
+}
+async function load(){
+  var raw=null;try{raw=localStorage.getItem(KEY)}catch(e){}
+  if(raw){try{state=JSON.parse(raw)}catch(e){state=null}}
+  if(!state||!state.admins){state=await defaultState();save()}
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function audit(action,detail){
+  state.audit.unshift({id:uid(),at:new Date().toISOString(),by:me?me.username:"-",action:action,detail:detail||""});
+  state.audit=state.audit.slice(0,300);
+}
+/* ============ Time helpers (AM/PM only) ============ */
+function fmtTime(iso){
+  if(!iso)return"—";var d=new Date(iso);var h=d.getHours(),m=d.getMinutes();
+  var ap=h>=12?"PM":"AM";var h12=h%12;if(h12===0)h12=12;
+  return h12+":"+(m<10?"0":"")+m+" "+ap;
+}
+function fmtDate(iso){var d=new Date(iso);return d.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})}
+function fmtDur(mins){
+  mins=Math.max(0,Math.round(mins));var h=Math.floor(mins/60),m=mins%60;
+  if(h===0)return m+"m";return h+"h "+(m<10?"0":"")+m+"m";
+}
+function durMins(a,b){return (new Date(b)-new Date(a))/60000}
+function sameDay(iso,ref){var a=new Date(iso),b=ref||new Date();return a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate()}
+function todayInputVal(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function tickClock(){
+  var d=new Date();document.getElementById("clock").textContent=fmtTime(d.toISOString());
+  document.getElementById("clockDate").textContent=d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+}
+setInterval(tickClock,1000);tickClock();
+/* ============ Auth ============ */
+function msg(id,text,cls){var el=document.getElementById(id);if(el)el.innerHTML=text?'<div class="'+(cls||"ok")+'">'+esc(text)+"</div>":""}
+async function doLogin(){
+  var u=document.getElementById("liUser").value.trim().toLowerCase();
+  var p=document.getElementById("liPass").value;
+  var h=await hashPw(p);
+  var found=null;
+  state.admins.forEach(function(a){if(a.username.toLowerCase()===u&&a.pass===h)found=a});
+  if(!found){msg("loginMsg","Wrong username or password.","alert");return}
+  me=found;msg("loginMsg","");
+  document.getElementById("loginView").classList.add("hidden");
+  document.getElementById("appView").classList.remove("hidden");
+  document.getElementById("whoami").textContent="👤 "+me.username+" • "+(me.role==="main"?"Main Admin":"Sub Admin");
+  document.getElementById("mDate").value=todayInputVal();
+  document.getElementById("rDate").value=todayInputVal();
+  refreshFilters();renderAll();
+  if(me.mustChange)openChangePassword(true);
+}
+function logout(){me=null;location.reload()}
+function openModal(html){document.getElementById("modalBox").innerHTML=html;document.getElementById("modal").classList.add("open")}
+function closeModal(){document.getElementById("modal").classList.remove("open")}
+function openChangePassword(forced){
+  openModal("<h2>🔑 "+(forced?"Set your new password":"Change password")+"</h2>"+
+    (forced?'<p class="note">First login: please change the default password now.</p>':"")+
+    '<label>New password</label><input id="np1" type="password" autocomplete="new-password">'+
+    '<label>Confirm new password</label><input id="np2" type="password" autocomplete="new-password">'+
+    '<div style="height:16px"></div><div class="row"><button class="btn" onclick="savePassword()">Save Password</button>'+
+    (forced?"":'<button class="btn ghost" onclick="closeModal()">Cancel</button>')+"</div>");
+}
+async function savePassword(){
+  var a=document.getElementById("np1").value,b=document.getElementById("np2").value;
+  if(a.length<6){alert("Password must be at least 6 characters.");return}
+  if(a!==b){alert("Passwords do not match.");return}
+  if(a==="admin123"){alert("Please choose a different password.");return}
+  me.pass=await hashPw(a);me.mustChange=false;
+  audit("Password changed",me.username);save();closeModal();
+  msg("appMsg","Password changed successfully.");
+}
+function isMain(){return me&&me.role==="main"}
+/* ============ Tabs ============ */
+function showTab(t){
+  ["dashboard","manual","reports","admin"].forEach(function(x){
+    document.getElementById("view-"+x).classList.toggle("hidden",x!==t);
+    document.getElementById("tab-"+x).classList.toggle("on",x===t);
+  });
+  if(t==="dashboard")renderDashboard();
+  if(t==="reports")renderReport();
+  if(t==="admin")renderAdmin();
+  if(t==="manual")renderManual();
+}
+function renderAll(){renderDashboard();renderReport();renderAdmin();renderManual();updatePendingBadge()}
+function updatePendingBadge(){
+  var n=state.approvals.filter(function(a){return a.status==="pending"}).length;
+  document.getElementById("pendingBadge").textContent=(isMain()&&n>0)?"("+n+" pending)":"";
+}
+function refreshFilters(){
+  var secOpts='<option value="">All sections</option>'+state.sections.map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+"</option>"}).join("");
+  document.getElementById("sectionFilter").innerHTML=secOpts;
+  document.getElementById("rSection").innerHTML=secOpts;
+  var staffOpts='<option value="">All staff</option>'+state.staff.filter(function(s){return s.active!==false}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(s.staffId)+")</option>"}).join("");
+  document.getElementById("rStaff").innerHTML=staffOpts;
+  document.getElementById("mStaff").innerHTML=state.staff.filter(function(s){return s.active!==false}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(s.staffId)+")</option>"}).join("")||'<option value="">No staff yet — add in Admin Panel</option>';
+  var mgr=state.settings.managers;
+  document.getElementById("waManager").innerHTML='<option value="">WhatsApp: choose chat</option>'+mgr.map(function(m,i){return '<option value="'+i+'">'+esc(m.name)+" ("+esc(m.phone)+")</option>"}).join("");
+}
+/* ============ Staff helpers ============ */
+function sectionOf(s){return state.sections.find(function(x){return x.id===s.sectionId})||{name:"—",dutyHours:0}}
+function staffById(id){return state.staff.find(function(s){return s.id===id})}
+function openMovement(staffId){return state.movements.find(function(m){return m.staffId===staffId&&!m.inAt})}
+function totalsFor(staffId,from,to){
+  var t={break:0,prayer:0,other:0,count:0};
+  state.movements.forEach(function(m){
+    if(m.staffId!==staffId)return;
+    var out=new Date(m.outAt);
+    if(from&&out<from)return;if(to&&out>to)return;
+    var end=m.inAt?new Date(m.inAt):new Date();
+    t[m.type]+=Math.max(0,(end-out)/60000);t.count++;
+  });
+  return t;
+}
+function initials(name){return name.trim().split(/\s+/).slice(0,2).map(function(w){return w[0].toUpperCase()}).join("")}
+/* ============ Dashboard ============ */
+function renderDashboard(){
+  if(!me)return;
+  var q=(document.getElementById("searchBox").value||"").toLowerCase();
+  var secF=document.getElementById("sectionFilter").value;
+  var active=state.staff.filter(function(s){return s.active!==false});
+  var out={break:0,prayer:0,other:0},overList=[];
+  active.forEach(function(s){
+    var om=openMovement(s.id);if(om)out[om.type]++;
+    var t=totalsFor(s.id,new Date(new Date().setHours(0,0,0,0)),null);
+    if(t.break>state.settings.breakLimitMins)overList.push({s:s,breakMins:t.break});
+  });
+  document.getElementById("stats").innerHTML=
+    stat(active.length,"Total Staff","")+
+    stat(active.length-out.break-out.prayer-out.other,"On Duty","")+
+    stat(out.break,"On Break","")+
+    stat(out.prayer,"On Prayer","")+
+    stat(out.other,"Out — Other","")+
+    stat(overList.length,"🔴 Over Break","red");
+  document.getElementById("overAlert").innerHTML=overList.length?
+    '<div class="alert">🔴 Over-break alert: '+overList.map(function(o){return esc(o.s.name)+" — "+fmtDur(o.breakMins)+" break (limit "+fmtDur(state.settings.breakLimitMins)+")"}).join(" • ")+"</div>":"";
+  var list=active.filter(function(s){
+    if(secF&&s.sectionId!==secF)return false;
+    if(q&&s.name.toLowerCase().indexOf(q)<0&&String(s.staffId).toLowerCase().indexOf(q)<0)return false;
+    return true;
+  });
+  var grid=document.getElementById("staffGrid");
+  if(!list.length){grid.innerHTML='<div class="empty">No staff found. '+(isMain()?"Add staff from the Admin Panel.":"Ask Main Admin to add staff.")+"</div>";return}
+  grid.innerHTML=list.map(function(s){
+    var sec=sectionOf(s),om=openMovement(s.id);
+    var t=totalsFor(s.id,new Date(new Date().setHours(0,0,0,0)),null);
+    var over=t.break>state.settings.breakLimitMins;
+    var duty=s.dutyOverride?Number(s.dutyOverride):sec.dutyHours;
+    var status=om?om.type:"duty";
+    var statusLabel=om?("On "+om.type.charAt(0).toUpperCase()+om.type.slice(1)):"On Duty";
+    var head='<div class="row" style="justify-content:space-between"><div class="row"><div class="avatar">'+esc(initials(s.name))+'</div>'+
+      '<div><div class="name">'+esc(s.name)+(over?' <span class="badge over">🔴 OVER BREAK</span>':"")+'</div>'+
+      '<div class="meta">ID: '+esc(s.staffId)+" • "+esc(sec.name)+" • Duty "+duty+"h</div></div></div>"+
+      '<span class="badge '+status+'">'+statusLabel+"</span></div>";
+    var mid="";
+    if(om){
+      mid='<div style="margin-top:12px"><span class="note">Went at '+fmtTime(om.outAt)+' • </span>'+
+        '<span class="timer'+(over?" over":"")+'" data-timer="'+om.outAt+'">--</span></div>';
+    }
+    var totals='<div class="totals">Today — Break: <b>'+fmtDur(t.break)+"</b> / "+fmtDur(state.settings.breakLimitMins)+
+      " • Prayer: <b>"+fmtDur(t.prayer)+"</b> • Other: <b>"+fmtDur(t.other)+"</b></div>";
+    var acts=om?
+      '<div class="actions"><button class="btn green full" onclick="cameBack(\''+s.id+'\')">✅ Came Back — '+fmtTime(new Date().toISOString())+"</button></div>":
+      '<div class="actions">'+
+      '<button class="btn amber" onclick="goOut(\''+s.id+'\',\'break\')">☕ Break</button>'+
+      '<button class="btn teal" onclick="goOut(\''+s.id+'\',\'prayer\')">🕌 Prayer</button>'+
+      '<button class="btn violet" onclick="goOut(\''+s.id+'\',\'other\')">📌 Other</button></div>';
+    return '<div class="staffcard '+(om?"out-"+om.type:"")+(over?" over":"")+'">'+head+mid+totals+acts+"</div>";
+  }).join("");
+  updateTimers();
+}
+function stat(n,l,cls){return '<div class="stat '+cls+'"><div class="n">'+n+'</div><div class="l">'+l+"</div></div>"}
+function updateTimers(){
+  document.querySelectorAll("[data-timer]").forEach(function(el){
+    var mins=(Date.now()-new Date(el.getAttribute("data-timer")))/60000;
+    el.textContent=fmtDur(mins);
+  });
+}
+setInterval(function(){if(me){updateTimers()}},1000);
+setInterval(function(){if(me&&!document.getElementById("view-dashboard").classList.contains("hidden"))renderDashboard()},60000);
+/* ============ One-click noting ============ */
+function goOut(staffId,type){
+  if(openMovement(staffId)){alert("This staff member is already out. Note Came Back first.");return}
+  var s=staffById(staffId);
+  state.movements.unshift({id:uid(),staffId:staffId,type:type,outAt:new Date().toISOString(),inAt:null,note:"",by:me.username,manual:false});
+  audit("Went out",s.name+" — "+type+" at "+fmtTime(new Date().toISOString()));
+  save();renderDashboard();
+}
+function cameBack(staffId){
+  var om=openMovement(staffId);if(!om)return;
+  om.inAt=new Date().toISOString();om.backBy=me.username;
+  var s=staffById(staffId);
+  audit("Came back",s.name+" — "+om.type+" "+fmtDur(durMins(om.outAt,om.inAt)));
+  save();renderDashboard();
+}
+/* ============ Manual entry & approvals ============ */
+function renderManual(){
+  if(!me)return;
+  document.getElementById("manualNote").textContent=isMain()?
+    "Main Admin manual entries apply directly.":
+    "Sub Admin manual entries need Main Admin approval before they appear in reports.";
+}
+function submitManual(){
+  var staffId=document.getElementById("mStaff").value;
+  if(!staffId){alert("Add staff first in Admin Panel.");return}
+  var date=document.getElementById("mDate").value,out=document.getElementById("mOut").value,inn=document.getElementById("mIn").value;
+  if(!date||!out){alert("Please enter date and going time.");return}
+  var outAt=new Date(date+"T"+out),inAt=inn?new Date(date+"T"+inn):null;
+  if(inAt&&inAt<=outAt){alert("Coming back time must be after going time.");return}
+  var mv={id:uid(),staffId:staffId,type:document.getElementById("mType").value,
+    outAt:outAt.toISOString(),inAt:inAt?inAt.toISOString():null,
+    note:document.getElementById("mNote").value.trim(),by:me.username,manual:true};
+  if(isMain()){
+    state.movements.unshift(mv);
+    audit("Manual entry",staffById(staffId).name+" — "+mv.type+" "+fmtTime(mv.outAt));
+    msg("appMsg","Manual entry saved.");
+  }else{
+    state.approvals.unshift({id:uid(),kind:"manual_entry",payload:mv,requestedBy:me.username,status:"pending",createdAt:new Date().toISOString()});
+    audit("Manual entry requested",staffById(staffId).name+" — "+mv.type);
+    msg("appMsg","Sent to Main Admin for approval.");
+  }
+  save();updatePendingBadge();showTab("dashboard");
+}
+function decideApproval(id,ok){
+  if(!isMain())return;
+  var a=state.approvals.find(function(x){return x.id===id});if(!a||a.status!=="pending")return;
+  a.status=ok?"approved":"rejected";a.decidedBy=me.username;a.decidedAt=new Date().toISOString();
+  if(ok&&a.kind==="manual_entry")state.movements.unshift(a.payload);
+  if(ok&&a.kind==="edit_movement"){
+    var m=state.movements.find(function(x){return x.id===a.payload.id});
+    if(m){m.type=a.payload.type;m.outAt=a.payload.outAt;m.inAt=a.payload.inAt;m.note=a.payload.note}
+  }
+  audit(ok?"Approval approved":"Approval rejected",a.kind+" by "+a.requestedBy);
+  save();renderAll();
+}
+/* ============ Reports ============ */
+function reportRange(){
+  var period=document.getElementById("rPeriod").value;
+  var dval=document.getElementById("rDate").value||todayInputVal();
+  var base=new Date(dval+"T00:00:00");var from,to;
+  if(period==="daily"){from=new Date(base);to=new Date(base);to.setHours(23,59,59,999)}
+  else if(period==="weekly"){from=new Date(base);from.setDate(from.getDate()-from.getDay());to=new Date(from);to.setDate(to.getDate()+6);to.setHours(23,59,59,999)}
+  else{from=new Date(base.getFullYear(),base.getMonth(),1);to=new Date(base.getFullYear(),base.getMonth()+1,0,23,59,59,999)}
+  return{from:from,to:to,period:period};
+}
+function reportData(){
+  var r=reportRange(),secF=document.getElementById("rSection").value,stF=document.getElementById("rStaff").value;
+  var staffList=state.staff.filter(function(s){
+    if(secF&&s.sectionId!==secF)return false;
+    if(stF&&s.id!==stF)return false;
+    return true;
+  });
+  var ids={};staffList.forEach(function(s){ids[s.id]=s});
+  var entries=state.movements.filter(function(m){
+    var out=new Date(m.outAt);return ids[m.staffId]&&out>=r.from&&out<=r.to;
+  }).sort(function(a,b){return new Date(a.outAt)-new Date(b.outAt)});
+  var totals=staffList.map(function(s){
+    var t=totalsFor(s.id,r.from,r.to);var sec=sectionOf(s);
+    return{staff:s,section:sec.name,duty:s.dutyOverride?Number(s.dutyOverride):sec.dutyHours,
+      breakMins:t.break,prayerMins:t.prayer,otherMins:t.other,over:t.break>state.settings.breakLimitMins*(r.period==="daily"?1:1)};
+  });
+  return{range:r,entries:entries,totals:totals};
+}
+function renderReport(){
+  if(!me)return;
+  var d=reportData();
+  var th="<tr><th>Staff</th><th>ID</th><th>Section</th><th>Duty</th><th>Break</th><th>Prayer</th><th>Other</th><th>Status</th></tr>";
+  document.getElementById("totalsTable").innerHTML=th+(d.totals.length?d.totals.map(function(t){
+    return '<tr class="'+(t.over?"overrow":"")+'"><td>'+esc(t.staff.name)+"</td><td>"+esc(t.staff.staffId)+"</td><td>"+esc(t.section)+
+      "</td><td>"+t.duty+"h</td><td>"+fmtDur(t.breakMins)+"</td><td>"+fmtDur(t.prayerMins)+"</td><td>"+fmtDur(t.otherMins)+
+      "</td><td>"+(t.over?"🔴 Over break":"OK")+"</td></tr>";
+  }).join(""):'<tr><td colspan="8" class="empty">No staff.</td></tr>');
+  var eh="<tr><th>Date</th><th>Staff</th><th>Type</th><th>Went</th><th>Came Back</th><th>Duration</th><th>Note</th><th>By</th><th></th></tr>";
+  document.getElementById("entriesTable").innerHTML=eh+(d.entries.length?d.entries.map(function(m){
+    var s=staffById(m.staffId)||{name:"(deleted)",staffId:""};
+    var dur=m.inAt?fmtDur(durMins(m.outAt,m.inAt)):fmtDur((Date.now()-new Date(m.outAt))/60000)+" (still out)";
+    return "<tr><td>"+fmtDate(m.outAt)+"</td><td>"+esc(s.name)+"</td><td>"+esc(m.type)+"</td><td>"+fmtTime(m.outAt)+
+      "</td><td>"+fmtTime(m.inAt)+"</td><td>"+dur+"</td><td>"+esc(m.note||"")+"</td><td>"+esc(m.by||"")+
+      '</td><td><button class="btn ghost sm" onclick="editMovement(\''+m.id+'\')">Edit</button> '+
+      (isMain()?'<button class="btn red sm" onclick="deleteMovement(\''+m.id+'\')">Delete</button>':"")+"</td></tr>";
+  }).join(""):'<tr><td colspan="9" class="empty">No entries in this period.</td></tr>');
+}
+function editMovement(id){
+  var m=state.movements.find(function(x){return x.id===id});if(!m)return;
+  var d=new Date(m.outAt);
+  var dateVal=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  function tv(iso){if(!iso)return"";var x=new Date(iso);return String(x.getHours()).padStart(2,"0")+":"+String(x.getMinutes()).padStart(2,"0")}
+  openModal("<h2>✏️ Edit Entry</h2>"+(isMain()?"":'<p class="note">Your edit needs Main Admin approval.</p>')+
+    '<label>Type</label><select id="eType">'+["break","prayer","other"].map(function(t){return '<option value="'+t+'"'+(m.type===t?" selected":"")+">"+t+"</option>"}).join("")+"</select>"+
+    '<label>Date</label><input id="eDate" type="date" value="'+dateVal+'">'+
+    '<div class="grid2"><div><label>Went</label><input id="eOut" type="time" value="'+tv(m.outAt)+'"></div>'+
+    '<div><label>Came back</label><input id="eIn" type="time" value="'+tv(m.inAt)+'"></div></div>'+
+    '<label>Note</label><input id="eNote" value="'+esc(m.note||"")+'">'+
+    '<div style="height:16px"></div><div class="row"><button class="btn" onclick="saveEditMovement(\''+id+'\')">Save</button>'+
+    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+}
+function saveEditMovement(id){
+  var date=document.getElementById("eDate").value,out=document.getElementById("eOut").value,inn=document.getElementById("eIn").value;
+  if(!date||!out){alert("Date and going time required.");return}
+  var payload={id:id,type:document.getElementById("eType").value,
+    outAt:new Date(date+"T"+out).toISOString(),
+    inAt:inn?new Date(date+"T"+inn).toISOString():null,
+    note:document.getElementById("eNote").value.trim()};
+  if(payload.inAt&&new Date(payload.inAt)<=new Date(payload.outAt)){alert("Coming back must be after going.");return}
+  if(isMain()){
+    var m=state.movements.find(function(x){return x.id===id});
+    if(m){m.type=payload.type;m.outAt=payload.outAt;m.inAt=payload.inAt;m.note=payload.note}
+    audit("Entry edited",id);msg("appMsg","Entry updated.");
+  }else{
+    state.approvals.unshift({id:uid(),kind:"edit_movement",payload:payload,requestedBy:me.username,status:"pending",createdAt:new Date().toISOString()});
+    audit("Entry edit requested",id);msg("appMsg","Edit sent to Main Admin for approval.");
+  }
+  save();closeModal();renderAll();
+}
+function deleteMovement(id){
+  if(!isMain())return;
+  if(!confirm("Delete this entry permanently?"))return;
+  state.movements=state.movements.filter(function(m){return m.id!==id});
+  audit("Entry deleted",id);save();renderAll();
+}
+/* ============ Downloads & WhatsApp ============ */
+function downloadBlob(content,type,filename){
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([content],{type:type}));a.download=filename;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+}
+function reportRows(){
+  var d=reportData();
+  var rows=[["Staff","Staff ID","Section","Duty Hours","Break","Prayer","Other","Over Break"]];
+  d.totals.forEach(function(t){rows.push([t.staff.name,t.staff.staffId,t.section,t.duty,fmtDur(t.breakMins),fmtDur(t.prayerMins),fmtDur(t.otherMins),t.over?"YES":"No"])});
+  rows.push([]);rows.push(["Date","Staff","Type","Went","Came Back","Duration","Note","Entered By"]);
+  d.entries.forEach(function(m){var s=staffById(m.staffId)||{name:""};
+    rows.push([fmtDate(m.outAt),s.name,m.type,fmtTime(m.outAt),fmtTime(m.inAt),m.inAt?fmtDur(durMins(m.outAt,m.inAt)):"Still out",m.note||"",m.by||""])});
+  return{rows:rows,data:d};
+}
+function fileStamp(){return todayInputVal()}
+function downloadCSV(){
+  var r=reportRows();
+  var csv=r.rows.map(function(row){return row.map(function(c){return '"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\r\n");
+  downloadBlob("﻿"+csv,"text/csv","staff-break-report-"+fileStamp()+".csv");
+}
+function downloadExcel(){
+  var r=reportRows();
+  var html="<html><head><meta charset='UTF-8'></head><body><h2>Staff Break Time Report — "+esc(fmtDate(new Date().toISOString()))+"</h2><table border='1'>"+
+    r.rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table></body></html>";
+  downloadBlob(html,"application/vnd.ms-excel","staff-break-report-"+fileStamp()+".xls");
+}
+function downloadPDF(){
+  var r=reportRows();
+  var w=window.open("","_blank");
+  if(!w){alert("Please allow pop-ups to download PDF.");return}
+  w.document.write("<html><head><title>Staff Break Time Report</title><style>body{font-family:Arial}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #999;padding:5px;text-align:left}h2{margin-bottom:4px}</style></head><body>"+
+    "<h2>Staff Break Time Report</h2><p>"+esc(r.data.range.period)+" • "+esc(fmtDate(r.data.range.from.toISOString()))+" to "+esc(fmtDate(r.data.range.to.toISOString()))+"</p><table>"+
+    r.rows.map(function(row,i){return "<tr>"+row.map(function(c){return (i===0?"<th>":"<td>")+esc(c)+(i===0?"</th>":"</td>")}).join("")+"</tr>"}).join("")+
+    "</table><script>window.onload=function(){window.print()}<\/script></body></html>");
+  w.document.close();
+}
+function shareWhatsApp(){
+  var d=reportData();
+  var lines=["*Staff Break Time Report*",
+    d.range.period+" • "+fmtDate(d.range.from.toISOString())+" to "+fmtDate(d.range.to.toISOString()),""];
+  d.totals.forEach(function(t){
+    lines.push((t.over?"🔴 ":"• ")+t.staff.name+" ("+t.staff.staffId+") — Break "+fmtDur(t.breakMins)+", Prayer "+fmtDur(t.prayerMins)+", Other "+fmtDur(t.otherMins)+(t.over?" — OVER BREAK":""));
+  });
+  if(!d.totals.length)lines.push("No staff data.");
+  var idx=document.getElementById("waManager").value;
+  var phone="";
+  if(idx!==""&&state.settings.managers[Number(idx)])phone=state.settings.managers[Number(idx)].phone.replace(/[^0-9]/g,"");
+  var url="https://wa.me/"+phone+"?text="+encodeURIComponent(lines.join("\n"));
+  window.open(url,"_blank");
+}
+/* ============ Admin Panel ============ */
+function renderAdmin(){
+  if(!me)return;
+  updatePendingBadge();
+  var el=document.getElementById("adminContent");
+  if(!isMain()){
+    el.innerHTML='<div class="card"><h2>🛠️ Admin Panel</h2><p class="note">You are Sub Admin. You can note break/prayer/other times, add manual entries (Main Admin approval needed) and view/download reports. Staff, section, duty settings, approvals and admin accounts are managed by Main Admin only.</p></div>';
+    return;
+  }
+  var pending=state.approvals.filter(function(a){return a.status==="pending"});
+  var html="";
+  /* Approvals */
+  html+='<div class="card"><h2>✅ Pending Approvals ('+pending.length+")</h2>";
+  if(!pending.length)html+='<div class="empty">No pending approvals.</div>';
+  pending.forEach(function(a){
+    var p=a.payload,s=staffById(p.staffId);
+    var desc=a.kind==="manual_entry"?
+      "Manual entry: "+(s?s.name:"?")+" — "+p.type+", "+fmtDate(p.outAt)+" "+fmtTime(p.outAt)+" to "+fmtTime(p.inAt):
+      "Edit entry: "+p.type+", "+fmtDate(p.outAt)+" "+fmtTime(p.outAt)+" to "+fmtTime(p.inAt);
+    html+='<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 0">'+
+      "<div>"+esc(desc)+'<div class="meta">Requested by '+esc(a.requestedBy)+" • "+fmtDate(a.createdAt)+" "+fmtTime(a.createdAt)+"</div></div>"+
+      '<div class="row"><button class="btn green sm" onclick="decideApproval(\''+a.id+'\',true)">Approve</button>'+
+      '<button class="btn red sm" onclick="decideApproval(\''+a.id+'\',false)">Reject</button></div></div>';
+  });
+  html+="</div>";
+  /* Staff */
+  html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">👥 Staff</h2>'+
+    '<button class="btn sm" onclick="staffForm()">+ Add Staff</button></div><div style="height:10px"></div><div class="tblwrap"><table>'+
+    "<tr><th>Name</th><th>Staff ID</th><th>Section</th><th>Duty</th><th>Phone</th><th>Joined</th><th>Status</th><th></th></tr>";
+  if(!state.staff.length)html+='<tr><td colspan="8" class="empty">No staff yet. Click Add Staff.</td></tr>';
+  state.staff.forEach(function(s){
+    var sec=sectionOf(s);
+    html+="<tr><td>"+esc(s.name)+"</td><td>"+esc(s.staffId)+"</td><td>"+esc(sec.name)+"</td><td>"+
+      (s.dutyOverride?Number(s.dutyOverride):sec.dutyHours)+"h</td><td>"+esc(s.phone||"")+"</td><td>"+esc(s.joiningDate||"")+
+      "</td><td>"+(s.active===false?"Inactive":"Active")+"</td>"+
+      '<td><button class="btn ghost sm" onclick="staffForm(\''+s.id+'\')">Edit</button> '+
+      '<button class="btn amber sm" onclick="toggleStaff(\''+s.id+'\')">'+(s.active===false?"Activate":"Deactivate")+"</button> "+
+      '<button class="btn red sm" onclick="deleteStaff(\''+s.id+'\')">Delete</button></td></tr>';
+  });
+  html+="</table></div></div>";
+  /* Sections */
+  html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🏬 Sections &amp; Duty Hours</h2>'+
+    '<button class="btn sm" onclick="sectionForm()">+ Add Section</button></div>'+
+    '<p class="note">Duty hours set here apply to every staff member in that section.</p><div style="height:10px"></div><div class="tblwrap"><table>'+
+    "<tr><th>Section</th><th>Total Duty Hours</th><th>Staff Count</th><th></th></tr>";
+  state.sections.forEach(function(sec){
+    var n=state.staff.filter(function(s){return s.sectionId===sec.id}).length;
+    html+="<tr><td>"+esc(sec.name)+"</td><td>"+sec.dutyHours+"h</td><td>"+n+"</td>"+
+      '<td><button class="btn ghost sm" onclick="sectionForm(\''+sec.id+'\')">Edit</button> '+
+      '<button class="btn red sm" onclick="deleteSection(\''+sec.id+'\')">Delete</button></td></tr>';
+  });
+  html+="</table></div></div>";
+  /* Sub admins + settings */
+  html+='<div class="grid2"><div class="card"><h2>👤 Admin Accounts</h2><div class="tblwrap"><table><tr><th>Username</th><th>Role</th><th></th></tr>';
+  state.admins.forEach(function(a){
+    html+="<tr><td>"+esc(a.username)+"</td><td>"+(a.role==="main"?"Main Admin":"Sub Admin")+"</td><td>"+
+      (a.role==="main"?"":'<button class="btn red sm" onclick="deleteAdmin(\''+a.id+'\')">Delete</button>')+"</td></tr>";
+  });
+  html+='</table></div><h3>Add Sub Admin</h3><label>Username</label><input id="saUser">'+
+    '<label>Password</label><input id="saPass" type="password">'+
+    '<div style="height:12px"></div><button class="btn sm" onclick="addSubAdmin()">Create Sub Admin</button></div>';
+  html+='<div class="card"><h2>⚙️ Settings</h2>'+
+    '<label>Break limit (minutes, total per day)</label><input id="setLimit" type="number" min="1" value="'+state.settings.breakLimitMins+'">'+
+    '<div style="height:10px"></div><button class="btn sm" onclick="saveSettings()">Save Settings</button>'+
+    "<h3>WhatsApp Managers / Supervisors</h3>";
+  if(!state.settings.managers.length)html+='<p class="note">No saved numbers yet.</p>';
+  state.settings.managers.forEach(function(m,i){
+    html+='<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>'+
+      esc(m.name)+" — "+esc(m.phone)+'</span><button class="btn red sm" onclick="deleteManager('+i+')">Delete</button></div>';
+  });
+  html+='<label>Manager name</label><input id="mgrName">'+
+    '<label>WhatsApp number (with country code, e.g. 9689xxxxxxx)</label><input id="mgrPhone">'+
+    '<div style="height:12px"></div><button class="btn green sm" onclick="addManager()">Save Number</button></div></div>';
+  /* Audit */
+  html+='<div class="card"><h2>🧾 Edit History / Audit Log</h2><div class="tblwrap"><table><tr><th>When</th><th>By</th><th>Action</th><th>Detail</th></tr>';
+  if(!state.audit.length)html+='<tr><td colspan="4" class="empty">No activity yet.</td></tr>';
+  state.audit.slice(0,60).forEach(function(a){
+    html+="<tr><td>"+fmtDate(a.at)+" "+fmtTime(a.at)+"</td><td>"+esc(a.by)+"</td><td>"+esc(a.action)+"</td><td>"+esc(a.detail)+"</td></tr>";
+  });
+  html+="</table></div></div>";
+  el.innerHTML=html;
+}
+function staffForm(id){
+  var s=id?staffById(id):{name:"",staffId:"",sectionId:state.sections[0]?state.sections[0].id:"",phone:"",joiningDate:"",notes:"",dutyOverride:""};
+  openModal("<h2>"+(id?"✏️ Edit Staff":"➕ Add Staff")+"</h2>"+
+    '<label>Name *</label><input id="fName" value="'+esc(s.name)+'">'+
+    '<label>Staff ID * (unique)</label><input id="fStaffId" value="'+esc(s.staffId)+'">'+
+    '<label>Section</label><select id="fSection">'+state.sections.map(function(sec){return '<option value="'+sec.id+'"'+(s.sectionId===sec.id?" selected":"")+">"+esc(sec.name)+" ("+sec.dutyHours+"h duty)</option>"}).join("")+"</select>"+
+    '<label>Phone</label><input id="fPhone" value="'+esc(s.phone||"")+'">'+
+    '<label>Joining date</label><input id="fJoin" type="date" value="'+esc(s.joiningDate||"")+'">'+
+    '<label>Duty hours override (optional, blank = section duty)</label><input id="fDuty" type="number" min="0" step="0.5" value="'+esc(s.dutyOverride||"")+'">'+
+    '<label>Notes</label><input id="fNotes" value="'+esc(s.notes||"")+'">'+
+    '<div style="height:16px"></div><div class="row"><button class="btn" onclick="saveStaff(\''+(id||"")+'\')">Save Staff</button>'+
+    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+}
+function saveStaff(id){
+  var name=document.getElementById("fName").value.trim(),sid=document.getElementById("fStaffId").value.trim();
+  if(!name||!sid){alert("Name and Staff ID are required.");return}
+  var dup=state.staff.find(function(s){return s.id!==id&&String(s.staffId).toLowerCase()===sid.toLowerCase()});
+  if(dup){alert("Staff ID already used by "+dup.name+". Staff ID must be unique.");return}
+  var data={name:name,staffId:sid,sectionId:document.getElementById("fSection").value,
+    phone:document.getElementById("fPhone").value.trim(),joiningDate:document.getElementById("fJoin").value,
+    dutyOverride:document.getElementById("fDuty").value,notes:document.getElementById("fNotes").value.trim()};
+  if(id){Object.assign(staffById(id),data);audit("Staff edited",name+" ("+sid+")")}
+  else{data.id=uid();data.active=true;state.staff.push(data);audit("Staff added",name+" ("+sid+")")}
+  save();closeModal();refreshFilters();renderAll();
+}
+function toggleStaff(id){var s=staffById(id);s.active=s.active===false?true:false;audit(s.active?"Staff activated":"Staff deactivated",s.name);save();refreshFilters();renderAll()}
+function deleteStaff(id){
+  var s=staffById(id);
+  if(!confirm("Delete "+s.name+" permanently? Their time entries will also be removed."))return;
+  state.staff=state.staff.filter(function(x){return x.id!==id});
+  state.movements=state.movements.filter(function(m){return m.staffId!==id});
+  audit("Staff deleted",s.name);save();refreshFilters();renderAll();
+}
+function sectionForm(id){
+  var sec=id?state.sections.find(function(x){return x.id===id}):{name:"",dutyHours:9};
+  openModal("<h2>"+(id?"✏️ Edit Section":"➕ Add Section")+"</h2>"+
+    '<label>Section name *</label><input id="fSecName" value="'+esc(sec.name)+'" placeholder="e.g. Cashiers">'+
+    '<label>Total duty hours (applies to all staff in section)</label><input id="fSecDuty" type="number" min="0" step="0.5" value="'+sec.dutyHours+'">'+
+    '<div style="height:16px"></div><div class="row"><button class="btn" onclick="saveSection(\''+(id||"")+'\')">Save Section</button>'+
+    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+}
+function saveSection(id){
+  var name=document.getElementById("fSecName").value.trim();
+  var duty=Number(document.getElementById("fSecDuty").value);
+  if(!name||!(duty>0)){alert("Enter section name and duty hours.");return}
+  if(id){var sec=state.sections.find(function(x){return x.id===id});sec.name=name;sec.dutyHours=duty;audit("Section edited",name+" "+duty+"h")}
+  else{state.sections.push({id:uid(),name:name,dutyHours:duty});audit("Section added",name+" "+duty+"h")}
+  save();closeModal();refreshFilters();renderAll();
+}
+function deleteSection(id){
+  var sec=state.sections.find(function(x){return x.id===id});
+  var n=state.staff.filter(function(s){return s.sectionId===id}).length;
+  if(n>0){alert("Cannot delete: "+n+" staff are in "+sec.name+". Move them to another section first.");return}
+  if(!confirm("Delete section "+sec.name+"?"))return;
+  state.sections=state.sections.filter(function(x){return x.id!==id});
+  audit("Section deleted",sec.name);save();refreshFilters();renderAll();
+}
+async function addSubAdmin(){
+  var u=document.getElementById("saUser").value.trim(),p=document.getElementById("saPass").value;
+  if(!u||p.length<6){alert("Enter username and password (min 6 characters).");return}
+  if(state.admins.find(function(a){return a.username.toLowerCase()===u.toLowerCase()})){alert("Username already exists.");return}
+  state.admins.push({id:uid(),username:u,pass:await hashPw(p),role:"sub",mustChange:false});
+  audit("Sub Admin created",u);save();renderAdmin();msg("appMsg","Sub Admin created: "+u);
+}
+function deleteAdmin(id){
+  var a=state.admins.find(function(x){return x.id===id});
+  if(!confirm("Delete Sub Admin "+a.username+"?"))return;
+  state.admins=state.admins.filter(function(x){return x.id!==id});
+  audit("Sub Admin deleted",a.username);save();renderAdmin();
+}
+function saveSettings(){
+  var v=Number(document.getElementById("setLimit").value);
+  if(!(v>0)){alert("Break limit must be more than 0 minutes.");return}
+  state.settings.breakLimitMins=v;audit("Settings changed","Break limit "+v+" mins");
+  save();renderAll();msg("appMsg","Settings saved.");
+}
+function addManager(){
+  var name=document.getElementById("mgrName").value.trim(),phone=document.getElementById("mgrPhone").value.trim();
+  if(!name||phone.replace(/[^0-9]/g,"").length<7){alert("Enter manager name and WhatsApp number with country code.");return}
+  state.settings.managers.push({name:name,phone:phone});
+  audit("WhatsApp manager saved",name);save();refreshFilters();renderAdmin();
+}
+function deleteManager(i){
+  var m=state.settings.managers[i];
+  if(!confirm("Delete saved number for "+m.name+"?"))return;
+  state.settings.managers.splice(i,1);save();refreshFilters();renderAdmin();
+}
+/* ============ Init ============ */
+load();
+document.getElementById("liPass").addEventListener("keydown",function(e){if(e.key==="Enter")doLogin()});
+</script>
+</body>
+</html>
