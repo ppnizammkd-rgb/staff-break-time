@@ -87,17 +87,18 @@ footer{color:#93a7d4;font-size:12px;text-align:center;line-height:1.6;margin-top
   <div class="brand"><div class="logo">🕐</div>
     <div><h1>Staff Break Time</h1><div class="sub">Retail &amp; Wholesale • Break • Prayer • Duty</div></div>
   </div>
-  <div class="clockbox"><div class="t" id="clock">--:-- --</div><div class="d" id="clockDate"></div></div>
+  <div class="clockbox"><div class="t" id="clock">--:-- --</div><div class="d" id="clockDate"></div><div class="d" id="syncStatus">☁️ Loading cloud data...</div></div>
 </header>
 
 <!-- LOGIN -->
+<div id="offlineNotice" class="hidden" style="background:#7f1d1d;color:#fff;border-radius:14px;padding:12px 16px;margin-bottom:12px;font-weight:700">⚠️ Offline / local only — cloud database could not be reached. Showing this browser's saved copy. Changes will try to sync when you save.</div>
 <section id="loginView" class="card loginbox">
   <h2>🔐 Login</h2>
   <div id="loginMsg"></div>
   <label>Username</label><input id="liUser" autocomplete="username" placeholder="admin">
   <label>Password</label><input id="liPass" type="password" autocomplete="current-password" placeholder="Password">
   <div style="height:16px"></div>
-  <button class="btn" style="width:100%" onclick="doLogin()">Login</button>
+  <button class="btn" id="loginBtn" style="width:100%" onclick="doLogin()" disabled>Loading cloud data...</button>
   <p class="note" style="margin-top:14px">First login (Main Admin): username <b>admin</b>, password <b>admin123</b>. You will be asked to change the password immediately.</p>
 </section>
 
@@ -189,7 +190,7 @@ footer{color:#93a7d4;font-size:12px;text-align:center;line-height:1.6;margin-top
 
 <footer>
   Staff Break Time • Retail &amp; Wholesale<br>
-  ⚠️ GitHub Pages version: data is stored in <b>this browser/device only</b> (localStorage). It is not synced across devices. Use the same device/browser for daily noting, and download reports regularly as backup.
+  ☁️ Data is stored in a <b>cloud database</b> — the same login and same data work in every browser/device. Download reports regularly as backup.
 </footer>
 </div>
 
@@ -200,7 +201,10 @@ footer{color:#93a7d4;font-size:12px;text-align:center;line-height:1.6;margin-top
 "use strict";
 /* ============ State ============ */
 var KEY="staffBreakTime.v1";
+var SUPABASE_URL="https://kcqaprumroraurbobxyy.supabase.co";
+var SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtjcWFwcnVtcm9yYXVyYm9ieHl5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0ODIyOTcsImV4cCI6MjExNDA1ODI5N30.x36etRxVNL-FUV-qpIGwuJPfulq2oF70C2NSe8PsqnQ";
 var state=null, me=null;
+var cloudReady=false, cloudOnline=false, saveTimer=null;
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 async function hashPw(pw){
@@ -261,13 +265,86 @@ async function defaultState(){
     settings:{breakLimitMins:60,managers:[]}
   };
 }
-async function load(){
-  var raw=null;try{raw=localStorage.getItem(KEY)}catch(e){}
-  if(raw){try{state=JSON.parse(raw)}catch(e){state=null}}
-  if(!state||!state.admins)state=await defaultState();
-  mergeSeed();save();
+function setSync(text){var el=document.getElementById("syncStatus");if(el)el.textContent=text}
+function showOffline(show){var el=document.getElementById("offlineNotice");if(el)el.classList.toggle("hidden",!show)}
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function normalizeState(){
+  if(!Array.isArray(state.sections))state.sections=[];
+  if(!Array.isArray(state.staff))state.staff=[];
+  if(!Array.isArray(state.movements))state.movements=[];
+  if(!Array.isArray(state.approvals))state.approvals=[];
+  if(!Array.isArray(state.audit))state.audit=[];
+  if(!state.settings)state.settings={breakLimitMins:60,managers:[]};
+  if(!Array.isArray(state.settings.managers))state.settings.managers=[];
+  if(!(state.settings.breakLimitMins>0))state.settings.breakLimitMins=60;
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function cloudHeaders(extra){
+  var h={"apikey":SUPABASE_ANON_KEY,"Authorization":"Bearer "+SUPABASE_ANON_KEY};
+  if(extra)for(var k in extra)h[k]=extra[k];
+  return h;
+}
+async function cloudFetch(path,opts){
+  opts=opts||{};
+  var ctrl=("AbortController" in window)?new AbortController():null;
+  var timer=ctrl?setTimeout(function(){ctrl.abort()},12000):null;
+  try{
+    if(ctrl)opts.signal=ctrl.signal;
+    return await fetch(SUPABASE_URL+path,opts);
+  }finally{if(timer)clearTimeout(timer)}
+}
+async function cloudSaveNow(){
+  if(!state)return false;
+  setSync("☁️ Saving...");
+  try{
+    var snapshot=JSON.parse(JSON.stringify(state));
+    var res=await cloudFetch("/rest/v1/app_state",{
+      method:"POST",
+      headers:cloudHeaders({"Content-Type":"application/json","Prefer":"resolution=merge-duplicates"}),
+      body:JSON.stringify({id:"main",data:snapshot,updated_at:new Date().toISOString()})
+    });
+    if(!res.ok)throw new Error("Cloud save failed: "+res.status);
+    cloudOnline=true;showOffline(false);setSync("☁️ Cloud saved");
+    return true;
+  }catch(e){
+    cloudOnline=false;showOffline(true);setSync("⚠️ Offline");
+    return false;
+  }
+}
+async function load(){
+  setSync("☁️ Loading cloud data...");
+  try{
+    var res=await cloudFetch("/rest/v1/app_state?id=eq.main&select=data",{headers:cloudHeaders()});
+    if(!res.ok)throw new Error("Cloud load failed: "+res.status);
+    var rows=await res.json();
+    cloudOnline=true;showOffline(false);
+    if(Array.isArray(rows)&&rows.length&&rows[0].data&&Array.isArray(rows[0].data.admins)){
+      state=rows[0].data;normalizeState();
+      var wasSeeded=!!state.seededStaffV1;
+      mergeSeed();saveLocal();
+      if(!wasSeeded){await cloudSaveNow()}else{setSync("☁️ Cloud saved")}
+    }else{
+      state=await defaultState();normalizeState();mergeSeed();saveLocal();
+      await cloudSaveNow();
+    }
+  }catch(e){
+    cloudOnline=false;showOffline(true);setSync("⚠️ Offline");
+    var raw=null;try{raw=localStorage.getItem(KEY)}catch(err){}
+    if(raw){try{state=JSON.parse(raw)}catch(err){state=null}}
+    if(!state||!Array.isArray(state.admins))state=await defaultState();
+    normalizeState();mergeSeed();saveLocal();
+  }finally{
+    cloudReady=true;
+    var btn=document.getElementById("loginBtn");
+    if(btn){btn.disabled=false;btn.textContent="Login"}
+  }
+}
+function save(){
+  if(!state)return;
+  saveLocal();
+  setSync("☁️ Saving...");
+  if(saveTimer)clearTimeout(saveTimer);
+  saveTimer=setTimeout(function(){saveTimer=null;cloudSaveNow()},800);
+}
 function audit(action,detail){
   state.audit.unshift({id:uid(),at:new Date().toISOString(),by:me?me.username:"-",action:action,detail:detail||""});
   state.audit=state.audit.slice(0,300);
@@ -294,6 +371,7 @@ setInterval(tickClock,1000);tickClock();
 /* ============ Auth ============ */
 function msg(id,text,cls){var el=document.getElementById(id);if(el)el.innerHTML=text?'<div class="'+(cls||"ok")+'">'+esc(text)+"</div>":""}
 async function doLogin(){
+  if(!cloudReady||!state){msg("loginMsg","Loading cloud data, please wait...","alert");return}
   var u=document.getElementById("liUser").value.trim().toLowerCase();
   var p=document.getElementById("liPass").value;
   var h=await hashPw(p);
