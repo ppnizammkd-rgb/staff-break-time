@@ -51,6 +51,7 @@ nav.tabs button.on{background:#123a7a;color:#fff}
 .badge.duty{background:var(--green)}.badge.break{background:var(--amber)}.badge.prayer{background:var(--teal)}.badge.other{background:var(--violet)}.badge.over{background:var(--red)}
 .timer{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums}.timer.over{color:var(--red)}
 .totals{font-size:12.5px;color:#475569;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:10px 0;line-height:1.55}
+.limitbtns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin:0 0 10px}.limitbtns .btn{padding:11px 4px;font-size:12.5px;line-height:1.35}.dutybanner{background:#eff6ff;border:1.5px solid #bfdbfe;color:#1e40af;border-radius:12px;padding:11px 14px;font-weight:800;font-size:14.5px;margin-bottom:14px;text-align:center}
 .actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.actions .btn{padding:11px 4px;font-size:13px}.actions .full{grid-column:1/-1}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
 th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
@@ -100,12 +101,13 @@ footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top
 
   <!-- DASHBOARD -->
   <section id="view-dashboard">
+    <div class="dutybanner" id="dutyBanner">Duty: 8:00 AM – 3:00 AM (next day)</div>
     <div class="stats" id="stats"></div>
     <div id="overAlert"></div>
     <div class="panels" id="highlightPanels"></div>
     <div class="card">
       <div class="row" style="justify-content:space-between">
-        <h2 style="margin:0">Staff Board — Today</h2>
+        <h2 style="margin:0">Staff Board — Duty Date</h2>
         <div class="row">
           <input id="searchBox" placeholder="🔎 Search name or Staff ID" style="width:230px" oninput="renderDashboard()">
           <select id="sectionFilter" style="width:190px" onchange="renderDashboard()"></select>
@@ -124,7 +126,7 @@ footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top
       <label>Staff</label><select id="mStaff"></select>
       <label>Type</label>
       <select id="mType"><option value="break">Break</option><option value="prayer">Prayer</option><option value="other">Other</option></select>
-      <label>Date</label><input id="mDate" type="date">
+      <label>Duty date</label><input id="mDate" type="date">
       <div class="grid2">
         <div><label>Going time</label><input id="mOut" type="time"></div>
         <div><label>Coming back time (optional)</label><input id="mIn" type="time"></div>
@@ -142,7 +144,7 @@ footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top
       <div class="grid2">
         <div><label>Period</label>
           <select id="rPeriod" onchange="renderReport()"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></div>
-        <div><label>Date</label><input id="rDate" type="date" onchange="renderReport()"></div>
+        <div><label>Duty date</label><input id="rDate" type="date" onchange="renderReport()"></div>
         <div><label>Section</label><select id="rSection" onchange="renderReport()"></select></div>
         <div><label>Staff</label><select id="rStaff" onchange="renderReport()"></select></div>
       </div>
@@ -243,7 +245,7 @@ async function defaultState(){
     admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true}],
     sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours}}),
     staff:[],movements:[],approvals:[],audit:[],
-    settings:{breakLimitMins:60,prayerLimitMins:15,managers:[]},allowances:{},prayerAllowances:{}
+    settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,dutyStart:"08:00",dutyCutoff:"03:00",managers:[]},allowances:{},prayerAllowances:{},otherAllowances:{}
   };
 }
 function setSync(text){var el=document.getElementById("syncStatus");if(el)el.textContent=text}
@@ -259,8 +261,12 @@ function normalizeState(){
   if(!Array.isArray(state.settings.managers))state.settings.managers=[];
   if(!(state.settings.breakLimitMins>0))state.settings.breakLimitMins=60;
   if(!(state.settings.prayerLimitMins>0))state.settings.prayerLimitMins=15;
+  if(!(state.settings.otherLimitMins>0))state.settings.otherLimitMins=30;
+  if(!/^\d{2}:\d{2}$/.test(state.settings.dutyStart||""))state.settings.dutyStart="08:00";
+  if(!/^\d{2}:\d{2}$/.test(state.settings.dutyCutoff||""))state.settings.dutyCutoff="03:00";
   if(!state.allowances||typeof state.allowances!=="object")state.allowances={};
   if(!state.prayerAllowances||typeof state.prayerAllowances!=="object")state.prayerAllowances={};
+  if(!state.otherAllowances||typeof state.otherAllowances!=="object")state.otherAllowances={};
   if(Array.isArray(state.admins))state.admins.forEach(function(a){if(a.role==="sub")a.role="action"});
 }
 function cloudHeaders(extra){
@@ -347,8 +353,28 @@ function fmtDur(mins){
   if(h===0)return m+"m";return h+"h "+(m<10?"0":"")+m+"m";
 }
 function durMins(a,b){return (new Date(b)-new Date(a))/60000}
-function sameDay(iso,ref){var a=new Date(iso),b=ref||new Date();return a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate()}
-function todayInputVal(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function calDateKey(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function hmMins(hm,fallback){var m=/^(\d{1,2}):(\d{2})$/.exec(String(hm||""));return m?(Number(m[1])*60+Number(m[2])):fallback}
+function fmtHM(hm){var mins=hmMins(hm,0),h=Math.floor(mins/60),m=mins%60,ap=h>=12?"PM":"AM",h12=h%12;if(h12===0)h12=12;return h12+":"+(m<10?"0":"")+m+" "+ap}
+function dutyCutoffMins(){return state&&state.settings?hmMins(state.settings.dutyCutoff,180):180}
+function dutyDateKeyFor(d){
+  d=new Date(d);var mins=d.getHours()*60+d.getMinutes();
+  if(mins<dutyCutoffMins())d.setDate(d.getDate()-1);
+  return calDateKey(d);
+}
+function dutyTodayKey(){return dutyDateKeyFor(new Date())}
+function todayInputVal(){return dutyTodayKey()}
+function fmtDutyDateKey(key){return fmtDate(key+"T12:00:00")}
+function movementDutyDate(m){return m.dutyDate||dutyDateKeyFor(new Date(m.outAt))}
+function dutyBannerText(){
+  var st=state&&state.settings?state.settings.dutyStart:"08:00",co=state&&state.settings?state.settings.dutyCutoff:"03:00";
+  return "Duty: "+fmtHM(st)+" – "+fmtHM(co)+" (next day) • Duty date: "+fmtDutyDateKey(dutyTodayKey());
+}
+function actualFromDuty(dutyKey,timeVal){
+  var d=new Date(dutyKey+"T"+timeVal);
+  if(hmMins(timeVal,9999)<dutyCutoffMins())d.setDate(d.getDate()+1);
+  return d;
+}
 function tickClock(){
   var d=new Date();document.getElementById("clock").textContent=fmtTime(d.toISOString());
   document.getElementById("clockDate").textContent=d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
@@ -474,7 +500,18 @@ function totalsFor(staffId,from,to){
   return t;
 }
 function initials(name){return name.trim().split(/\s+/).slice(0,2).map(function(w){return w[0].toUpperCase()}).join("")}
-function dateKey(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function dateKey(d){return typeof d==="string"?d:dutyDateKeyFor(d||new Date())}
+function totalsForDuty(staffId,fromKey,toKey){
+  var t={break:0,prayer:0,other:0,count:0};
+  state.movements.forEach(function(m){
+    if(m.staffId!==staffId)return;
+    var dk=movementDutyDate(m);
+    if(fromKey&&dk<fromKey)return;if(toKey&&dk>toKey)return;
+    var end=m.inAt?new Date(m.inAt):new Date();
+    t[m.type]+=Math.max(0,(end-new Date(m.outAt))/60000);t.count++;
+  });
+  return t;
+}
 function allowanceMetaFor(staffId,day){
   var key=typeof day==="string"?day:dateKey(day||new Date());
   var v=state.allowances&&state.allowances[key]?state.allowances[key][staffId]:null;
@@ -489,9 +526,9 @@ function prayerAllowanceFor(staffId,day){
   return v>0?v:(state.settings.prayerLimitMins||15);
 }
 function editAllowance(staffId){
-  if(!requireAdmin())return;
+  if(!requireAction())return;
   var s=staffById(staffId),today=todayInputVal(),meta=allowanceMetaFor(staffId,today),cur=meta.mins;
-  openModal("<h2>⏱️ Break limit today</h2><p class=\"note\">"+esc(s.name)+" — "+fmtDate(new Date().toISOString())+". Default is "+fmtDur(state.settings.breakLimitMins)+". This change is only for today.</p>"+
+  openModal("<h2>⏱️ Break limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(state.settings.breakLimitMins)+". This change is only for this duty date.</p>"+
     '<div class="row" style="margin-top:12px">'+[30,45,60,90].map(function(m){return '<button class="btn '+(cur===m?"":"ghost")+' sm" onclick="setAllowance(\''+staffId+'\','+m+')">'+fmtDur(m)+"</button>"}).join("")+"</div>"+
     '<label>Custom minutes</label><input id="allowMins" type="number" min="1" value="'+cur+'">'+
     '<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="allowSplit" type="checkbox" style="width:auto"'+(meta.split?" checked":"")+'> Split break (taken in parts)</label>'+
@@ -501,7 +538,7 @@ function editAllowance(staffId){
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
 }
 function setAllowance(staffId,mins){
-  if(!isMain())return;
+  if(!canAct())return;
   if(!(mins>0)){alert("Enter minutes more than 0.");return}
   var today=todayInputVal();
   var splitEl=document.getElementById("allowSplit"),noteEl=document.getElementById("allowNote");
@@ -512,16 +549,16 @@ function setAllowance(staffId,mins){
   save();closeModal();renderAll();msg("appMsg","Break limit for "+s.name+" today: "+fmtDur(mins)+(split?" (split)":""));
 }
 function resetAllowance(staffId){
-  if(!isMain())return;
+  if(!canAct())return;
   var today=todayInputVal();
   if(state.allowances[today])delete state.allowances[today][staffId];
   audit("Break limit reset",staffById(staffId).name+" — "+today);
   save();closeModal();renderAll();
 }
 function editPrayerAllowance(staffId){
-  if(!requireAdmin())return;
+  if(!requireAction())return;
   var s=staffById(staffId),today=todayInputVal(),cur=prayerAllowanceFor(staffId,today);
-  openModal("<h2>🕌 Prayer limit today</h2><p class=\"note\">"+esc(s.name)+" — "+fmtDate(new Date().toISOString())+". Default is "+fmtDur(state.settings.prayerLimitMins||15)+". This change is only for today.</p>"+
+  openModal("<h2>🕌 Prayer limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(state.settings.prayerLimitMins||15)+". This change is only for this duty date.</p>"+
     '<div class="row" style="margin-top:12px">'+[10,15,20,30].map(function(m){return '<button class="btn '+(cur===m?"":"ghost")+' sm" onclick="setPrayerAllowance(\''+staffId+'\','+m+')">'+fmtDur(m)+"</button>"}).join("")+"</div>"+
     '<label>Custom minutes</label><input id="prayMins" type="number" min="1" value="'+cur+'">'+
     '<div style="height:14px"></div><div class="row"><button class="btn" onclick="setPrayerAllowance(\''+staffId+'\',Number(document.getElementById(\'prayMins\').value))">Save</button>'+
@@ -529,7 +566,7 @@ function editPrayerAllowance(staffId){
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
 }
 function setPrayerAllowance(staffId,mins){
-  if(!isMain())return;
+  if(!canAct())return;
   if(!(mins>0)){alert("Enter minutes more than 0.");return}
   var today=todayInputVal();
   if(!state.prayerAllowances[today])state.prayerAllowances[today]={};
@@ -538,25 +575,58 @@ function setPrayerAllowance(staffId,mins){
   save();closeModal();renderAll();msg("appMsg","Prayer limit for "+s.name+" today: "+fmtDur(mins));
 }
 function resetPrayerAllowance(staffId){
-  if(!isMain())return;
+  if(!canAct())return;
   var today=todayInputVal();
   if(state.prayerAllowances[today])delete state.prayerAllowances[today][staffId];
   audit("Prayer limit reset",staffById(staffId).name+" — "+today);
   save();closeModal();renderAll();
 }
+function otherAllowanceFor(staffId,day){
+  var key=typeof day==="string"?day:dateKey(day||new Date());
+  var v=state.otherAllowances&&state.otherAllowances[key]?Number(state.otherAllowances[key][staffId]):NaN;
+  return v>0?v:(state.settings.otherLimitMins||30);
+}
+function editOtherAllowance(staffId){
+  if(!requireAction())return;
+  var s=staffById(staffId),today=todayInputVal(),cur=otherAllowanceFor(staffId,today);
+  openModal("<h2>📌 Other limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(state.settings.otherLimitMins||30)+". This change is only for this duty date.</p>"+
+    '<div class="row" style="margin-top:12px">'+[15,30,45,60].map(function(m){return '<button class="btn '+(cur===m?"":"ghost")+' sm" onclick="setOtherAllowance(\''+staffId+'\','+m+')">'+fmtDur(m)+"</button>"}).join("")+"</div>"+
+    '<label>Custom minutes</label><input id="otherMins" type="number" min="1" value="'+cur+'">'+
+    '<div style="height:14px"></div><div class="row"><button class="btn" onclick="setOtherAllowance(\''+staffId+'\',Number(document.getElementById(\'otherMins\').value))">Save</button>'+
+    '<button class="btn ghost" onclick="resetOtherAllowance(\''+staffId+'\')">Use default</button>'+
+    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+}
+function setOtherAllowance(staffId,mins){
+  if(!canAct())return;
+  if(!(mins>0)){alert("Enter minutes more than 0.");return}
+  var today=todayInputVal();
+  if(!state.otherAllowances[today])state.otherAllowances[today]={};
+  state.otherAllowances[today][staffId]=mins;
+  var s=staffById(staffId);audit("Other limit changed",s.name+" — "+fmtDur(mins)+" on "+today);
+  save();closeModal();renderAll();msg("appMsg","Other limit for "+s.name+" this duty date: "+fmtDur(mins));
+}
+function resetOtherAllowance(staffId){
+  if(!canAct())return;
+  var today=todayInputVal();
+  if(state.otherAllowances[today])delete state.otherAllowances[today][staffId];
+  audit("Other limit reset",staffById(staffId).name+" — "+today);
+  save();closeModal();renderAll();
+}
 /* ============ Dashboard ============ */
 function renderDashboard(){
   if(!state)return;
+  var db=document.getElementById("dutyBanner");if(db)db.textContent=dutyBannerText();
   var q=(document.getElementById("searchBox").value||"").toLowerCase();
   var secF=document.getElementById("sectionFilter").value;
   var active=state.staff.filter(function(s){return s.active!==false});
-  var out={break:0,prayer:0,other:0},overList=[],overPrayerList=[];
+  var out={break:0,prayer:0,other:0},overList=[],overPrayerList=[],overOtherList=[];
   active.forEach(function(s){
     var om=openMovement(s.id);if(om)out[om.type]++;
-    var t=totalsFor(s.id,new Date(new Date().setHours(0,0,0,0)),null);
-    var allow=allowanceFor(s.id),pAllow=prayerAllowanceFor(s.id);
+    var t=totalsForDuty(s.id,dutyTodayKey(),dutyTodayKey());
+    var allow=allowanceFor(s.id),pAllow=prayerAllowanceFor(s.id),oAllow=otherAllowanceFor(s.id);
     if(t.break>allow)overList.push({s:s,breakMins:t.break,allow:allow});
     if(t.prayer>pAllow)overPrayerList.push({s:s,prayerMins:t.prayer,allow:pAllow});
+    if(t.other>oAllow)overOtherList.push({s:s,otherMins:t.other,allow:oAllow});
   });
   document.getElementById("stats").innerHTML=
     stat(active.length,"Total Staff","")+
@@ -564,10 +634,11 @@ function renderDashboard(){
     stat(out.break,"On Break","")+
     stat(out.prayer,"On Prayer","")+
     stat(out.other,"Out — Other","")+
-    stat(overList.length,"🔴 Over Break","red")+stat(overPrayerList.length,"🔴 Over Prayer","red");
+    stat(overList.length,"🔴 Over Break","red")+stat(overPrayerList.length,"🔴 Over Prayer","red")+stat(overOtherList.length,"🔴 Over Other","red");
   var overMsgs=[];
   if(overList.length)overMsgs.push("🔴 Over-break: "+overList.map(function(o){return esc(o.s.name)+" — "+fmtDur(o.breakMins)+" (limit "+fmtDur(o.allow)+")"}).join(" • "));
   if(overPrayerList.length)overMsgs.push("🔴 Over-prayer: "+overPrayerList.map(function(o){return esc(o.s.name)+" — "+fmtDur(o.prayerMins)+" (limit "+fmtDur(o.allow)+")"}).join(" • "));
+  if(overOtherList.length)overMsgs.push("🔴 Over-other: "+overOtherList.map(function(o){return esc(o.s.name)+" — "+fmtDur(o.otherMins)+" (limit "+fmtDur(o.allow)+")"}).join(" • "));
   document.getElementById("overAlert").innerHTML=overMsgs.length?'<div class="alert">'+overMsgs.join("<br>")+"</div>":"";
   renderHighlightPanels(active);
   var list=active.filter(function(s){
@@ -579,14 +650,14 @@ function renderDashboard(){
   if(!list.length){grid.innerHTML='<div class="empty">No staff found.</div>';return}
   grid.innerHTML=list.map(function(s){
     var sec=sectionOf(s),om=openMovement(s.id);
-    var t=totalsFor(s.id,new Date(new Date().setHours(0,0,0,0)),null);
-    var meta=allowanceMetaFor(s.id),allow=meta.mins,pAllow=prayerAllowanceFor(s.id);
-    var overBreak=t.break>allow,overPrayer=t.prayer>pAllow,over=overBreak||overPrayer;
+    var t=totalsForDuty(s.id,dutyTodayKey(),dutyTodayKey());
+    var meta=allowanceMetaFor(s.id),allow=meta.mins,pAllow=prayerAllowanceFor(s.id),oAllow=otherAllowanceFor(s.id);
+    var overBreak=t.break>allow,overPrayer=t.prayer>pAllow,overOther=t.other>oAllow,over=overBreak||overPrayer||overOther;
     var duty=s.dutyOverride?Number(s.dutyOverride):sec.dutyHours;
     var status=om?om.type:"duty";
     var statusLabel=om?("On "+om.type.charAt(0).toUpperCase()+om.type.slice(1)):"On Duty";
     var head='<div class="row" style="justify-content:space-between"><div class="row"><div class="avatar">'+esc(initials(s.name))+'</div>'+
-      '<div><div class="name">'+esc(s.name)+(overBreak?' <span class="badge over">🔴 OVER BREAK</span>':"")+(overPrayer?' <span class="badge over">🔴 OVER PRAYER</span>':"")+'</div>'+
+      '<div><div class="name">'+esc(s.name)+(overBreak?' <span class="badge over">🔴 OVER BREAK</span>':"")+(overPrayer?' <span class="badge over">🔴 OVER PRAYER</span>':"")+(overOther?' <span class="badge over">🔴 OVER OTHER</span>':"")+'</div>'+
       '<div class="meta">ID: '+esc(dispId(s))+" • "+esc(sec.name)+" • Duty "+duty+"h</div></div></div>"+
       '<span class="badge '+status+'">'+statusLabel+"</span></div>";
     var mid="";
@@ -594,12 +665,13 @@ function renderDashboard(){
       mid='<div style="margin-top:12px"><span class="note">Went at '+fmtTime(om.outAt)+' • </span>'+
         '<span class="timer'+(over?" over":"")+'" data-timer="'+om.outAt+'">--</span></div>';
     }
-    var totals='<div class="totals">Today — Break: <b>'+fmtDur(t.break)+"</b> / "+fmtDur(allow)+
-      " • Prayer: <b>"+fmtDur(t.prayer)+"</b> / "+fmtDur(pAllow)+" • Other: <b>"+fmtDur(t.other)+"</b><br>Break limit today: <b>"+fmtDur(allow)+"</b>"+
-      (meta.split?" (Split"+(meta.note?": "+esc(meta.note):"")+")":"")+
-      (isMain()?' <button class="btn ghost sm" style="padding:3px 9px" onclick="editAllowance(\''+s.id+'\')">✏️ Edit</button>':"")+
-      "<br>Prayer limit today: <b>"+fmtDur(pAllow)+"</b>"+
-      (isMain()?' <button class="btn ghost sm" style="padding:3px 9px" onclick="editPrayerAllowance(\''+s.id+'\')">✏️ Edit</button>':"")+"</div>";
+    var totals='<div class="totals">Duty date '+fmtDutyDateKey(dutyTodayKey())+' — Break: <b>'+fmtDur(t.break)+"</b> / "+fmtDur(allow)+
+      " • Prayer: <b>"+fmtDur(t.prayer)+"</b> / "+fmtDur(pAllow)+" • Other: <b>"+fmtDur(t.other)+"</b> / "+fmtDur(oAllow)+
+      (meta.split?"<br>Split break"+(meta.note?": "+esc(meta.note):""):"")+"</div>"+
+      (canAct()?'<div class="limitbtns"><button class="btn amber" onclick="editAllowance(\''+s.id+'\')">⏱ Break limit: '+fmtDur(allow)+' ✏️</button>'+
+      '<button class="btn teal" onclick="editPrayerAllowance(\''+s.id+'\')">🕌 Prayer limit: '+fmtDur(pAllow)+' ✏️</button>'+
+      '<button class="btn violet" onclick="editOtherAllowance(\''+s.id+'\')">📌 Other limit: '+fmtDur(oAllow)+' ✏️</button></div>'
+      :'<div class="totals" style="margin-top:0">⏱ Break limit: <b>'+fmtDur(allow)+'</b> • 🕌 Prayer limit: <b>'+fmtDur(pAllow)+'</b> • 📌 Other limit: <b>'+fmtDur(oAllow)+"</b></div>");
     var acts=!canAct()?'<div class="actions"><div class="note" style="text-align:center;padding:6px">🔒 Login to note time</div></div>':om?
       '<div class="actions"><button class="btn green full" onclick="cameBack(\''+s.id+'\')">✅ Came Back — '+fmtTime(new Date().toISOString())+"</button></div>":
       '<div class="actions">'+
@@ -611,21 +683,21 @@ function renderDashboard(){
   updateTimers();
 }
 function renderHighlightPanels(active){
-  var start=new Date(new Date().setHours(0,0,0,0));
+  var dk=dutyTodayKey();
   var outRows=[],doneRows=[];
   active.forEach(function(s){
     var om=openMovement(s.id);
-    var t=totalsFor(s.id,start,null),meta=allowanceMetaFor(s.id),allow=meta.mins,pAllow=prayerAllowanceFor(s.id);
-    var overBreak=t.break>allow,overPrayer=t.prayer>pAllow,over=overBreak||overPrayer;
+    var t=totalsForDuty(s.id,dk,dk),meta=allowanceMetaFor(s.id),allow=meta.mins,pAllow=prayerAllowanceFor(s.id),oAllow=otherAllowanceFor(s.id);
+    var overBreak=t.break>allow,overPrayer=t.prayer>pAllow,overOther=t.other>oAllow,over=overBreak||overPrayer||overOther;
     if(om){
-      var lim=om.type==="prayer"?pAllow:allow;
-      var omOver=om.type==="prayer"?overPrayer:om.type==="break"?overBreak:false;
+      var lim=om.type==="prayer"?pAllow:om.type==="other"?oAllow:allow;
+      var omOver=om.type==="prayer"?overPrayer:om.type==="other"?overOther:overBreak;
       outRows.push({s:s,om:om,over:omOver,allow:lim,splitNote:om.type==="break"&&meta.split?("Split"+(meta.note?": "+meta.note:"")):"",elapsed:(Date.now()-new Date(om.outAt))/60000});
     }
-    var done=state.movements.filter(function(m){return m.staffId===s.id&&m.inAt&&new Date(m.outAt)>=start});
+    var done=state.movements.filter(function(m){return m.staffId===s.id&&m.inAt&&movementDutyDate(m)===dk});
     if(done.length){
       var total=done.reduce(function(sum,m){return sum+Math.max(0,durMins(m.outAt,m.inAt))},0);
-      doneRows.push({s:s,total:total,over:over,allow:allow,pAllow:pAllow,splitNote:meta.split?("Split"+(meta.note?": "+meta.note:"")):"",breakMins:t.break,prayerMins:t.prayer,otherMins:t.other});
+      doneRows.push({s:s,total:total,over:over,allow:allow,pAllow:pAllow,oAllow:oAllow,splitNote:meta.split?("Split"+(meta.note?": "+meta.note:"")):"",breakMins:t.break,prayerMins:t.prayer,otherMins:t.other});
     }
   });
   outRows.sort(function(a,b){return new Date(a.om.outAt)-new Date(b.om.outAt)});
@@ -635,15 +707,15 @@ function renderHighlightPanels(active){
     '<div class="panel outpanel"><h2>🟠 Now on Break / Prayer / Other ('+outRows.length+")</h2>"+
     (outRows.length?outRows.map(function(r){
       return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div><b>'+esc(r.s.name)+'</b> <span class="badge '+r.om.type+'">'+typeLabel(r.om.type)+"</span>"+
-        '<div class="meta">Went '+fmtTime(r.om.outAt)+(r.om.type==="other"?"":" • Limit "+fmtDur(r.allow))+(r.splitNote?" • "+esc(r.splitNote):"")+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
+        '<div class="meta">Went '+fmtTime(r.om.outAt)+(" • Limit "+fmtDur(r.allow))+(r.splitNote?" • "+esc(r.splitNote):"")+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
         '<div class="timer'+(r.over?" over":"")+'" data-timer="'+r.om.outAt+'">'+fmtDur(r.elapsed)+"</div></div>";
     }).join(""):'<div class="empty">Nobody is out now.</div>')+"</div>"+
-    '<div class="panel donepanel"><h2>🟢 Break Completed Today ('+doneRows.length+")</h2>"+
+    '<div class="panel donepanel"><h2>🟢 Break Completed — Duty Date ('+doneRows.length+")</h2>"+
     (doneRows.length?doneRows.map(function(r){
       return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div><b>'+esc(r.s.name)+"</b>"+
-        '<div class="meta">Break '+fmtDur(r.breakMins)+" / "+fmtDur(r.allow)+(r.splitNote?" ("+esc(r.splitNote)+")":"")+" • Prayer "+fmtDur(r.prayerMins)+" / "+fmtDur(r.pAllow)+" • Other "+fmtDur(r.otherMins)+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
+        '<div class="meta">Break '+fmtDur(r.breakMins)+" / "+fmtDur(r.allow)+(r.splitNote?" ("+esc(r.splitNote)+")":"")+" • Prayer "+fmtDur(r.prayerMins)+" / "+fmtDur(r.pAllow)+" • Other "+fmtDur(r.otherMins)+" / "+fmtDur(r.oAllow)+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
         '<div class="timer">'+fmtDur(r.total)+"</div></div>";
-    }).join(""):'<div class="empty">No completed break yet today.</div>')+"</div>";
+    }).join(""):'<div class="empty">No completed break yet this duty date.</div>')+"</div>";
 }
 function stat(n,l,cls){return '<div class="stat '+cls+'"><div class="n">'+n+'</div><div class="l">'+l+"</div></div>"}
 function updateTimers(){
@@ -659,7 +731,7 @@ function goOut(staffId,type){
   if(!requireAction())return;
   if(openMovement(staffId)){alert("This staff member is already out. Note Came Back first.");return}
   var s=staffById(staffId);
-  state.movements.unshift({id:uid(),staffId:staffId,type:type,outAt:new Date().toISOString(),inAt:null,note:"",by:me?me.username:"Public",manual:false});
+  state.movements.unshift({id:uid(),staffId:staffId,type:type,outAt:new Date().toISOString(),inAt:null,dutyDate:dutyTodayKey(),note:"",by:me?me.username:"Public",manual:false});
   audit("Went out",s.name+" — "+type+" at "+fmtTime(new Date().toISOString()));
   save();renderDashboard();
 }
@@ -686,10 +758,11 @@ function submitManual(){
   if(!staffId){alert("Add staff first in Admin Panel.");return}
   var date=document.getElementById("mDate").value,out=document.getElementById("mOut").value,inn=document.getElementById("mIn").value;
   if(!date||!out){alert("Please enter date and going time.");return}
-  var outAt=new Date(date+"T"+out),inAt=inn?new Date(date+"T"+inn):null;
+  var outAt=actualFromDuty(date,out),inAt=inn?actualFromDuty(date,inn):null;
+  if(inAt&&inAt<=outAt){inAt.setDate(inAt.getDate()+1)}
   if(inAt&&inAt<=outAt){alert("Coming back time must be after going time.");return}
   var mv={id:uid(),staffId:staffId,type:document.getElementById("mType").value,
-    outAt:outAt.toISOString(),inAt:inAt?inAt.toISOString():null,
+    outAt:outAt.toISOString(),inAt:inAt?inAt.toISOString():null,dutyDate:date,
     note:document.getElementById("mNote").value.trim(),by:me?me.username:"Public",manual:true};
   if(isMain()){
     state.movements.unshift(mv);
@@ -709,7 +782,7 @@ function decideApproval(id,ok){
   if(ok&&a.kind==="manual_entry")state.movements.unshift(a.payload);
   if(ok&&a.kind==="edit_movement"){
     var m=state.movements.find(function(x){return x.id===a.payload.id});
-    if(m){m.type=a.payload.type;m.outAt=a.payload.outAt;m.inAt=a.payload.inAt;m.note=a.payload.note}
+    if(m){m.type=a.payload.type;m.outAt=a.payload.outAt;m.inAt=a.payload.inAt;m.note=a.payload.note;m.dutyDate=a.payload.dutyDate||dutyDateKeyFor(new Date(a.payload.outAt))}
   }
   audit(ok?"Approval approved":"Approval rejected",a.kind+" by "+a.requestedBy);
   save();renderAll();
@@ -718,11 +791,11 @@ function decideApproval(id,ok){
 function reportRange(){
   var period=document.getElementById("rPeriod").value;
   var dval=document.getElementById("rDate").value||todayInputVal();
-  var base=new Date(dval+"T00:00:00");var from,to;
-  if(period==="daily"){from=new Date(base);to=new Date(base);to.setHours(23,59,59,999)}
-  else if(period==="weekly"){from=new Date(base);from.setDate(from.getDate()-from.getDay());to=new Date(from);to.setDate(to.getDate()+6);to.setHours(23,59,59,999)}
-  else{from=new Date(base.getFullYear(),base.getMonth(),1);to=new Date(base.getFullYear(),base.getMonth()+1,0,23,59,59,999)}
-  return{from:from,to:to,period:period};
+  var base=new Date(dval+"T12:00:00");var fromD,toD;
+  if(period==="daily"){fromD=new Date(base);toD=new Date(base)}
+  else if(period==="weekly"){fromD=new Date(base);fromD.setDate(fromD.getDate()-fromD.getDay());toD=new Date(fromD);toD.setDate(toD.getDate()+6)}
+  else{fromD=new Date(base.getFullYear(),base.getMonth(),1);toD=new Date(base.getFullYear(),base.getMonth()+1,0)}
+  return{fromKey:calDateKey(fromD),toKey:calDateKey(toD),from:fromD,to:toD,period:period};
 }
 function reportData(){
   var r=reportRange(),secF=document.getElementById("rSection").value,stF=document.getElementById("rStaff").value;
@@ -733,12 +806,12 @@ function reportData(){
   });
   var ids={};staffList.forEach(function(s){ids[s.id]=s});
   var entries=state.movements.filter(function(m){
-    var out=new Date(m.outAt);return ids[m.staffId]&&out>=r.from&&out<=r.to;
+    var dk=movementDutyDate(m);return ids[m.staffId]&&dk>=r.fromKey&&dk<=r.toKey;
   }).sort(function(a,b){return new Date(a.outAt)-new Date(b.outAt)});
   var totals=staffList.map(function(s){
-    var t=totalsFor(s.id,r.from,r.to);var sec=sectionOf(s);
+    var t=totalsForDuty(s.id,r.fromKey,r.toKey);var sec=sectionOf(s);
     return{staff:s,section:sec.name,duty:s.dutyOverride?Number(s.dutyOverride):sec.dutyHours,
-      breakMins:t.break,prayerMins:t.prayer,otherMins:t.other,overBreak:t.break>(r.period==="daily"?allowanceFor(s.id,dateKey(r.from)):state.settings.breakLimitMins),overPrayer:t.prayer>(r.period==="daily"?prayerAllowanceFor(s.id,dateKey(r.from)):(state.settings.prayerLimitMins||15))};
+      breakMins:t.break,prayerMins:t.prayer,otherMins:t.other,overBreak:t.break>(r.period==="daily"?allowanceFor(s.id,r.fromKey):state.settings.breakLimitMins),overPrayer:t.prayer>(r.period==="daily"?prayerAllowanceFor(s.id,r.fromKey):(state.settings.prayerLimitMins||15)),overOther:t.other>(r.period==="daily"?otherAllowanceFor(s.id,r.fromKey):(state.settings.otherLimitMins||30))};
   });
   return{range:r,entries:entries,totals:totals};
 }
@@ -749,15 +822,15 @@ function renderReport(){
   var d=reportData();
   var th="<tr><th>Staff</th><th>ID</th><th>Section</th><th>Duty</th><th>Break</th><th>Prayer</th><th>Other</th><th>Status</th></tr>";
   document.getElementById("totalsTable").innerHTML=th+(d.totals.length?d.totals.map(function(t){
-    return '<tr class="'+((t.overBreak||t.overPrayer)?"overrow":"")+'"><td>'+esc(t.staff.name)+"</td><td>"+esc(dispId(t.staff))+"</td><td>"+esc(t.section)+
+    return '<tr class="'+((t.overBreak||t.overPrayer||t.overOther)?"overrow":"")+'"><td>'+esc(t.staff.name)+"</td><td>"+esc(dispId(t.staff))+"</td><td>"+esc(t.section)+
       "</td><td>"+t.duty+"h</td><td>"+fmtDur(t.breakMins)+"</td><td>"+fmtDur(t.prayerMins)+"</td><td>"+fmtDur(t.otherMins)+
-      "</td><td>"+(t.overBreak&&t.overPrayer?"🔴 Over break + prayer":t.overBreak?"🔴 Over break":t.overPrayer?"🔴 Over prayer":"OK")+"</td></tr>";
+      "</td><td>"+([t.overBreak?"break":null,t.overPrayer?"prayer":null,t.overOther?"other":null].filter(Boolean).length?"🔴 Over "+[t.overBreak?"break":null,t.overPrayer?"prayer":null,t.overOther?"other":null].filter(Boolean).join(" + "):"OK")+"</td></tr>";
   }).join(""):'<tr><td colspan="8" class="empty">No staff.</td></tr>');
   var eh="<tr><th>Date</th><th>Staff</th><th>Type</th><th>Went</th><th>Came Back</th><th>Duration</th><th>Note</th><th>By</th><th></th></tr>";
   document.getElementById("entriesTable").innerHTML=eh+(d.entries.length?d.entries.map(function(m){
     var s=staffById(m.staffId)||{name:"(deleted)",staffId:""};
     var dur=m.inAt?fmtDur(durMins(m.outAt,m.inAt)):fmtDur((Date.now()-new Date(m.outAt))/60000)+" (still out)";
-    return "<tr><td>"+fmtDate(m.outAt)+"</td><td>"+esc(s.name)+"</td><td>"+esc(m.type)+"</td><td>"+fmtTime(m.outAt)+
+    return "<tr><td>"+fmtDutyDateKey(movementDutyDate(m))+"</td><td>"+esc(s.name)+"</td><td>"+esc(m.type)+"</td><td>"+fmtTime(m.outAt)+
       "</td><td>"+fmtTime(m.inAt)+"</td><td>"+dur+"</td><td>"+esc(m.note||"")+"</td><td>"+esc(m.by||"")+
       "</td><td>"+(isMain()?'<button class="btn ghost sm" onclick="editMovement(\''+m.id+'\')">Edit</button> <button class="btn red sm" onclick="deleteMovement(\''+m.id+'\')">Delete</button>':"")+"</td></tr>";
   }).join(""):'<tr><td colspan="10" class="empty">No entries in this period.</td></tr>');
@@ -765,12 +838,11 @@ function renderReport(){
 function editMovement(id){
   if(!isMain()){adminButton();return}
   var m=state.movements.find(function(x){return x.id===id});if(!m)return;
-  var d=new Date(m.outAt);
-  var dateVal=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  var dateVal=movementDutyDate(m);
   function tv(iso){if(!iso)return"";var x=new Date(iso);return String(x.getHours()).padStart(2,"0")+":"+String(x.getMinutes()).padStart(2,"0")}
   openModal("<h2>✏️ Edit Entry</h2>"+
     '<label>Type</label><select id="eType">'+["break","prayer","other"].map(function(t){return '<option value="'+t+'"'+(m.type===t?" selected":"")+">"+t+"</option>"}).join("")+"</select>"+
-    '<label>Date</label><input id="eDate" type="date" value="'+dateVal+'">'+
+    '<label>Duty date</label><input id="eDate" type="date" value="'+dateVal+'">'+
     '<div class="grid2"><div><label>Went</label><input id="eOut" type="time" value="'+tv(m.outAt)+'"></div>'+
     '<div><label>Came back</label><input id="eIn" type="time" value="'+tv(m.inAt)+'"></div></div>'+
     '<label>Note</label><input id="eNote" value="'+esc(m.note||"")+'">'+
@@ -781,14 +853,15 @@ function saveEditMovement(id){
   if(!requireAdmin())return;
   var date=document.getElementById("eDate").value,out=document.getElementById("eOut").value,inn=document.getElementById("eIn").value;
   if(!date||!out){alert("Date and going time required.");return}
+  var outD=actualFromDuty(date,out),inD=inn?actualFromDuty(date,inn):null;
+  if(inD&&inD<=outD)inD.setDate(inD.getDate()+1);
   var payload={id:id,type:document.getElementById("eType").value,
-    outAt:new Date(date+"T"+out).toISOString(),
-    inAt:inn?new Date(date+"T"+inn).toISOString():null,
+    outAt:outD.toISOString(),inAt:inD?inD.toISOString():null,dutyDate:date,
     note:document.getElementById("eNote").value.trim()};
   if(payload.inAt&&new Date(payload.inAt)<=new Date(payload.outAt)){alert("Coming back must be after going.");return}
   if(isMain()){
     var m=state.movements.find(function(x){return x.id===id});
-    if(m){m.type=payload.type;m.outAt=payload.outAt;m.inAt=payload.inAt;m.note=payload.note}
+    if(m){m.type=payload.type;m.outAt=payload.outAt;m.inAt=payload.inAt;m.note=payload.note;m.dutyDate=payload.dutyDate}
     audit("Entry edited",id);msg("appMsg","Entry updated.");
   }else{
     state.approvals.unshift({id:uid(),kind:"edit_movement",payload:payload,requestedBy:me?me.username:"Public",status:"pending",createdAt:new Date().toISOString()});
@@ -811,11 +884,11 @@ function downloadBlob(content,type,filename){
 }
 function reportRows(){
   var d=reportData();
-  var rows=[["Staff","Staff ID","Section","Duty Hours","Break","Prayer","Other","Over Break"]];
-  d.totals.forEach(function(t){rows.push([t.staff.name,dispId(t.staff),t.section,t.duty,fmtDur(t.breakMins),fmtDur(t.prayerMins),fmtDur(t.otherMins),(t.overBreak||t.overPrayer)?"YES":"No"])});
+  var rows=[["Staff","Staff ID","Section","Duty Hours","Break","Prayer","Other","Over Limit"]];
+  d.totals.forEach(function(t){rows.push([t.staff.name,dispId(t.staff),t.section,t.duty,fmtDur(t.breakMins),fmtDur(t.prayerMins),fmtDur(t.otherMins),(t.overBreak||t.overPrayer||t.overOther)?"YES":"No"])});
   rows.push([]);rows.push(["Date","Staff","Type","Went","Came Back","Duration","Note","Entered By"]);
   d.entries.forEach(function(m){var s=staffById(m.staffId)||{name:""};
-    rows.push([fmtDate(m.outAt),s.name,m.type,fmtTime(m.outAt),fmtTime(m.inAt),m.inAt?fmtDur(durMins(m.outAt,m.inAt)):"Still out",m.note||"",m.by||""])});
+    rows.push([fmtDutyDateKey(movementDutyDate(m)),s.name,m.type,fmtTime(m.outAt),fmtTime(m.inAt),m.inAt?fmtDur(durMins(m.outAt,m.inAt)):"Still out",m.note||"",m.by||""])});
   return{rows:rows,data:d};
 }
 function fileStamp(){return todayInputVal()}
@@ -828,7 +901,7 @@ function downloadCSV(){
 function downloadExcel(){
   if(!requireAction())return;
   var r=reportRows();
-  var html="<html><head><meta charset='UTF-8'></head><body><h2>Staff Break Time Report — "+esc(fmtDate(new Date().toISOString()))+"</h2><table border='1'>"+
+  var html="<html><head><meta charset='UTF-8'></head><body><h2>Staff Break Time Report — Duty date "+esc(fmtDutyDateKey(dutyTodayKey()))+"</h2><table border='1'>"+
     r.rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table></body></html>";
   downloadBlob(html,"application/vnd.ms-excel","staff-break-report-"+fileStamp()+".xls");
 }
@@ -838,7 +911,7 @@ function downloadPDF(){
   var w=window.open("","_blank");
   if(!w){alert("Please allow pop-ups to download PDF.");return}
   w.document.write("<html><head><title>Staff Break Time Report</title><style>body{font-family:Arial}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #999;padding:5px;text-align:left}h2{margin-bottom:4px}</style></head><body>"+
-    "<h2>Staff Break Time Report</h2><p>"+esc(r.data.range.period)+" • "+esc(fmtDate(r.data.range.from.toISOString()))+" to "+esc(fmtDate(r.data.range.to.toISOString()))+"</p><table>"+
+    "<h2>Staff Break Time Report</h2><p>"+esc(r.data.range.period)+" • "+esc(fmtDutyDateKey(r.data.range.fromKey))+" to "+esc(fmtDutyDateKey(r.data.range.toKey))+"</p><table>"+
     r.rows.map(function(row,i){return "<tr>"+row.map(function(c){return (i===0?"<th>":"<td>")+esc(c)+(i===0?"</th>":"</td>")}).join("")+"</tr>"}).join("")+
     "</table><script>window.onload=function(){window.print()}<\/script></body></html>");
   w.document.close();
@@ -847,9 +920,9 @@ function shareWhatsApp(){
   if(!requireAction())return;
   var d=reportData();
   var lines=["*Staff Break Time Report*",
-    d.range.period+" • "+fmtDate(d.range.from.toISOString())+" to "+fmtDate(d.range.to.toISOString()),""];
+    d.range.period+" • Duty date "+fmtDutyDateKey(d.range.fromKey)+" to "+fmtDutyDateKey(d.range.toKey),""];
   d.totals.forEach(function(t){
-    lines.push(((t.overBreak||t.overPrayer)?"🔴 ":"• ")+t.staff.name+" ("+dispId(t.staff)+") — Break "+fmtDur(t.breakMins)+", Prayer "+fmtDur(t.prayerMins)+", Other "+fmtDur(t.otherMins)+(t.overBreak?" — OVER BREAK":"")+(t.overPrayer?" — OVER PRAYER":""));
+    lines.push(((t.overBreak||t.overPrayer||t.overOther)?"🔴 ":"• ")+t.staff.name+" ("+dispId(t.staff)+") — Break "+fmtDur(t.breakMins)+", Prayer "+fmtDur(t.prayerMins)+", Other "+fmtDur(t.otherMins)+(t.overBreak?" — OVER BREAK":"")+(t.overPrayer?" — OVER PRAYER":"")+(t.overOther?" — OVER OTHER":""));
   });
   if(!d.totals.length)lines.push("No staff data.");
   var idx=document.getElementById("waManager").value;
@@ -886,12 +959,12 @@ function renderAdmin(){
   /* Staff */
   html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">👥 Staff</h2>'+
     '<button class="btn sm" onclick="staffForm()">+ Add Staff</button></div><div style="height:10px"></div><div class="tblwrap"><table>'+
-    "<tr><th>Name</th><th>Staff ID</th><th>Section</th><th>Duty</th><th>Break Limit Today</th><th>Prayer Limit Today</th><th>Phone</th><th>Joined</th><th>Status</th><th></th></tr>";
+    "<tr><th>Name</th><th>Staff ID</th><th>Section</th><th>Duty</th><th>Break Limit (Duty Date)</th><th>Prayer Limit (Duty Date)</th><th>Other Limit (Duty Date)</th><th>Phone</th><th>Joined</th><th>Status</th><th></th></tr>";
   if(!state.staff.length)html+='<tr><td colspan="9" class="empty">No staff yet. Click Add Staff.</td></tr>';
   state.staff.forEach(function(s){
     var sec=sectionOf(s);
     html+="<tr><td>"+esc(s.name)+"</td><td>"+esc(dispId(s))+"</td><td>"+esc(sec.name)+"</td><td>"+
-      (s.dutyOverride?Number(s.dutyOverride):sec.dutyHours)+'h</td><td>'+fmtDur(allowanceFor(s.id))+(allowanceMetaFor(s.id).split?" (Split)":"")+' <button class="btn ghost sm" onclick="editAllowance(\''+s.id+'\')">Edit</button></td><td>'+fmtDur(prayerAllowanceFor(s.id))+' <button class="btn ghost sm" onclick="editPrayerAllowance(\''+s.id+'\')">Edit</button></td><td>'+esc(s.phone||"")+"</td><td>"+esc(s.joiningDate||"")+
+      (s.dutyOverride?Number(s.dutyOverride):sec.dutyHours)+'h</td><td>'+fmtDur(allowanceFor(s.id))+(allowanceMetaFor(s.id).split?" (Split)":"")+' <button class="btn ghost sm" onclick="editAllowance(\''+s.id+'\')">Edit</button></td><td>'+fmtDur(prayerAllowanceFor(s.id))+' <button class="btn ghost sm" onclick="editPrayerAllowance(\''+s.id+'\')">Edit</button></td><td>'+fmtDur(otherAllowanceFor(s.id))+' <button class="btn ghost sm" onclick="editOtherAllowance(\''+s.id+'\')">Edit</button></td><td>'+esc(s.phone||"")+"</td><td>"+esc(s.joiningDate||"")+
       "</td><td>"+(s.active===false?"Inactive":"Active")+"</td>"+
       '<td><button class="btn ghost sm" onclick="staffForm(\''+s.id+'\')">Edit</button> '+
       '<button class="btn amber sm" onclick="toggleStaff(\''+s.id+'\')">'+(s.active===false?"Activate":"Deactivate")+"</button> "+
@@ -926,6 +999,10 @@ function renderAdmin(){
   html+='<div class="card"><h2>⚙️ Settings</h2>'+
     '<label>Default break limit (minutes per day, editable per staff per day)</label><input id="setLimit" type="number" min="1" value="'+state.settings.breakLimitMins+'">'+
     '<label>Default prayer limit (minutes per day, editable per staff per day)</label><input id="setPrayerLimit" type="number" min="1" value="'+(state.settings.prayerLimitMins||15)+'">'+
+    '<label>Default other limit (minutes per day, editable per staff per day)</label><input id="setOtherLimit" type="number" min="1" value="'+(state.settings.otherLimitMins||30)+'">'+
+    '<label>Duty start time</label><input id="setDutyStart" type="time" value="'+esc(state.settings.dutyStart||"08:00")+'">'+
+    '<label>Duty end / day cutoff time (next day — entries before this belong to previous duty date)</label><input id="setDutyCutoff" type="time" value="'+esc(state.settings.dutyCutoff||"03:00")+'">'+
+    '<p class="note">Example: duty 8:00 AM to 3:00 AM next day. A break noted at 1:30 AM counts in the previous duty date.</p>'+
     '<div style="height:10px"></div><button class="btn sm" onclick="saveSettings()">Save Settings</button>'+
     "<h3>WhatsApp Managers / Supervisors</h3>";
   if(!state.settings.managers.length)html+='<p class="note">No saved numbers yet.</p>';
@@ -1012,8 +1089,13 @@ function saveSettings(){
   if(!requireAdmin())return;
   var v=Number(document.getElementById("setLimit").value);
   var pv=Number(document.getElementById("setPrayerLimit").value);
-  if(!(v>0)||!(pv>0)){alert("Break and prayer limits must be more than 0 minutes.");return}
-  state.settings.breakLimitMins=v;state.settings.prayerLimitMins=pv;audit("Settings changed","Break limit "+v+" mins, prayer limit "+pv+" mins");
+  var ov=Number(document.getElementById("setOtherLimit").value);
+  var ds=document.getElementById("setDutyStart").value,dc=document.getElementById("setDutyCutoff").value;
+  if(!(v>0)||!(pv>0)||!(ov>0)){alert("Break, prayer and other limits must be more than 0 minutes.");return}
+  if(!ds||!dc){alert("Set duty start and duty end / cutoff time.");return}
+  state.settings.breakLimitMins=v;state.settings.prayerLimitMins=pv;state.settings.otherLimitMins=ov;state.settings.dutyStart=ds;state.settings.dutyCutoff=dc;
+  audit("Settings changed","Break limit "+v+" mins, prayer limit "+pv+" mins, other limit "+ov+" mins, duty "+fmtHM(ds)+" to "+fmtHM(dc)+" next day");
+  document.getElementById("rDate").value=todayInputVal();document.getElementById("mDate").value=todayInputVal();
   save();renderAll();msg("appMsg","Settings saved.");
 }
 function addManager(){
