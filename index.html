@@ -101,7 +101,7 @@ footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top
 
   <!-- DASHBOARD -->
   <section id="view-dashboard">
-    <div class="dutybanner" id="dutyBanner">Duty: 8:00 AM – 3:00 AM (next day)</div>
+    <div class="dutybanner" id="dutyBanner">Duty: 8:00 AM – 2:00 AM (next day)</div>
     <div class="stats" id="stats"></div>
     <div id="overAlert"></div>
     <div class="panels" id="highlightPanels"></div>
@@ -245,7 +245,7 @@ async function defaultState(){
     admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true}],
     sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours}}),
     staff:[],movements:[],approvals:[],audit:[],
-    settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,dutyStart:"08:00",dutyCutoff:"03:00",managers:[]},allowances:{},prayerAllowances:{},otherAllowances:{}
+    settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,dutyStart:"08:00",dutyCutoff:"02:00",managers:[]},allowances:{},prayerAllowances:{},otherAllowances:{}
   };
 }
 function setSync(text){var el=document.getElementById("syncStatus");if(el)el.textContent=text}
@@ -263,7 +263,8 @@ function normalizeState(){
   if(!(state.settings.prayerLimitMins>0))state.settings.prayerLimitMins=15;
   if(!(state.settings.otherLimitMins>0))state.settings.otherLimitMins=30;
   if(!/^\d{2}:\d{2}$/.test(state.settings.dutyStart||""))state.settings.dutyStart="08:00";
-  if(!/^\d{2}:\d{2}$/.test(state.settings.dutyCutoff||""))state.settings.dutyCutoff="03:00";
+  if(!/^\d{2}:\d{2}$/.test(state.settings.dutyCutoff||""))state.settings.dutyCutoff="02:00";
+  if(state.settings.dutyCutoff==="03:00"&&!state.settings.dutyCutoffUserSet)state.settings.dutyCutoff="02:00";
   if(!state.allowances||typeof state.allowances!=="object")state.allowances={};
   if(!state.prayerAllowances||typeof state.prayerAllowances!=="object")state.prayerAllowances={};
   if(!state.otherAllowances||typeof state.otherAllowances!=="object")state.otherAllowances={};
@@ -356,7 +357,7 @@ function durMins(a,b){return (new Date(b)-new Date(a))/60000}
 function calDateKey(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function hmMins(hm,fallback){var m=/^(\d{1,2}):(\d{2})$/.exec(String(hm||""));return m?(Number(m[1])*60+Number(m[2])):fallback}
 function fmtHM(hm){var mins=hmMins(hm,0),h=Math.floor(mins/60),m=mins%60,ap=h>=12?"PM":"AM",h12=h%12;if(h12===0)h12=12;return h12+":"+(m<10?"0":"")+m+" "+ap}
-function dutyCutoffMins(){return state&&state.settings?hmMins(state.settings.dutyCutoff,180):180}
+function dutyCutoffMins(){return state&&state.settings?hmMins(state.settings.dutyCutoff,120):120}
 function dutyDateKeyFor(d){
   d=new Date(d);var mins=d.getHours()*60+d.getMinutes();
   if(mins<dutyCutoffMins())d.setDate(d.getDate()-1);
@@ -367,7 +368,7 @@ function todayInputVal(){return dutyTodayKey()}
 function fmtDutyDateKey(key){return fmtDate(key+"T12:00:00")}
 function movementDutyDate(m){return m.dutyDate||dutyDateKeyFor(new Date(m.outAt))}
 function dutyBannerText(){
-  var st=state&&state.settings?state.settings.dutyStart:"08:00",co=state&&state.settings?state.settings.dutyCutoff:"03:00";
+  var st=state&&state.settings?state.settings.dutyStart:"08:00",co=state&&state.settings?state.settings.dutyCutoff:"02:00";
   return "Duty: "+fmtHM(st)+" – "+fmtHM(co)+" (next day) • Duty date: "+fmtDutyDateKey(dutyTodayKey());
 }
 function actualFromDuty(dutyKey,timeVal){
@@ -1001,8 +1002,8 @@ function renderAdmin(){
     '<label>Default prayer limit (minutes per day, editable per staff per day)</label><input id="setPrayerLimit" type="number" min="1" value="'+(state.settings.prayerLimitMins||15)+'">'+
     '<label>Default other limit (minutes per day, editable per staff per day)</label><input id="setOtherLimit" type="number" min="1" value="'+(state.settings.otherLimitMins||30)+'">'+
     '<label>Duty start time</label><input id="setDutyStart" type="time" value="'+esc(state.settings.dutyStart||"08:00")+'">'+
-    '<label>Duty end / day cutoff time (next day — entries before this belong to previous duty date)</label><input id="setDutyCutoff" type="time" value="'+esc(state.settings.dutyCutoff||"03:00")+'">'+
-    '<p class="note">Example: duty 8:00 AM to 3:00 AM next day. A break noted at 1:30 AM counts in the previous duty date.</p>'+
+    '<label>Duty end / day cutoff time (next day — entries before this belong to previous duty date)</label><input id="setDutyCutoff" type="time" value="'+esc(state.settings.dutyCutoff||"02:00")+'">'+
+    '<p class="note">Example: duty 8:00 AM to 2:00 AM next day. A break noted at 1:30 AM counts in the previous duty date.</p>'+
     '<div style="height:10px"></div><button class="btn sm" onclick="saveSettings()">Save Settings</button>'+
     "<h3>WhatsApp Managers / Supervisors</h3>";
   if(!state.settings.managers.length)html+='<p class="note">No saved numbers yet.</p>';
@@ -1093,7 +1094,7 @@ function saveSettings(){
   var ds=document.getElementById("setDutyStart").value,dc=document.getElementById("setDutyCutoff").value;
   if(!(v>0)||!(pv>0)||!(ov>0)){alert("Break, prayer and other limits must be more than 0 minutes.");return}
   if(!ds||!dc){alert("Set duty start and duty end / cutoff time.");return}
-  state.settings.breakLimitMins=v;state.settings.prayerLimitMins=pv;state.settings.otherLimitMins=ov;state.settings.dutyStart=ds;state.settings.dutyCutoff=dc;
+  state.settings.breakLimitMins=v;state.settings.prayerLimitMins=pv;state.settings.otherLimitMins=ov;state.settings.dutyStart=ds;state.settings.dutyCutoff=dc;state.settings.dutyCutoffUserSet=true;
   audit("Settings changed","Break limit "+v+" mins, prayer limit "+pv+" mins, other limit "+ov+" mins, duty "+fmtHM(ds)+" to "+fmtHM(dc)+" next day");
   document.getElementById("rDate").value=todayInputVal();document.getElementById("mDate").value=todayInputVal();
   save();renderAll();msg("appMsg","Settings saved.");
