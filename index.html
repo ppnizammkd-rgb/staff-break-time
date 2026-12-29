@@ -435,7 +435,7 @@ async function doLogin(){
 }
 function logout(){me=null;updateAuthUI();renderAll();showTab("dashboard");msg("appMsg","Logged out. Public view.")}
 function openModal(html){document.getElementById("modalBox").innerHTML=html;document.getElementById("modal").classList.add("open")}
-function closeModal(){document.getElementById("modal").classList.remove("open")}
+function closeModal(){document.getElementById("modal").classList.remove("open");document.getElementById("modalBox").innerHTML=""}
 function openChangePassword(forced){
   openModal("<h2>🔑 "+(forced?"Set your new password":"Change password")+"</h2>"+
     (forced?'<p class="note">First login: please change the default password now.</p>':"")+
@@ -988,12 +988,16 @@ function renderAdmin(){
   html+='<div class="grid2"><div class="card"><h2>👤 Admin Account</h2><p class="note">Admin login is for corrections and management. Public view is view only.</p>'+
     '<div style="height:10px"></div><div class="tblwrap"><table><tr><th>Username</th><th>Role</th></tr>'+
     state.admins.filter(function(a){return a.role==="main"}).map(function(a){return "<tr><td>"+esc(a.username)+"</td><td>Admin</td></tr>"}).join("")+
-    '</table></div><div style="height:12px"></div><button class="btn ghost sm" onclick="openChangePassword()">Change Password</button></div>';
+    '</table></div><h3>🔑 Main Admin Password</h3>'+
+    '<p class="note">Recovery email: <b>ppnizammkd@gmail.com</b> (display only)</p>'+
+    '<p class="note" style="margin-top:6px">Password changes are done here by the logged-in Admin.</p>'+
+    '<div style="height:12px"></div><button class="btn ghost sm" onclick="openChangePassword()">Change Password</button></div>';
   /* Staff (Action) login accounts */
   var actionAccts=state.admins.filter(function(a){return a.role==="action"||a.role==="sub"});
   html+='<div class="card"><h2>👥 Staff Login Accounts</h2><p class="note">For Customer Service / Supervisor / Manager to note break, prayer and other time only. They cannot open Admin Panel management. Create one login, e.g. username <b>csd</b>, and give it to Customer Service.</p>'+
-    '<div style="height:10px"></div><div class="tblwrap"><table><tr><th>Username</th><th>Role</th><th></th></tr>'+
-    (actionAccts.length?actionAccts.map(function(a){return "<tr><td>"+esc(a.username)+"</td><td>Staff (note time)</td><td><button class=\"btn red sm\" onclick=\"deleteActionAccount('"+a.id+"')\">Delete</button></td></tr>"}).join(""):'<tr><td colspan="3" class="empty">No Staff Login yet. Create one below.</td></tr>')+
+    '<p class="note" style="margin-top:6px">🔒 Password is hidden for security. Set a new password to view/share it.</p>'+
+    '<div style="height:10px"></div><div class="tblwrap"><table><tr><th>Username</th><th>Password</th><th>Actions</th></tr>'+
+    (actionAccts.length?actionAccts.map(function(a){return "<tr><td><b>"+esc(a.username)+"</b><br><span class=\"note\">Staff (note time)</span></td><td>••••••<br><span class=\"note\">Hidden</span></td><td><button class=\"btn teal sm\" onclick=\"openSetActionPassword('"+a.id+"')\">Set Password</button> <button class=\"btn red sm\" onclick=\"deleteActionAccount('"+a.id+"')\">Delete</button></td></tr>"}).join(""):'<tr><td colspan="3" class="empty">No Staff Login yet. Create one below.</td></tr>')+
     '</table></div><label>New username (e.g. csd)</label><input id="actUser" autocapitalize="none">'+
     '<label>Password (minimum 6 characters)</label><input id="actPass" type="text" autocomplete="off" autocapitalize="none">'+
     '<div style="height:12px"></div><button class="btn teal sm" onclick="createActionAccount()">+ Create Staff Login</button></div>';
@@ -1112,6 +1116,23 @@ function deleteManager(i){
   if(!confirm("Delete saved number for "+m.name+"?"))return;
   state.settings.managers.splice(i,1);save();refreshFilters();renderAdmin();
 }
+function showStaffLoginOnce(username,pw,heading){
+  var text="Username: "+username+"\nPassword: "+pw;
+  openModal("<h2>✅ "+esc(heading)+"</h2>"+
+    '<p class="note">Give this username and password to Customer Service / Supervisor / Manager. The password is shown only now — after you close this, it is hidden and cannot be viewed again. Set a new password if you need to share it again.</p>'+
+    '<label>Staff Login (tap to select, then copy)</label>'+
+    '<textarea id="staffLoginOnce" rows="2" readonly onclick="this.select()">'+esc(text)+'</textarea>'+
+    '<div id="staffLoginCopyMsg" style="margin-top:10px"></div>'+
+    '<div style="height:16px"></div><div class="row"><button class="btn teal" onclick="copyStaffLoginOnce()">Copy</button>'+
+    '<button class="btn ghost" onclick="closeModal()">Done</button></div>');
+  var box=document.getElementById("staffLoginOnce");if(box){box.focus();box.select()}
+}
+async function copyStaffLoginOnce(){
+  var box=document.getElementById("staffLoginOnce");if(!box)return;
+  box.focus();box.select();
+  try{await navigator.clipboard.writeText(box.value);msg("staffLoginCopyMsg","Copied. Paste it in WhatsApp or give it to staff.")}
+  catch(e){try{document.execCommand("copy");msg("staffLoginCopyMsg","Copied. Paste it in WhatsApp or give it to staff.")}catch(e2){msg("staffLoginCopyMsg","Text is selected — long-press / right-click to copy.","alert")}}
+}
 async function createActionAccount(){
   if(!requireAdmin())return;
   var u=document.getElementById("actUser").value.trim().toLowerCase();
@@ -1121,7 +1142,30 @@ async function createActionAccount(){
   if(state.admins.some(function(a){return a.username.toLowerCase()===u})){alert("Username already exists. Choose another.");return}
   state.admins.push({id:uid(),username:u,pass:await hashPw(pw),role:"action",mustChange:false});
   audit("Staff Login created",u);save();renderAdmin();
-  msg("appMsg","Staff Login created: "+u+" — give this username and password to Customer Service / Supervisor.");
+  msg("appMsg","Staff Login created: "+u);
+  showStaffLoginOnce(u,pw,"Staff Login created");
+}
+function openSetActionPassword(id){
+  if(!requireAdmin())return;
+  var a=state.admins.find(function(x){return x.id===id&&(x.role==="action"||x.role==="sub")});if(!a)return;
+  openModal("<h2>🔑 Set Staff Login Password</h2>"+
+    '<p class="note">Username: <b>'+esc(a.username)+'</b></p>'+
+    '<p class="note" style="margin-top:6px">🔒 Password is hidden for security. Set a new password to view/share it.</p>'+
+    '<label>New password (minimum 6 characters)</label><input id="actNewPass" type="text" autocomplete="off" autocapitalize="none" placeholder="Type new password">'+
+    '<div id="actPwMsg" style="margin-top:10px"></div>'+
+    '<div style="height:16px"></div><div class="row"><button class="btn" onclick="saveActionPassword(\''+a.id+'\')">Save Password</button>'+
+    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+  var input=document.getElementById("actNewPass");if(input)input.focus();
+}
+async function saveActionPassword(id){
+  if(!requireAdmin())return;
+  var a=state.admins.find(function(x){return x.id===id&&(x.role==="action"||x.role==="sub")});if(!a)return;
+  var pw=document.getElementById("actNewPass").value.trim();
+  if(pw.length<6){msg("actPwMsg","Password must be at least 6 characters.","alert");return}
+  a.pass=await hashPw(pw);a.role="action";a.mustChange=false;
+  audit("Staff Login password changed",a.username);save();renderAdmin();
+  msg("appMsg","Staff Login password changed: "+a.username);
+  showStaffLoginOnce(a.username,pw,"Staff Login password saved");
 }
 function deleteActionAccount(id){
   if(!requireAdmin())return;
