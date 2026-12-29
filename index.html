@@ -647,6 +647,7 @@ function resetOtherAllowance(staffId){
   audit("Other limit reset",staffById(staffId).name+" — "+today);
   save();closeModal();renderAll();
 }
+function activityLabel(t){return t==="prayer"?"Prayer":t==="other"?"Other":"Break"}
 /* ============ Dashboard ============ */
 function renderDashboard(){
   if(!state)return;
@@ -708,7 +709,7 @@ function renderDashboard(){
       '<button class="btn violet" onclick="editOtherAllowance(\''+s.id+'\')">📌 Other limit: '+fmtDur(oAllow)+' ✏️</button></div>'
       :'<div class="totals" style="margin-top:0">⏱ Break limit: <b>'+fmtDur(allow)+'</b> • 🕌 Prayer limit: <b>'+fmtDur(pAllow)+'</b> • 📌 Other limit: <b>'+fmtDur(oAllow)+"</b></div>");
     var acts=!canAct()?'<div class="actions"><div class="note" style="text-align:center;padding:6px">🔒 Login to note time</div></div>':om?
-      '<div class="actions"><button class="btn green full" onclick="cameBack(\''+s.id+'\')">✅ Came Back — '+fmtTime(new Date().toISOString())+"</button></div>":
+      '<div class="actions"><button class="btn green full" onclick="cameBack(\''+s.id+'\')">↩ Came Back from '+activityLabel(om.type)+' — '+fmtTime(new Date().toISOString())+"</button></div>":
       '<div class="actions">'+
       '<button class="btn amber" onclick="goOut(\''+s.id+'\',\'break\')">☕ Break</button>'+
       '<button class="btn teal" onclick="goOut(\''+s.id+'\',\'prayer\')">🕌 Prayer</button>'+
@@ -737,13 +738,13 @@ function renderHighlightPanels(active){
   });
   outRows.sort(function(a,b){return new Date(a.om.outAt)-new Date(b.om.outAt)});
   doneRows.sort(function(a,b){return b.total-a.total});
-  var typeLabel=function(t){return t.charAt(0).toUpperCase()+t.slice(1)};
   document.getElementById("highlightPanels").innerHTML=
     '<div class="panel outpanel"><h2>🟠 Now on Break / Prayer / Other ('+outRows.length+")</h2>"+
     (outRows.length?outRows.map(function(r){
-      return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div><b>'+esc(r.s.name)+'</b> <span class="badge '+r.om.type+'">'+typeLabel(r.om.type)+"</span>"+
+      return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div><b>'+esc(r.s.name)+'</b> <span class="badge '+r.om.type+'">'+activityLabel(r.om.type)+"</span>"+
         '<div class="meta">Went '+fmtTime(r.om.outAt)+(" • Limit "+fmtDur(r.allow))+(r.splitNote?" • "+esc(r.splitNote):"")+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
-        '<div class="timer'+(r.over?" over":"")+'" data-timer="'+r.om.outAt+'">'+fmtDur(r.elapsed)+"</div></div>";
+        '<div style="text-align:right"><div class="timer'+(r.over?" over":"")+'" data-timer="'+r.om.outAt+'">'+fmtDur(r.elapsed)+"</div>"+
+        (canAct()?'<button class="btn green" style="margin-top:6px" onclick="cameBack(\''+r.s.id+'\')">↩ Came Back from '+activityLabel(r.om.type)+"</button>":"")+"</div></div>";
     }).join(""):'<div class="empty">Nobody is out now.</div>')+"</div>"+
     '<div class="panel donepanel"><h2>🟢 Break Completed — Duty Date ('+doneRows.length+")</h2>"+
     (doneRows.length?doneRows.map(function(r){
@@ -764,7 +765,7 @@ setInterval(function(){if(state&&!document.getElementById("view-dashboard").clas
 /* ============ One-click noting ============ */
 function goOut(staffId,type){
   if(!requireAction())return;
-  if(openMovement(staffId)){alert("This staff member is already out. Note Came Back first.");return}
+  if(openMovement(staffId)){alert("This staff member is already out on "+activityLabel(openMovement(staffId).type)+". Note Came Back from "+activityLabel(openMovement(staffId).type)+" first.");return}
   var s=staffById(staffId);
   state.movements.unshift({id:uid(),staffId:staffId,type:type,outAt:new Date().toISOString(),inAt:null,dutyDate:dutyTodayKey(),note:"",by:me?me.username:"Public",manual:false});
   audit("Went out",s.name+" — "+type+" at "+fmtTime(new Date().toISOString()));
@@ -775,8 +776,9 @@ function cameBack(staffId){
   var om=openMovement(staffId);if(!om)return;
   om.inAt=new Date().toISOString();om.backBy=me?me.username:"Public";
   var s=staffById(staffId);
-  audit("Came back",s.name+" — "+om.type+" "+fmtDur(durMins(om.outAt,om.inAt)));
+  audit("Came back from "+activityLabel(om.type),s.name+" — "+activityLabel(om.type)+" "+fmtDur(durMins(om.outAt,om.inAt))+" • back at "+fmtTime(om.inAt));
   save();renderDashboard();
+  msg("appMsg",s.name+" came back from "+activityLabel(om.type)+" at "+fmtTime(om.inAt)+" ("+fmtDur(durMins(om.outAt,om.inAt))+").");
 }
 /* ============ Manual entry & approvals ============ */
 function renderManual(){
