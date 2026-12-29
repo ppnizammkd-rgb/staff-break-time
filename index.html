@@ -184,6 +184,7 @@ footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top
 "use strict";
 /* ============ State ============ */
 var KEY="staffBreakTime.v1";
+var SESSION_KEY="sbt_session";
 var SUPABASE_URL="https://kcqaprumroraurbobxyy.supabase.co";
 var SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtjcWFwcnVtcm9yYXVyYm9ieHl5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0ODIyOTcsImV4cCI6MjExNDA1ODI5N30.x36etRxVNL-FUV-qpIGwuJPfulq2oF70C2NSe8PsqnQ";
 var state=null, me=null;
@@ -251,6 +252,37 @@ async function defaultState(){
 function setSync(text){var el=document.getElementById("syncStatus");if(el)el.textContent=text}
 function showOffline(show){var el=document.getElementById("offlineNotice");if(el)el.classList.toggle("hidden",!show)}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+/* Persistent login: session survives refresh/reopen until Logout.
+   Stores account id/username/role + password HASH at login (never the password).
+   If the account is deleted or its password is changed, the hash no longer
+   matches and the stored session is discarded on next load. */
+function saveSession(){
+  try{
+    if(!me){localStorage.removeItem(SESSION_KEY);return}
+    localStorage.setItem(SESSION_KEY,JSON.stringify({id:me.id,username:me.username,role:me.role,passHash:me.pass}));
+  }catch(e){}
+}
+function clearSession(){try{localStorage.removeItem(SESSION_KEY)}catch(e){}}
+function restoreSession(){
+  me=null;
+  var raw=null;try{raw=localStorage.getItem(SESSION_KEY)}catch(e){}
+  if(!raw||!state||!Array.isArray(state.admins))return;
+  var sess=null;try{sess=JSON.parse(raw)}catch(e){}
+  if(!sess||!sess.id||!sess.passHash){clearSession();return}
+  var found=null;
+  state.admins.forEach(function(a){
+    if(a.id!==sess.id)return;
+    var role=a.role==="sub"?"action":a.role;
+    var sessRole=sess.role==="sub"?"action":sess.role;
+    if(role!==sessRole)return;
+    if(String(a.username).toLowerCase()!==String(sess.username||"").toLowerCase())return;
+    if(a.pass!==sess.passHash)return;
+    found=a;
+  });
+  if(!found){clearSession();return}
+  if(found.role==="sub")found.role="action";
+  me=found;
+}
 function normalizeState(){
   if(!Array.isArray(state.sections))state.sections=[];
   if(!Array.isArray(state.staff))state.staff=[];
@@ -326,9 +358,11 @@ async function load(){
     normalizeState();mergeSeed();saveLocal();
   }finally{
     cloudReady=true;
+    restoreSession();
     document.getElementById("mDate").value=todayInputVal();
     document.getElementById("rDate").value=todayInputVal();
     refreshFilters();renderAll();updateAuthUI();
+    if(me&&me.mustChange)openChangePassword(true);
   }
 }
 function save(){
@@ -428,12 +462,12 @@ async function doLogin(){
   });
   if(!found){msg("loginMsg",pendingLoginKind==="admin"?"Wrong admin username or password.":"Wrong staff username or password. Ask Admin to create your Staff Login.","alert");return}
   if(found.role==="sub")found.role="action";
-  me=found;closeModal();updateAuthUI();refreshFilters();renderAll();
+  me=found;saveSession();closeModal();updateAuthUI();refreshFilters();renderAll();
   if(isMain()){showTab("admin");msg("appMsg","Admin mode on. Logout returns to public view.")}
   else{showTab("dashboard");msg("appMsg","Staff Login on — you can note break / prayer / other time.")}
   if(me.mustChange)openChangePassword(true);
 }
-function logout(){me=null;updateAuthUI();renderAll();showTab("dashboard");msg("appMsg","Logged out. Public view.")}
+function logout(){me=null;clearSession();updateAuthUI();renderAll();showTab("dashboard");msg("appMsg","Logged out. Public view.")}
 function openModal(html){document.getElementById("modalBox").innerHTML=html;document.getElementById("modal").classList.add("open")}
 function closeModal(){document.getElementById("modal").classList.remove("open");document.getElementById("modalBox").innerHTML=""}
 function openChangePassword(forced){
@@ -450,7 +484,7 @@ async function savePassword(){
   if(a.length<6){msg("pwMsg","Password must be at least 6 characters.","alert");return}
   if(a!==b){msg("pwMsg","Passwords do not match. Type the same password in both boxes.","alert");return}
   if(a==="admin123"){msg("pwMsg","Please choose a different password, not admin123.","alert");return}
-  me.pass=await hashPw(a);me.mustChange=false;
+  me.pass=await hashPw(a);me.mustChange=false;saveSession();
   audit("Password changed",me.username);save();closeModal();
   msg("appMsg","Password changed successfully.");
 }
