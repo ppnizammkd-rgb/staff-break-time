@@ -34,9 +34,15 @@ nav.tabs button.on{background:#123a7a;color:#fff}
 .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px;text-align:center}
 .stat .n{font-size:28px;font-weight:900}.stat .l{font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase}
 .stat.red .n{color:var(--red)}
-.panels{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
-.panel.breakpanel{background:#fff7ed;border-color:#fdba74}.panel.prayerpanel{background:#f0fdfa;border-color:#5eead4}.panel.otherpanel{background:#f5f3ff;border-color:#c4b5fd}
-.panel h3{font-size:14px;margin:12px 0 8px}.panel .subhead{font-weight:800;color:#334155}
+.panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px;align-items:start}
+.panel{min-width:0;overflow:hidden}
+.panel.breakpanel{background:#fff7ed;border-color:#f59e0b}.panel.prayerpanel{background:#f0fdfa;border-color:#14b8a6}.panel.otherpanel{background:#f5f3ff;border-color:#8b5cf6}
+.panelhead{margin:-14px -14px 12px;padding:13px 14px;color:#fff;font-size:19px;font-weight:900;text-align:center;letter-spacing:.2px}
+.breakpanel .panelhead{background:#ea580c}.prayerpanel .panelhead{background:#0f766e}.otherpanel .panelhead{background:#7c3aed}
+.panelsection{border:1.5px solid var(--line);border-radius:12px;padding:10px;margin-bottom:12px;background:rgba(255,255,255,.55)}
+.panelsection.nowsec{border-color:#fdba74;background:#fffbeb}.panelsection.donesec{border-color:#86efac;background:#f0fdf4;margin-bottom:0}
+.panel h3{font-size:15px;margin:2px 0 9px}.panel .subhead{font-weight:900;color:#1e293b}
+.panelrow{min-width:0}.panelrow>div{min-width:0;overflow-wrap:anywhere}.panelrow .timer{white-space:nowrap}.panelrow .btn{max-width:100%}
 .rostergrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.rostersec{border:1px solid var(--line);border-radius:12px;padding:12px;background:#f8fafc}.rosteritem{display:flex;gap:8px;align-items:center;padding:5px 0;font-weight:600}.rosteritem input{width:auto}
 .aiout{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px;line-height:1.55;overflow-x:auto}.aiout table{background:#fff}
 .panel{border-radius:14px;padding:14px;border:2px solid}
@@ -70,7 +76,7 @@ tr.overrow td{background:#fef2f2;color:#991b1b;font-weight:600}
 .modal.open{display:grid}.modal .box{background:#fff;border-radius:14px;padding:20px;width:100%;max-width:520px;max-height:92vh;overflow:auto}
 footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top:8px}
 .hidden{display:none!important}
-@media(max-width:900px){.panels{grid-template-columns:1fr}}@media(max-width:700px){h1{font-size:20px}.clockbox .t{font-size:18px}.card{padding:13px}}
+@media(max-width:760px){.panels{grid-template-columns:1fr}}@media(max-width:700px){h1{font-size:20px}.clockbox .t{font-size:18px}.card{padding:13px}.panelrow{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -1145,21 +1151,21 @@ function renderHighlightPanels(active){
     });
     nowRows.sort(function(a,b){return new Date(a.om.outAt)-new Date(b.om.outAt)});
     doneRows.sort(function(a,b){return b.total-a.total});
-    var html='<div class="panel '+def.cls+'"><h2>'+def.icon+" "+label+"</h2>";
-    html+='<h3 class="subhead">🟠 Now on '+label+" ("+nowRows.length+")</h3>";
+    var html='<div class="panel '+def.cls+'"><div class="panelhead">'+def.icon+" "+label+"</div>";
+    html+='<div class="panelsection nowsec"><h3 class="subhead">🟠 Now on '+label+" ("+nowRows.length+")</h3>";
     html+=nowRows.length?nowRows.map(function(r){
       return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div><b>'+esc(r.s.name)+'</b> <span class="badge '+type+'">'+label+"</span>"+
         '<div class="meta">Went '+fmtTime(r.om.outAt)+" • Limit "+fmtDur(r.allow)+(r.splitNote?" • "+esc(r.splitNote):"")+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
         '<div style="text-align:right"><div class="timer'+(r.over?" over":"")+'" data-timer="'+r.om.outAt+'">'+fmtDur(r.elapsed)+"</div>"+
         (canAct()?'<button class="btn green" style="margin-top:6px" onclick="cameBack(\''+r.s.id+'\')">↩ Came Back from '+label+"</button>":"")+"</div></div>";
     }).join(""):'<div class="empty">Nobody on '+label.toLowerCase()+' now.</div>';
-    html+='<h3 class="subhead">🟢 '+label+" Completed ("+doneRows.length+")</h3>";
+    html+='</div><div class="panelsection donesec"><h3 class="subhead">🟢 '+label+" Completed ("+doneRows.length+")</h3>";
     html+=doneRows.length?doneRows.map(function(r){
       return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div><b>'+esc(r.s.name)+"</b>"+
         '<div class="meta">'+label+" "+fmtDur(r.total)+" / "+fmtDur(r.allow)+(r.splitNote?" ("+esc(r.splitNote)+")":"")+" • Back "+fmtTime(r.lastBack)+(r.count>1?" • "+r.count+" times":"")+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
         '<div class="timer">'+fmtDur(r.total)+"</div></div>";
     }).join(""):'<div class="empty">No completed '+label.toLowerCase()+' yet this duty date.</div>';
-    return html+"</div>";
+    return html+"</div></div>";
   }).join("");
 }
 function stat(n,l,cls){return '<div class="stat '+cls+'"><div class="n">'+n+'</div><div class="l">'+l+"</div></div>"}
