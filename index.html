@@ -194,6 +194,7 @@ var KEY="staffBreakTime.v1";
 var SESSION_KEY="sbt_session";
 var SUPABASE_URL="https://kcqaprumroraurbobxyy.supabase.co";
 var SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtjcWFwcnVtcm9yYXVyYm9ieHl5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0ODIyOTcsImV4cCI6MjExNDA1ODI5N30.x36etRxVNL-FUV-qpIGwuJPfulq2oF70C2NSe8PsqnQ";
+var DEFAULT_RECOVERY_EMAILS=["ppnizammkd@gmail.com","cashsupervisor51@gmail.com","account2@markandsave.com","cashspvr.baraka@markandsave.com"];
 var state=null, me=null;
 var cloudReady=false, cloudOnline=false, saveTimer=null;
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
@@ -253,7 +254,7 @@ async function defaultState(){
     admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true}],
     sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours}}),
     staff:[],movements:[],approvals:[],audit:[],
-    settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:["ppnizammkd@gmail.com"],recoveryEmail:"ppnizammkd@gmail.com"},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{}
+    settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{}
   };
 }
 function setSync(text){var el=document.getElementById("syncStatus");if(el)el.textContent=text}
@@ -312,9 +313,13 @@ function normalizeState(){
   var recs=[];
   if(Array.isArray(state.settings.recoveryEmails))recs=state.settings.recoveryEmails.slice();
   if(state.settings.recoveryEmail&&recs.indexOf(state.settings.recoveryEmail)<0)recs.unshift(state.settings.recoveryEmail);
-  recs=recs.map(function(e){return String(e||"").trim().toLowerCase()}).filter(function(e,i){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)&&recs.indexOf(e)===i}).slice(0,2);
-  if(!recs.length)recs=["ppnizammkd@gmail.com"];
-  state.settings.recoveryEmails=recs;state.settings.recoveryEmail=recs[0];
+  recs=recs.map(function(e){return String(e||"").trim().toLowerCase()}).filter(function(e,i){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)&&recs.indexOf(e)===i}).slice(0,4);
+  if(!state.settings.recoveryEmailsV4){
+    DEFAULT_RECOVERY_EMAILS.forEach(function(e){if(recs.indexOf(e)<0&&recs.length<4)recs.push(e)});
+    state.settings.recoveryEmailsV4=true;
+  }
+  if(!recs.length)recs=DEFAULT_RECOVERY_EMAILS.slice();
+  state.settings.recoveryEmails=recs.slice(0,4);state.settings.recoveryEmail=recs[0];
 }
 function cloudHeaders(extra){
   var h={"apikey":SUPABASE_ANON_KEY,"Authorization":"Bearer "+SUPABASE_ANON_KEY};
@@ -473,7 +478,7 @@ function loginModal(kind){
     '<label>Password</label><input id="liPass" type="password" autocomplete="current-password" placeholder="Password">'+
     '<div style="height:16px"></div><div class="row"><button class="btn" id="loginBtn" onclick="doLogin()"'+(cloudReady?"":" disabled")+">"+(cloudReady?"Login":"Loading cloud data...")+"</button>"+
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>'+
-    (isAdminKind?'<div style="height:12px"></div><button class="btn ghost sm" onclick="forgotAdminPassword()">Forgot password? Send link to recovery email</button>':""));
+    (isAdminKind?'<div style="height:12px"></div><button class="btn ghost sm" onclick="forgotAdminPassword()">Forgot password? Select recovery email</button>':""));
   var pw=document.getElementById("liPass");
   pw.addEventListener("keydown",function(e){if(e.key==="Enter")doLogin()});
   document.getElementById("liUser").focus();
@@ -502,7 +507,7 @@ function closeModal(){document.getElementById("modal").classList.remove("open");
 function recoveryEmails(){
   var recs=(state&&state.settings&&Array.isArray(state.settings.recoveryEmails))?state.settings.recoveryEmails:[];
   recs=recs.filter(function(e){return e});
-  return recs.length?recs.slice(0,2):["ppnizammkd@gmail.com"];
+  return recs.length?recs.slice(0,4):DEFAULT_RECOVERY_EMAILS.slice();
 }
 function siteUrl(){return location.origin+location.pathname}
 async function authPost(path,body){
@@ -534,8 +539,21 @@ async function sendRecoveryLink(email,msgId){
 }
 function forgotAdminPassword(){
   var recs=recoveryEmails();
-  msg("loginMsg","Sending password change link to the recovery email ...");
-  recs.forEach(function(email){sendRecoveryLink(email,"loginMsg")});
+  openModal("<h2>🔑 Forgot Admin password</h2>"+
+    '<p class="note">Select which email the password change link should be sent to. The link will be sent to the selected email only.</p>'+
+    '<div id="forgotMsg" style="margin-top:10px"></div>'+
+    recs.map(function(email,i){
+      return '<label style="display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:10px;margin-top:10px;cursor:pointer;font-weight:600">'+
+        '<input type="radio" name="forgotRecEmail" value="'+esc(email)+'"'+(i===0?" checked":"")+' style="width:auto;margin:0">'+
+        '<span>'+esc(email)+'</span></label>';
+    }).join("")+
+    '<div style="height:16px"></div><div class="row"><button class="btn" onclick="sendSelectedRecoveryLink()">📧 Send link to selected email</button>'+
+    '<button class="btn ghost" onclick="loginModal(\'admin\')">Back to Admin Login</button></div>');
+}
+function sendSelectedRecoveryLink(){
+  var sel=document.querySelector('input[name="forgotRecEmail"]:checked');
+  if(!sel){msg("forgotMsg","Select an email first.","alert");return}
+  sendRecoveryLink(sel.value,"forgotMsg");
 }
 function sendAdminPasswordLink(email){
   if(!requireAdmin())return;
@@ -566,14 +584,14 @@ async function registerRecoveryEmail(email){
 }
 function saveRecoveryEmails(){
   if(!requireAdmin())return;
-  var vals=[document.getElementById("recEmail1").value,document.getElementById("recEmail2").value]
+  var vals=[1,2,3,4].map(function(n){var el=document.getElementById("recEmail"+n);return el?el.value:""})
     .map(function(e){return String(e||"").trim().toLowerCase()}).filter(function(e){return e});
-  vals=vals.filter(function(e,i){return vals.indexOf(e)===i}).slice(0,2);
+  vals=vals.filter(function(e,i){return vals.indexOf(e)===i}).slice(0,4);
   if(!vals.length){msg("recMsg","Enter at least one recovery email.","alert");return}
   for(var i=0;i<vals.length;i++){
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vals[i])){msg("recMsg","Invalid email: "+vals[i],"alert");return}
   }
-  state.settings.recoveryEmails=vals;state.settings.recoveryEmail=vals[0];
+  state.settings.recoveryEmails=vals;state.settings.recoveryEmail=vals[0];state.settings.recoveryEmailsV4=true;
   audit("Recovery emails updated",vals.join(", "));save();renderAdmin();
   msg("recMsg","Recovery email(s) saved: "+vals.join(", ")+". Now click 'Register recovery email' for each new email and confirm it from the inbox.");
 }
@@ -1422,7 +1440,9 @@ function renderAdmin(){
     '</table></div><h3>🔑 Main Admin Password (email link only)</h3>'+
     '<p class="note">Main Admin password cannot be changed directly here. It can only be changed through a link sent to the recovery email. Staff passwords are set by Admin below — Staff Login cannot change any password.</p>'+
     '<label>Recovery email 1</label><input id="recEmail1" type="email" autocapitalize="none" value="'+esc(recoveryEmails()[0]||"")+'">'+
-    '<label>Recovery email 2 (optional, e.g. Outlook)</label><input id="recEmail2" type="email" autocapitalize="none" value="'+esc(recoveryEmails()[1]||"")+'">'+
+    '<label>Recovery email 2</label><input id="recEmail2" type="email" autocapitalize="none" value="'+esc(recoveryEmails()[1]||"")+'">'+
+    '<label>Recovery email 3 (Outlook / work email)</label><input id="recEmail3" type="email" autocapitalize="none" value="'+esc(recoveryEmails()[2]||"")+'">'+
+    '<label>Recovery email 4 (Outlook / work email)</label><input id="recEmail4" type="email" autocapitalize="none" value="'+esc(recoveryEmails()[3]||"")+'">'+
     '<div style="height:10px"></div><button class="btn ghost sm" onclick="saveRecoveryEmails()">Save Recovery Emails</button>'+
     '<div id="recMsg" style="margin-top:10px"></div>'+
     recoveryEmails().map(function(email){return '<div style="height:10px"></div><div class="note"><b>'+esc(email)+'</b></div><div class="row" style="margin-top:6px"><button class="btn sm" onclick="sendAdminPasswordLink(\''+esc(email)+'\')">📧 Send password change link</button><button class="btn ghost sm" onclick="registerRecoveryEmail(\''+esc(email)+'\')">Register recovery email</button></div>'}).join("")+
