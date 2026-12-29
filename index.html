@@ -806,7 +806,7 @@ function resetOtherAllowance(staffId){
 function activityLabel(t){return t==="prayer"?"Prayer":t==="other"?"Other":"Break"}
 
 /* ============ Daily duty roster ============ */
-var rosterDraft=null,rosterDraftDate="";
+var rosterDraft=null,rosterDraftDate="",rosterExpanded=null,rosterExpandedDate="";
 function activeStaff(){return state.staff.filter(function(s){return s.active!==false})}
 function rosterIdsFor(day){
   var key=typeof day==="string"?day:dutyTodayKey();
@@ -840,10 +840,17 @@ function renderRosterCard(){
     el.innerHTML='<div class="card"><h2>📋 Today\'s Duty Staff ('+duty.length+')</h2><p class="note">'+rosterCounts(duty)+(saved?"":" • No roster selected yet, showing all active staff.")+'</p></div>';
     return;
   }
+  if(rosterExpandedDate!==dk){rosterExpandedDate=dk;rosterExpanded=!saved}
+  if(!rosterExpanded){
+    el.innerHTML='<div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between;align-items:center"><b>📋 Today\'s Duty Staff: '+duty.length+' selected</b>'+
+      '<button class="btn ghost sm" onclick="expandRoster()">▸ Edit</button></div>'+
+      '<p class="note" style="margin:6px 0 0">'+rosterCounts(duty)+'</p></div>';
+    return;
+  }
   ensureRosterDraft();
   var draftCount=Object.keys(rosterDraft).filter(function(id){return rosterDraft[id]}).length;
   var html='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">📋 Select Today\'s Duty Staff — '+fmtDutyDateKey(dk)+'</h2>'+
-    '<span class="badge duty">'+draftCount+' selected</span></div>'+
+    '<span><span class="badge duty">'+draftCount+' selected</span> <button class="btn ghost sm" onclick="collapseRoster()">▾ Close</button></span></div>'+
     '<p class="note" style="margin:8px 0">Tick only staff who came for duty today. Dashboard and break plan will use these staff. '+(saved?"":"No roster saved yet — all active staff are selected by default.")+'</p>'+
     '<div class="row" style="margin-bottom:12px"><button class="btn ghost sm" onclick="rosterSelectAll(true)">Select All</button>'+
     '<button class="btn ghost sm" onclick="rosterSelectAll(false)">Select None</button>'+
@@ -868,6 +875,8 @@ function renderRosterCard(){
   }
   el.innerHTML=html+'</div></div>';
 }
+function expandRoster(){rosterExpanded=true;rosterDraft=null;ensureRosterDraft();renderRosterCard()}
+function collapseRoster(){rosterExpanded=false;renderRosterCard()}
 function rosterToggle(id,on){ensureRosterDraft();rosterDraft[id]=!!on;renderRosterCard()}
 function rosterSection(secId,on){
   ensureRosterDraft();
@@ -887,16 +896,30 @@ function saveRoster(){
   if(!state.dutyRoster)state.dutyRoster={};
   state.dutyRoster[dk]=ids;
   audit("Duty roster saved",ids.length+" staff on duty — "+dk);
+  rosterExpanded=false;
   save();renderAll();
   msg("appMsg","Today's duty staff saved: "+ids.length+" staff.");
 }
 /* ============ AI Assistant (local, rule-based) ============ */
 var aiInput="",aiResultHtml="",aiPlanTime="18:00",aiPlanEntrances=2,aiPlanSection="";
+var aiExpanded=false;
+try{aiExpanded=localStorage.getItem("sbt_ai_expanded")==="1"}catch(e){}
+function toggleAi(){
+  aiExpanded=!aiExpanded;
+  try{localStorage.setItem("sbt_ai_expanded",aiExpanded?"1":"0")}catch(e){}
+  renderAiCard();
+}
 function renderAiCard(){
   var el=document.getElementById("aiCard");if(!el)return;
   if(!canAct()){el.innerHTML="";return}
+  if(!aiExpanded){
+    el.innerHTML='<div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between;align-items:center"><b>🤖 AI Assistant</b>'+
+      '<button class="btn violet sm" onclick="toggleAi()">▸ Open</button></div></div>';
+    return;
+  }
   var secOpts='<option value="">All duty staff</option>'+state.sections.map(function(sec){return '<option value="'+sec.id+'"'+(aiPlanSection===sec.id?" selected":"")+'>'+esc(sec.name)+'</option>'}).join("");
-  el.innerHTML='<div class="card"><h2>🤖 AI Assistant</h2>'+
+  el.innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">🤖 AI Assistant</h2>'+
+    '<button class="btn ghost sm" onclick="toggleAi()">▾ Close</button></div>'+
     '<p class="note">Type a command in English, Arabic or Malayalam. It works from your website data — no outside AI key needed.</p>'+
     '<label>Command</label><div class="row"><input id="aiCommand" style="flex:1 1 320px" placeholder="e.g. break plan start 6pm 2 entrances" value="'+esc(aiInput)+'" oninput="aiInput=this.value" onkeydown="if(event.key===\'Enter\')runAiCommand()">'+
     '<button class="btn violet" onclick="runAiCommand()">Ask AI</button></div>'+
