@@ -9,11 +9,11 @@
 :root{--bg:#eef2f7;--card:#fff;--ink:#16213c;--muted:#64748b;--blue:#2563eb;--teal:#0d9488;--amber:#d97706;--violet:#7c3aed;--red:#dc2626;--green:#16a34a;--line:#dbe3ee}
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);padding:14px 12px 32px}
 .wrap{max-width:1180px;margin:0 auto}
-header.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#123a7a;color:#fff;border-radius:14px;padding:14px 16px;margin-bottom:12px}
-.brand{display:flex;gap:12px;align-items:center}
-.logo{width:46px;height:46px;border-radius:12px;background:#2563eb;display:grid;place-items:center;font-size:24px}
-h1{font-size:23px}.sub{color:#bfdbfe;font-size:13px;margin-top:2px}
-.clockbox{text-align:right}.clockbox .t{font-size:22px;font-weight:800}.clockbox .d{font-size:12px;color:#bfdbfe}
+header.top{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:#123a7a;color:#fff;border-radius:14px;padding:10px 14px;margin-bottom:10px}
+.brand{display:flex;gap:9px;align-items:center;flex:0 1 auto}
+.logo{width:36px;height:36px;border-radius:10px;background:#2563eb;display:grid;place-items:center;font-size:19px}
+h1{font-size:19px;line-height:1.15;white-space:nowrap}.sub{color:#bfdbfe;font-size:11px;margin-top:1px;white-space:nowrap}
+.headright{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px}.clockbox{display:flex;gap:10px;align-items:baseline}.clockbox .t{font-size:17px;font-weight:800}.clockbox .d{font-size:11px;color:#bfdbfe}.headbtns{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}#whoami{font-size:11.5px;color:#bfdbfe;font-weight:700;text-align:right}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
 .card h2{font-size:18px;margin-bottom:12px}.card h3{font-size:15px;margin:16px 0 8px}
 label{font-size:13px;font-weight:600;color:#334155;display:block;margin:10px 0 4px}
@@ -27,19 +27,19 @@ input:focus,select:focus,textarea:focus{outline:2px solid #93c5fd;border-color:v
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.row>*{flex:0 1 auto}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:10px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
-nav.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
-nav.tabs button{border:1px solid #b6c6dd;background:#fff;color:#123a7a;font-weight:700;padding:9px 16px;border-radius:999px;cursor:pointer}
-nav.tabs button.on{background:#123a7a;color:#fff}
-.sectioncounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:14px}
+nav.tabs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+nav.tabs button{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:13px;padding:7px 12px;border-radius:999px;cursor:pointer}
+nav.tabs button.on{background:#fff;color:#123a7a}
+.sectioncounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px;margin-bottom:9px}
 .seccount{background:linear-gradient(135deg,#123a7a,#1d4ed8);color:#fff;border-radius:14px;padding:13px 14px;text-align:center;box-shadow:0 2px 8px rgba(18,58,122,.18)}
 .seccount.total{background:linear-gradient(135deg,#166534,#16a34a)}
 .seccount .sn{font-size:15px;font-weight:900;line-height:1.3}
-.seccount .sc{font-size:27px;font-weight:900;line-height:1.15;margin-top:3px}
+.seccount .sc{font-size:32px;font-weight:900;line-height:1.12;margin-top:2px}
 .seccount .sc small{font-size:15px;font-weight:800;opacity:.85}
 .seccount .sl{font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;opacity:.9}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
-.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px;text-align:center}
-.stat .n{font-size:28px;font-weight:900}.stat .l{font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:7px;margin-bottom:9px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:7px 4px;text-align:center}
+.stat .n{font-size:21px;font-weight:900;line-height:1.1}.stat .l{font-size:10.5px;color:var(--muted);font-weight:700;text-transform:uppercase}
 .stat.red .n{color:var(--red)}
 .panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px;align-items:start}
 .panel{min-width:0;overflow:hidden}
@@ -72,7 +72,7 @@ nav.tabs button.on{background:#123a7a;color:#fff}
 .limitrow button{border:none;background:none;cursor:pointer;font:inherit;font-weight:700;color:#475569;padding:2px 3px;border-radius:6px}
 .limitrow button:hover{background:#eef2f7;color:var(--blue)}
 .limitrow .dot{color:#cbd5e1}
-.dutybanner{background:#eff6ff;border:1.5px solid #bfdbfe;color:#1e40af;border-radius:12px;padding:11px 14px;font-weight:800;font-size:14.5px;margin-bottom:14px;text-align:center}
+.dutybanner{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:9px;padding:5px 10px;font-weight:800;font-size:12.5px;margin-bottom:9px;text-align:center}
 .actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:2px}.actions .btn{padding:16px 4px;font-size:16px;font-weight:900;border-radius:12px;line-height:1.2}.actions .full{grid-column:1/-1;padding:16px 8px;font-size:15.5px}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
 th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
@@ -87,7 +87,7 @@ tr.overrow td{background:#fef2f2;color:#991b1b;font-weight:600}
 .modal.open{display:grid}.modal .box{background:#fff;border-radius:14px;padding:20px;width:100%;max-width:520px;max-height:92vh;overflow:auto}
 footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top:8px}
 .hidden{display:none!important}
-@media(max-width:760px){.panels{grid-template-columns:1fr}}@media(max-width:700px){h1{font-size:20px}.clockbox .t{font-size:18px}.card{padding:13px}.panelrow{flex-wrap:wrap}}
+@media(max-width:760px){.panels{grid-template-columns:1fr}}@media(max-width:700px){h1{font-size:17px}.sub{display:none}.headright{margin-left:0;align-items:flex-start}.headbtns{justify-content:flex-start}#whoami{text-align:left}.clockbox .t{font-size:15px}.card{padding:13px}.panelrow{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -96,35 +96,35 @@ footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top
   <div class="brand"><div class="logo">🕐</div>
     <div><h1>Staff Break Time</h1><div class="sub">Retail &amp; Wholesale • Break • Prayer • Duty</div></div>
   </div>
-  <div class="clockbox"><div class="t" id="clock">--:-- --</div><div class="d" id="clockDate"></div><div class="d" id="syncStatus">☁️ Loading cloud data...</div></div>
-</header>
-
-<div id="offlineNotice" class="hidden" style="background:#7f1d1d;color:#fff;border-radius:14px;padding:12px 16px;margin-bottom:12px;font-weight:700">⚠️ Offline / local only — cloud database could not be reached. Showing this browser's saved copy. Changes will try to sync when you save.</div>
-
-<!-- APP -->
-<main id="appView">
-  <div class="row" style="justify-content:space-between;margin-bottom:12px">
-    <div style="font-weight:700;color:#123a7a" id="whoami">👀 Public view — view only</div>
-    <div class="row">
-      <button class="btn ghost sm hidden" id="changePwBtn" onclick="openChangePassword()">Change Password (email link)</button>
-      <button class="btn teal sm" id="staffBtn" onclick="staffButton()">👥 Staff Login</button>
-      <button class="btn sm" id="adminBtn" onclick="adminButton()">🛠️ Admin</button>
-      <button class="btn red sm hidden" id="logoutBtn" onclick="logout()">Logout</button>
-    </div>
-  </div>
   <nav class="tabs">
     <button id="tab-dashboard" class="on" onclick="showTab('dashboard')">🏠 Dashboard</button>
     <button id="tab-manual" onclick="showTab('manual')">✍️ Manual Entry</button>
     <button id="tab-reports" onclick="showTab('reports')">📊 Reports</button>
     <button id="tab-admin" onclick="showTab('admin')">🛠️ Admin Panel <span id="pendingBadge"></span></button>
   </nav>
+  <div class="headright">
+    <div class="clockbox"><span class="t" id="clock">--:-- --</span><span class="d" id="syncStatus">☁️ Loading cloud data...</span></div>
+    <div class="headbtns">
+      <button class="btn ghost sm hidden" id="changePwBtn" onclick="openChangePassword()">Change Password (email link)</button>
+      <button class="btn teal sm" id="staffBtn" onclick="staffButton()">👥 Staff Login</button>
+      <button class="btn sm" id="adminBtn" onclick="adminButton()">🛠️ Admin</button>
+      <button class="btn red sm hidden" id="logoutBtn" onclick="logout()">Logout</button>
+    </div>
+    <div id="whoami">👀 Public view — view only</div>
+  </div>
+</header>
+
+<div id="offlineNotice" class="hidden" style="background:#7f1d1d;color:#fff;border-radius:14px;padding:12px 16px;margin-bottom:12px;font-weight:700">⚠️ Offline / local only — cloud database could not be reached. Showing this browser's saved copy. Changes will try to sync when you save.</div>
+
+<!-- APP -->
+<main id="appView">
   <div id="appMsg"></div>
 
   <!-- DASHBOARD -->
   <section id="view-dashboard">
-    <div class="dutybanner" id="dutyBanner">Duty: 8:00 AM – 2:00 AM (next day)</div>
-    <div class="sectioncounts" id="sectionCounts"></div>
     <div class="stats" id="stats"></div>
+    <div class="sectioncounts" id="sectionCounts"></div>
+    <div class="dutybanner" id="dutyBanner">Duty: 8:00 AM – 2:00 AM (next day)</div>
     <div id="overAlert"></div>
     <div id="rosterCard"></div>
     <div id="aiCard"></div>
@@ -462,8 +462,7 @@ function actualFromDuty(dutyKey,timeVal){
   return d;
 }
 function tickClock(){
-  var d=new Date();document.getElementById("clock").textContent=fmtTime(d.toISOString());
-  document.getElementById("clockDate").textContent=d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  var d=new Date();var el=document.getElementById("clock");if(el)el.textContent=fmtTime(d.toISOString());
 }
 setInterval(tickClock,1000);tickClock();
 /* ============ Auth ============ */
@@ -874,7 +873,7 @@ function renderRosterCard(){
   var el=document.getElementById("rosterCard");if(!el)return;
   var dk=dutyTodayKey(),duty=dutyStaffList(dk),saved=rosterIdsFor(dk);
   if(!canAct()){
-    el.innerHTML='<div class="card"><h2>📋 Today\'s Duty Staff ('+duty.length+')</h2><p class="note">'+rosterCounts(duty)+(saved?"":" • No roster selected yet, showing all active staff.")+'</p></div>';
+    el.innerHTML='<div class="card" style="padding:8px 12px;margin-bottom:9px"><b>📋 Today\'s Duty Staff: '+duty.length+'</b> <span class="note">'+(saved?"":"• No roster selected yet, showing all active staff.")+'</span></div>';
     return;
   }
   if(rosterExpandedDate!==dk){rosterExpandedDate=dk;rosterExpanded=!saved}
