@@ -89,7 +89,7 @@ footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top
   <div class="row" style="justify-content:space-between;margin-bottom:12px">
     <div style="font-weight:700;color:#123a7a" id="whoami">👀 Public view — view only</div>
     <div class="row">
-      <button class="btn ghost sm hidden" id="changePwBtn" onclick="openChangePassword()">Change Password</button>
+      <button class="btn ghost sm hidden" id="changePwBtn" onclick="openChangePassword()">Change Password (email link)</button>
       <button class="btn teal sm" id="staffBtn" onclick="staffButton()">👥 Staff Login</button>
       <button class="btn sm" id="adminBtn" onclick="adminButton()">🛠️ Admin</button>
       <button class="btn red sm hidden" id="logoutBtn" onclick="logout()">Logout</button>
@@ -253,7 +253,7 @@ async function defaultState(){
     admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true}],
     sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours}}),
     staff:[],movements:[],approvals:[],audit:[],
-    settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,dutyStart:"08:00",dutyCutoff:"02:00",managers:[]},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{}
+    settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:["ppnizammkd@gmail.com"],recoveryEmail:"ppnizammkd@gmail.com"},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{}
   };
 }
 function setSync(text){var el=document.getElementById("syncStatus");if(el)el.textContent=text}
@@ -309,6 +309,12 @@ function normalizeState(){
   if(!state.otherAllowances||typeof state.otherAllowances!=="object")state.otherAllowances={};
   if(!state.dutyRoster||typeof state.dutyRoster!=="object"||Array.isArray(state.dutyRoster))state.dutyRoster={};
   if(Array.isArray(state.admins))state.admins.forEach(function(a){if(a.role==="sub")a.role="action"});
+  var recs=[];
+  if(Array.isArray(state.settings.recoveryEmails))recs=state.settings.recoveryEmails.slice();
+  if(state.settings.recoveryEmail&&recs.indexOf(state.settings.recoveryEmail)<0)recs.unshift(state.settings.recoveryEmail);
+  recs=recs.map(function(e){return String(e||"").trim().toLowerCase()}).filter(function(e,i){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)&&recs.indexOf(e)===i}).slice(0,2);
+  if(!recs.length)recs=["ppnizammkd@gmail.com"];
+  state.settings.recoveryEmails=recs;state.settings.recoveryEmail=recs[0];
 }
 function cloudHeaders(extra){
   var h={"apikey":SUPABASE_ANON_KEY,"Authorization":"Bearer "+SUPABASE_ANON_KEY};
@@ -342,6 +348,18 @@ async function cloudSaveNow(){
     return false;
   }
 }
+/* Supabase Auth recovery link arrives in URL hash: #access_token=...&type=recovery */
+var recoveryAccessToken="",recoveryHashError="";
+(function(){
+  try{
+    var h=String(location.hash||"").replace(/^#/,"");
+    if(!h)return;
+    var q=new URLSearchParams(h);
+    if(q.get("type")==="recovery"&&q.get("access_token"))recoveryAccessToken=q.get("access_token");
+    else if(q.get("error_description")||q.get("error"))recoveryHashError=q.get("error_description")||q.get("error")||"";
+  }catch(e){}
+})();
+function clearRecoveryHash(){try{history.replaceState(null,"",location.pathname+location.search)}catch(e){location.hash=""}}
 async function load(){
   setSync("☁️ Loading cloud data...");
   try{
@@ -370,7 +388,9 @@ async function load(){
     document.getElementById("mDate").value=todayInputVal();
     document.getElementById("rDate").value=todayInputVal();
     refreshFilters();renderAll();updateAuthUI();
-    if(me&&me.mustChange)openChangePassword(true);
+    if(recoveryHashError){openModal("<h2>🔑 Password link problem</h2><p class=\"note\">"+esc(recoveryHashError)+"</p><p class=\"note\">Ask Admin to send a new password change link to the recovery email.</p><div style=\"height:14px\"></div><button class=\"btn\" onclick=\"closeModal()\">OK</button>");clearRecoveryHash()}
+    else if(recoveryAccessToken)openRecoveryPasswordForm();
+    else if(me&&me.mustChange)openChangePassword(true);
   }
 }
 function save(){
@@ -431,7 +451,7 @@ function updateAuthUI(){
   document.getElementById("adminBtn").classList.toggle("hidden",!!me);
   document.getElementById("staffBtn").classList.toggle("hidden",!!me);
   document.getElementById("logoutBtn").classList.toggle("hidden",!me);
-  document.getElementById("changePwBtn").classList.toggle("hidden",!me);
+  document.getElementById("changePwBtn").classList.toggle("hidden",!admin);
   updatePendingBadge();
 }
 var pendingLoginKind="admin";
@@ -452,7 +472,8 @@ function loginModal(kind){
     '<label>Username</label><input id="liUser" autocomplete="username" placeholder="'+(isAdminKind?"admin":"e.g. csd")+'">'+
     '<label>Password</label><input id="liPass" type="password" autocomplete="current-password" placeholder="Password">'+
     '<div style="height:16px"></div><div class="row"><button class="btn" id="loginBtn" onclick="doLogin()"'+(cloudReady?"":" disabled")+">"+(cloudReady?"Login":"Loading cloud data...")+"</button>"+
-    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>'+
+    (isAdminKind?'<div style="height:12px"></div><button class="btn ghost sm" onclick="forgotAdminPassword()">Forgot password? Send link to recovery email</button>':""));
   var pw=document.getElementById("liPass");
   pw.addEventListener("keydown",function(e){if(e.key==="Enter")doLogin()});
   document.getElementById("liUser").focus();
@@ -478,23 +499,126 @@ async function doLogin(){
 function logout(){me=null;clearSession();updateAuthUI();renderAll();showTab("dashboard");msg("appMsg","Logged out. Public view.")}
 function openModal(html){document.getElementById("modalBox").innerHTML=html;document.getElementById("modal").classList.add("open")}
 function closeModal(){document.getElementById("modal").classList.remove("open");document.getElementById("modalBox").innerHTML=""}
+function recoveryEmails(){
+  var recs=(state&&state.settings&&Array.isArray(state.settings.recoveryEmails))?state.settings.recoveryEmails:[];
+  recs=recs.filter(function(e){return e});
+  return recs.length?recs.slice(0,2):["ppnizammkd@gmail.com"];
+}
+function siteUrl(){return location.origin+location.pathname}
+async function authPost(path,body){
+  var sep=path.indexOf("?")>=0?"&":"?";
+  return cloudFetch(path+sep+"redirect_to="+encodeURIComponent(siteUrl()),{
+    method:"POST",
+    headers:{"apikey":SUPABASE_ANON_KEY,"Authorization":"Bearer "+SUPABASE_ANON_KEY,"Content-Type":"application/json"},
+    body:JSON.stringify(body)
+  });
+}
+async function sendRecoveryLink(email,msgId){
+  email=String(email||"").trim().toLowerCase();
+  if(!email){msg(msgId,"No recovery email set.","alert");return false}
+  msg(msgId,"Sending password change link to "+email+" ...");
+  try{
+    var res=await authPost("/auth/v1/recover",{email:email,redirect_to:siteUrl()});
+    var data=null;try{data=await res.json()}catch(e){}
+    if(!res.ok){
+      var em=(data&&(data.msg||data.message||data.error_description||data.error))||("HTTP "+res.status);
+      msg(msgId,"Could not send link: "+em+". If this email is not registered for recovery yet, Admin must first click 'Register recovery email' in Admin Panel and confirm the email.","alert");
+      return false;
+    }
+    msg(msgId,"Password change link sent to "+email+". Open that email and click the link, then set the new Admin password. If no mail arrives, the email may not be registered/confirmed for recovery yet — Admin: use 'Register recovery email' in Admin Panel first.");
+    return true;
+  }catch(e){
+    msg(msgId,"Could not send link (network error). Check internet and try again.","alert");
+    return false;
+  }
+}
+function forgotAdminPassword(){
+  var recs=recoveryEmails();
+  msg("loginMsg","Sending password change link to the recovery email ...");
+  recs.forEach(function(email){sendRecoveryLink(email,"loginMsg")});
+}
+function sendAdminPasswordLink(email){
+  if(!requireAdmin())return;
+  sendRecoveryLink(email,"recMsg");
+}
+async function registerRecoveryEmail(email){
+  if(!requireAdmin())return;
+  email=String(email||"").trim().toLowerCase();
+  if(!email){msg("recMsg","Enter a recovery email first and Save Recovery Emails.","alert");return}
+  var bytes=new Uint8Array(18);
+  if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(bytes);
+  else for(var i=0;i<bytes.length;i++)bytes[i]=Math.floor(Math.random()*256);
+  var tmp="Aa1!"+Array.from(bytes).map(function(b){return b.toString(36)}).join("").slice(0,24);
+  msg("recMsg","Registering "+email+" for password recovery ...");
+  try{
+    var res=await authPost("/auth/v1/signup",{email:email,password:tmp});
+    var data=null;try{data=await res.json()}catch(e){}
+    if(!res.ok){
+      var em=(data&&(data.msg||data.message||data.error_description||data.error))||("HTTP "+res.status);
+      msg("recMsg","Register failed: "+em,"alert");return;
+    }
+    if(data&&Array.isArray(data.identities)&&data.identities.length===0){
+      msg("recMsg",email+" is already registered for recovery. You can send a password change link to it.");
+    }else{
+      msg("recMsg","Confirmation email sent to "+email+". Open it and click Confirm. After that, 'Send password change link' will work for this email.");
+    }
+  }catch(e){msg("recMsg","Register failed (network error). Try again.","alert")}
+}
+function saveRecoveryEmails(){
+  if(!requireAdmin())return;
+  var vals=[document.getElementById("recEmail1").value,document.getElementById("recEmail2").value]
+    .map(function(e){return String(e||"").trim().toLowerCase()}).filter(function(e){return e});
+  vals=vals.filter(function(e,i){return vals.indexOf(e)===i}).slice(0,2);
+  if(!vals.length){msg("recMsg","Enter at least one recovery email.","alert");return}
+  for(var i=0;i<vals.length;i++){
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vals[i])){msg("recMsg","Invalid email: "+vals[i],"alert");return}
+  }
+  state.settings.recoveryEmails=vals;state.settings.recoveryEmail=vals[0];
+  audit("Recovery emails updated",vals.join(", "));save();renderAdmin();
+  msg("recMsg","Recovery email(s) saved: "+vals.join(", ")+". Now click 'Register recovery email' for each new email and confirm it from the inbox.");
+}
 function openChangePassword(forced){
-  openModal("<h2>🔑 "+(forced?"Set your new password":"Change password")+"</h2>"+
-    (forced?'<p class="note">First login: please change the default password now.</p>':"")+
-    '<label>New password (minimum 6 characters)</label><input id="np1" type="text" autocomplete="off" autocapitalize="none" placeholder="Type new password">'+
-    '<label>Confirm new password (type same again)</label><input id="np2" type="text" autocomplete="off" autocapitalize="none" placeholder="Type same password again">'+
-    '<div id="pwMsg" style="margin-top:10px"></div>'+
-    '<div style="height:16px"></div><div class="row"><button class="btn" onclick="savePassword()">Save Password</button>'+
+  if(isAction()){alert("Staff Login cannot change any password. Ask Admin to set your password in Admin Panel.");return}
+  if(!isMain()){adminButton();return}
+  var recs=recoveryEmails();
+  openModal("<h2>🔑 Change Admin password by email link</h2>"+
+    (forced?'<p class="note"><b>Please change the default Admin password now.</b> For safety it can only be changed through the recovery email link.</p>':"")+
+    '<p class="note">Main Admin password cannot be changed directly here. Send a link to the recovery email, open the mail, click the link, then set the new password.</p>'+
+    '<p class="note" style="margin-top:8px">Recovery email: <b>'+esc(recs.join(", "))+'</b></p>'+
+    '<div id="recMsg" style="margin-top:10px"></div>'+
+    '<div style="height:14px"></div><div class="row">'+
+    recs.map(function(email){return '<button class="btn" onclick="sendRecoveryLink(\''+esc(email)+'\',\'recMsg\')">📧 Send link to '+esc(email)+'</button>'}).join("")+
     (forced?"":'<button class="btn ghost" onclick="closeModal()">Cancel</button>')+"</div>");
 }
-async function savePassword(){
+function savePassword(){
+  alert("Admin password can only be changed through the recovery email link. Staff passwords are set by Admin in Admin Panel.");
+}
+function openRecoveryPasswordForm(){
+  openModal("<h2>🔑 Set new Admin password</h2>"+
+    '<p class="note">You opened the password change link from the recovery email. Set the new Main Admin password now.</p>'+
+    '<label>New Admin password (minimum 6 characters)</label><input id="np1" type="text" autocomplete="off" autocapitalize="none" placeholder="Type new password">'+
+    '<label>Confirm new password (type same again)</label><input id="np2" type="text" autocomplete="off" autocapitalize="none" placeholder="Type same password again">'+
+    '<div id="pwMsg" style="margin-top:10px"></div>'+
+    '<div style="height:16px"></div><div class="row"><button class="btn" onclick="saveRecoveryPassword()">Save New Admin Password</button></div>');
+}
+async function saveRecoveryPassword(){
+  if(!recoveryAccessToken){msg("pwMsg","This password link is missing or expired. Send a new link to the recovery email.","alert");return}
   var a=document.getElementById("np1").value.trim(),b=document.getElementById("np2").value.trim();
   if(a.length<6){msg("pwMsg","Password must be at least 6 characters.","alert");return}
   if(a!==b){msg("pwMsg","Passwords do not match. Type the same password in both boxes.","alert");return}
   if(a==="admin123"){msg("pwMsg","Please choose a different password, not admin123.","alert");return}
-  me.pass=await hashPw(a);me.mustChange=false;saveSession();
-  audit("Password changed",me.username);save();closeModal();
-  msg("appMsg","Password changed successfully.");
+  var admin=state.admins.find(function(x){return x.role==="main"});
+  if(!admin){msg("pwMsg","Main Admin account not found.","alert");return}
+  /* Best effort: also update the Supabase Auth user's password with the recovery token. */
+  try{
+    await cloudFetch("/auth/v1/user",{method:"PUT",headers:{"apikey":SUPABASE_ANON_KEY,"Authorization":"Bearer "+recoveryAccessToken,"Content-Type":"application/json"},body:JSON.stringify({password:a})});
+  }catch(e){}
+  admin.pass=await hashPw(a);admin.mustChange=false;
+  audit("Admin password changed via recovery email",admin.username);
+  saveLocal();await cloudSaveNow();
+  recoveryAccessToken="";clearRecoveryHash();
+  me=null;clearSession();closeModal();updateAuthUI();renderAll();showTab("dashboard");
+  msg("appMsg","Admin password changed successfully. Login with the new password.");
 }
 function isMain(){return !!(me&&me.role==="main")}
 function isAction(){return !!(me&&(me.role==="action"||me.role==="sub"))}
@@ -1295,13 +1419,17 @@ function renderAdmin(){
   html+='<div class="grid2"><div class="card"><h2>👤 Admin Account</h2><p class="note">Admin login is for corrections and management. Public view is view only.</p>'+
     '<div style="height:10px"></div><div class="tblwrap"><table><tr><th>Username</th><th>Role</th></tr>'+
     state.admins.filter(function(a){return a.role==="main"}).map(function(a){return "<tr><td>"+esc(a.username)+"</td><td>Admin</td></tr>"}).join("")+
-    '</table></div><h3>🔑 Main Admin Password</h3>'+
-    '<p class="note">Recovery email: <b>ppnizammkd@gmail.com</b> (display only)</p>'+
-    '<p class="note" style="margin-top:6px">Password changes are done here by the logged-in Admin.</p>'+
-    '<div style="height:12px"></div><button class="btn ghost sm" onclick="openChangePassword()">Change Password</button></div>';
+    '</table></div><h3>🔑 Main Admin Password (email link only)</h3>'+
+    '<p class="note">Main Admin password cannot be changed directly here. It can only be changed through a link sent to the recovery email. Staff passwords are set by Admin below — Staff Login cannot change any password.</p>'+
+    '<label>Recovery email 1</label><input id="recEmail1" type="email" autocapitalize="none" value="'+esc(recoveryEmails()[0]||"")+'">'+
+    '<label>Recovery email 2 (optional, e.g. Outlook)</label><input id="recEmail2" type="email" autocapitalize="none" value="'+esc(recoveryEmails()[1]||"")+'">'+
+    '<div style="height:10px"></div><button class="btn ghost sm" onclick="saveRecoveryEmails()">Save Recovery Emails</button>'+
+    '<div id="recMsg" style="margin-top:10px"></div>'+
+    recoveryEmails().map(function(email){return '<div style="height:10px"></div><div class="note"><b>'+esc(email)+'</b></div><div class="row" style="margin-top:6px"><button class="btn sm" onclick="sendAdminPasswordLink(\''+esc(email)+'\')">📧 Send password change link</button><button class="btn ghost sm" onclick="registerRecoveryEmail(\''+esc(email)+'\')">Register recovery email</button></div>'}).join("")+
+    '<p class="note" style="margin-top:10px">First time for an email: click <b>Register recovery email</b>, open the confirmation mail and confirm. After that, <b>Send password change link</b> mails a link; opening it lets you set the new Admin password.</p></div>';
   /* Staff (Action) login accounts */
   var actionAccts=state.admins.filter(function(a){return a.role==="action"||a.role==="sub"});
-  html+='<div class="card"><h2>👥 Staff Login Accounts</h2><p class="note">For Customer Service / Supervisor / Manager to note break, prayer and other time only. They cannot open Admin Panel management. Create one login, e.g. username <b>csd</b>, and give it to Customer Service.</p>'+
+  html+='<div class="card"><h2>👥 Staff Login Accounts</h2><p class="note">For Customer Service / Supervisor / Manager to note break, prayer and other time only. They cannot open Admin Panel management and cannot change any password — only Admin sets/changes Staff passwords here. Create one login, e.g. username <b>csd</b>, and give it to Customer Service.</p>'+
     '<p class="note" style="margin-top:6px">🔒 Password is hidden for security. Set a new password to view/share it.</p>'+
     '<div style="height:10px"></div><div class="tblwrap"><table><tr><th>Username</th><th>Password</th><th>Actions</th></tr>'+
     (actionAccts.length?actionAccts.map(function(a){return "<tr><td><b>"+esc(a.username)+"</b><br><span class=\"note\">Staff (note time)</span></td><td>••••••<br><span class=\"note\">Hidden</span></td><td><button class=\"btn teal sm\" onclick=\"openSetActionPassword('"+a.id+"')\">Set Password</button> <button class=\"btn red sm\" onclick=\"deleteActionAccount('"+a.id+"')\">Delete</button></td></tr>"}).join(""):'<tr><td colspan="3" class="empty">No Staff Login yet. Create one below.</td></tr>')+
