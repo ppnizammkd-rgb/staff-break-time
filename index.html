@@ -82,9 +82,10 @@ footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top
 <!-- APP -->
 <main id="appView">
   <div class="row" style="justify-content:space-between;margin-bottom:12px">
-    <div style="font-weight:700;color:#123a7a" id="whoami">👀 Public view — no login needed</div>
+    <div style="font-weight:700;color:#123a7a" id="whoami">👀 Public view — view only</div>
     <div class="row">
       <button class="btn ghost sm hidden" id="changePwBtn" onclick="openChangePassword()">Change Password</button>
+      <button class="btn teal sm" id="staffBtn" onclick="staffButton()">👥 Staff Login</button>
       <button class="btn sm" id="adminBtn" onclick="adminButton()">🛠️ Admin</button>
       <button class="btn red sm hidden" id="logoutBtn" onclick="logout()">Logout</button>
     </div>
@@ -130,7 +131,7 @@ footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top
       </div>
       <label>Note (optional)</label><input id="mNote" placeholder="Reason / details">
       <div style="height:16px"></div>
-      <button class="btn" onclick="submitManual()">Save Manual Entry</button>
+      <button class="btn" id="manualSaveBtn" onclick="submitManual()">Save Manual Entry</button>
     </div>
   </section>
 
@@ -146,13 +147,14 @@ footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top
         <div><label>Staff</label><select id="rStaff" onchange="renderReport()"></select></div>
       </div>
       <div style="height:14px"></div>
-      <div class="row">
+      <div class="row" id="reportActions">
         <button class="btn teal sm" onclick="downloadExcel()">⬇ Excel</button>
         <button class="btn red sm" onclick="downloadPDF()">⬇ PDF</button>
         <button class="btn ghost sm" onclick="downloadCSV()">⬇ CSV</button>
         <select id="waManager" style="width:220px"></select>
         <button class="btn green sm" onclick="shareWhatsApp()">💬 Share to WhatsApp</button>
       </div>
+      <p class="note hidden" id="reportLoginHint" style="margin-top:8px">🔒 Login to note time, download or share reports. Public view is view only.</p>
       <p class="note" style="margin-top:8px">WhatsApp opens with the report summary ready to send. For PDF/Excel, download the file first, then attach it in WhatsApp.</p>
       <h3>Totals per staff</h3>
       <div class="tblwrap"><table id="totalsTable"></table></div>
@@ -169,7 +171,7 @@ footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top
 
 <footer>
   Staff Break Time • Retail &amp; Wholesale<br>
-  ☁️ Data is stored in a <b>cloud database</b> — same data in every browser/device. Public view needs no login; Admin login is only for corrections/editing.
+  ☁️ Data is stored in a <b>cloud database</b> — same data in every browser/device. Public view is view only. Staff Login (Customer Service / Supervisor / Manager) is for noting time; Admin login is for corrections and management.
 </footer>
 </div>
 
@@ -241,7 +243,7 @@ async function defaultState(){
     admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true}],
     sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours}}),
     staff:[],movements:[],approvals:[],audit:[],
-    settings:{breakLimitMins:60,managers:[]},allowances:{}
+    settings:{breakLimitMins:60,prayerLimitMins:15,managers:[]},allowances:{},prayerAllowances:{}
   };
 }
 function setSync(text){var el=document.getElementById("syncStatus");if(el)el.textContent=text}
@@ -256,7 +258,10 @@ function normalizeState(){
   if(!state.settings)state.settings={breakLimitMins:60,managers:[]};
   if(!Array.isArray(state.settings.managers))state.settings.managers=[];
   if(!(state.settings.breakLimitMins>0))state.settings.breakLimitMins=60;
+  if(!(state.settings.prayerLimitMins>0))state.settings.prayerLimitMins=15;
   if(!state.allowances||typeof state.allowances!=="object")state.allowances={};
+  if(!state.prayerAllowances||typeof state.prayerAllowances!=="object")state.prayerAllowances={};
+  if(Array.isArray(state.admins))state.admins.forEach(function(a){if(a.role==="sub")a.role="action"});
 }
 function cloudHeaders(extra){
   var h={"apikey":SUPABASE_ANON_KEY,"Authorization":"Bearer "+SUPABASE_ANON_KEY};
@@ -352,18 +357,30 @@ setInterval(tickClock,1000);tickClock();
 /* ============ Auth ============ */
 function msg(id,text,cls){var el=document.getElementById(id);if(el)el.innerHTML=text?'<div class="'+(cls||"ok")+'">'+esc(text)+"</div>":""}
 function updateAuthUI(){
-  var admin=isMain();
-  document.getElementById("whoami").textContent=admin?("👤 "+me.username+" • Admin (correction/editing mode)"):"👀 Public view — no login needed";
-  document.getElementById("adminBtn").classList.toggle("hidden",admin);
-  document.getElementById("logoutBtn").classList.toggle("hidden",!admin);
-  document.getElementById("changePwBtn").classList.toggle("hidden",!admin);
+  var admin=isMain(),action=isAction();
+  document.getElementById("whoami").textContent=admin?("👤 "+me.username+" • Admin (full access)"):action?("👤 "+me.username+" • Staff Login (note time)"):"👀 Public view — view only, login to note time";
+  document.getElementById("adminBtn").classList.toggle("hidden",!!me);
+  document.getElementById("staffBtn").classList.toggle("hidden",!!me);
+  document.getElementById("logoutBtn").classList.toggle("hidden",!me);
+  document.getElementById("changePwBtn").classList.toggle("hidden",!me);
   updatePendingBadge();
 }
+var pendingLoginKind="admin";
 function adminButton(){
   if(isMain()){showTab("admin");return}
-  openModal("<h2>🛠️ Admin Login</h2><p class=\"note\">Admin login is only for corrections and editing. Normal break noting needs no login.</p>"+
+  if(me){alert("You are logged in with Staff Login. Logout first to use Admin login.");return}
+  loginModal("admin");
+}
+function staffButton(){
+  if(me)return;
+  loginModal("staff");
+}
+function loginModal(kind){
+  pendingLoginKind=kind;
+  var isAdminKind=kind==="admin";
+  openModal("<h2>"+(isAdminKind?"🛠️ Admin Login":"👥 Staff Login")+"</h2><p class=\"note\">"+(isAdminKind?"Admin login is for corrections and management: staff, sections, settings and approvals.":"For Customer Service / Supervisor / Manager to note break, prayer and other time. Public view needs no login.")+"</p>"+
     '<div id="loginMsg" style="margin-top:10px"></div>'+
-    '<label>Username</label><input id="liUser" autocomplete="username" placeholder="admin">'+
+    '<label>Username</label><input id="liUser" autocomplete="username" placeholder="'+(isAdminKind?"admin":"e.g. csd")+'">'+
     '<label>Password</label><input id="liPass" type="password" autocomplete="current-password" placeholder="Password">'+
     '<div style="height:16px"></div><div class="row"><button class="btn" id="loginBtn" onclick="doLogin()"'+(cloudReady?"":" disabled")+">"+(cloudReady?"Login":"Loading cloud data...")+"</button>"+
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
@@ -377,10 +394,16 @@ async function doLogin(){
   var p=document.getElementById("liPass").value;
   var h=await hashPw(p);
   var found=null;
-  state.admins.forEach(function(a){if(a.role==="main"&&a.username.toLowerCase()===u&&a.pass===h)found=a});
-  if(!found){msg("loginMsg","Wrong admin username or password.","alert");return}
-  me=found;closeModal();updateAuthUI();refreshFilters();renderAll();showTab("admin");
-  msg("appMsg","Admin mode on. Logout returns to public view.");
+  state.admins.forEach(function(a){
+    if(a.username.toLowerCase()!==u||a.pass!==h)return;
+    if(pendingLoginKind==="admin"&&a.role==="main")found=a;
+    if(pendingLoginKind==="staff"&&(a.role==="action"||a.role==="sub"))found=a;
+  });
+  if(!found){msg("loginMsg",pendingLoginKind==="admin"?"Wrong admin username or password.":"Wrong staff username or password. Ask Admin to create your Staff Login.","alert");return}
+  if(found.role==="sub")found.role="action";
+  me=found;closeModal();updateAuthUI();refreshFilters();renderAll();
+  if(isMain()){showTab("admin");msg("appMsg","Admin mode on. Logout returns to public view.")}
+  else{showTab("dashboard");msg("appMsg","Staff Login on — you can note break / prayer / other time.")}
   if(me.mustChange)openChangePassword(true);
 }
 function logout(){me=null;updateAuthUI();renderAll();showTab("dashboard");msg("appMsg","Logged out. Public view.")}
@@ -404,8 +427,11 @@ async function savePassword(){
   audit("Password changed",me.username);save();closeModal();
   msg("appMsg","Password changed successfully.");
 }
-function isMain(){return me&&me.role==="main"}
-function requireAdmin(){if(isMain())return true;adminButton();return false}
+function isMain(){return !!(me&&me.role==="main")}
+function isAction(){return !!(me&&(me.role==="action"||me.role==="sub"))}
+function canAct(){return isMain()||isAction()}
+function requireAdmin(){if(isMain())return true;if(me){alert("Admin login needed for this. Staff Login can only note time.");return false}adminButton();return false}
+function requireAction(){if(canAct())return true;staffButton();return false}
 /* ============ Tabs ============ */
 function showTab(t){
   ["dashboard","manual","reports","admin"].forEach(function(x){
@@ -449,17 +475,27 @@ function totalsFor(staffId,from,to){
 }
 function initials(name){return name.trim().split(/\s+/).slice(0,2).map(function(w){return w[0].toUpperCase()}).join("")}
 function dateKey(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
-function allowanceFor(staffId,day){
+function allowanceMetaFor(staffId,day){
   var key=typeof day==="string"?day:dateKey(day||new Date());
-  var v=state.allowances&&state.allowances[key]?Number(state.allowances[key][staffId]):NaN;
-  return v>0?v:state.settings.breakLimitMins;
+  var v=state.allowances&&state.allowances[key]?state.allowances[key][staffId]:null;
+  if(v&&typeof v==="object"&&Number(v.mins)>0)return{mins:Number(v.mins),split:!!v.split,note:v.note||""};
+  if(Number(v)>0)return{mins:Number(v),split:false,note:""};
+  return{mins:state.settings.breakLimitMins,split:false,note:""};
+}
+function allowanceFor(staffId,day){return allowanceMetaFor(staffId,day).mins}
+function prayerAllowanceFor(staffId,day){
+  var key=typeof day==="string"?day:dateKey(day||new Date());
+  var v=state.prayerAllowances&&state.prayerAllowances[key]?Number(state.prayerAllowances[key][staffId]):NaN;
+  return v>0?v:(state.settings.prayerLimitMins||15);
 }
 function editAllowance(staffId){
-  if(!isMain()){adminButton();return}
-  var s=staffById(staffId),today=todayInputVal(),cur=allowanceFor(staffId,today);
+  if(!requireAdmin())return;
+  var s=staffById(staffId),today=todayInputVal(),meta=allowanceMetaFor(staffId,today),cur=meta.mins;
   openModal("<h2>⏱️ Break limit today</h2><p class=\"note\">"+esc(s.name)+" — "+fmtDate(new Date().toISOString())+". Default is "+fmtDur(state.settings.breakLimitMins)+". This change is only for today.</p>"+
     '<div class="row" style="margin-top:12px">'+[30,45,60,90].map(function(m){return '<button class="btn '+(cur===m?"":"ghost")+' sm" onclick="setAllowance(\''+staffId+'\','+m+')">'+fmtDur(m)+"</button>"}).join("")+"</div>"+
     '<label>Custom minutes</label><input id="allowMins" type="number" min="1" value="'+cur+'">'+
+    '<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="allowSplit" type="checkbox" style="width:auto"'+(meta.split?" checked":"")+'> Split break (taken in parts)</label>'+
+    '<label>Split note (e.g. Morning 30 + Evening 30)</label><input id="allowNote" value="'+esc(meta.note)+'" placeholder="Morning 30 + Evening 30">'+
     '<div style="height:14px"></div><div class="row"><button class="btn" onclick="setAllowance(\''+staffId+'\',Number(document.getElementById(\'allowMins\').value))">Save</button>'+
     '<button class="btn ghost" onclick="resetAllowance(\''+staffId+'\')">Use default</button>'+
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
@@ -468,10 +504,12 @@ function setAllowance(staffId,mins){
   if(!isMain())return;
   if(!(mins>0)){alert("Enter minutes more than 0.");return}
   var today=todayInputVal();
+  var splitEl=document.getElementById("allowSplit"),noteEl=document.getElementById("allowNote");
+  var split=splitEl?splitEl.checked:false,note=noteEl?noteEl.value.trim():"";
   if(!state.allowances[today])state.allowances[today]={};
-  state.allowances[today][staffId]=mins;
-  var s=staffById(staffId);audit("Break limit changed",s.name+" — "+fmtDur(mins)+" on "+today);
-  save();closeModal();renderAll();msg("appMsg","Break limit for "+s.name+" today: "+fmtDur(mins));
+  state.allowances[today][staffId]={mins:mins,split:split,note:note};
+  var s=staffById(staffId);audit("Break limit changed",s.name+" — "+fmtDur(mins)+(split?" split "+note:"")+" on "+today);
+  save();closeModal();renderAll();msg("appMsg","Break limit for "+s.name+" today: "+fmtDur(mins)+(split?" (split)":""));
 }
 function resetAllowance(staffId){
   if(!isMain())return;
@@ -480,18 +518,45 @@ function resetAllowance(staffId){
   audit("Break limit reset",staffById(staffId).name+" — "+today);
   save();closeModal();renderAll();
 }
+function editPrayerAllowance(staffId){
+  if(!requireAdmin())return;
+  var s=staffById(staffId),today=todayInputVal(),cur=prayerAllowanceFor(staffId,today);
+  openModal("<h2>🕌 Prayer limit today</h2><p class=\"note\">"+esc(s.name)+" — "+fmtDate(new Date().toISOString())+". Default is "+fmtDur(state.settings.prayerLimitMins||15)+". This change is only for today.</p>"+
+    '<div class="row" style="margin-top:12px">'+[10,15,20,30].map(function(m){return '<button class="btn '+(cur===m?"":"ghost")+' sm" onclick="setPrayerAllowance(\''+staffId+'\','+m+')">'+fmtDur(m)+"</button>"}).join("")+"</div>"+
+    '<label>Custom minutes</label><input id="prayMins" type="number" min="1" value="'+cur+'">'+
+    '<div style="height:14px"></div><div class="row"><button class="btn" onclick="setPrayerAllowance(\''+staffId+'\',Number(document.getElementById(\'prayMins\').value))">Save</button>'+
+    '<button class="btn ghost" onclick="resetPrayerAllowance(\''+staffId+'\')">Use default</button>'+
+    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+}
+function setPrayerAllowance(staffId,mins){
+  if(!isMain())return;
+  if(!(mins>0)){alert("Enter minutes more than 0.");return}
+  var today=todayInputVal();
+  if(!state.prayerAllowances[today])state.prayerAllowances[today]={};
+  state.prayerAllowances[today][staffId]=mins;
+  var s=staffById(staffId);audit("Prayer limit changed",s.name+" — "+fmtDur(mins)+" on "+today);
+  save();closeModal();renderAll();msg("appMsg","Prayer limit for "+s.name+" today: "+fmtDur(mins));
+}
+function resetPrayerAllowance(staffId){
+  if(!isMain())return;
+  var today=todayInputVal();
+  if(state.prayerAllowances[today])delete state.prayerAllowances[today][staffId];
+  audit("Prayer limit reset",staffById(staffId).name+" — "+today);
+  save();closeModal();renderAll();
+}
 /* ============ Dashboard ============ */
 function renderDashboard(){
   if(!state)return;
   var q=(document.getElementById("searchBox").value||"").toLowerCase();
   var secF=document.getElementById("sectionFilter").value;
   var active=state.staff.filter(function(s){return s.active!==false});
-  var out={break:0,prayer:0,other:0},overList=[];
+  var out={break:0,prayer:0,other:0},overList=[],overPrayerList=[];
   active.forEach(function(s){
     var om=openMovement(s.id);if(om)out[om.type]++;
     var t=totalsFor(s.id,new Date(new Date().setHours(0,0,0,0)),null);
-    var allow=allowanceFor(s.id);
+    var allow=allowanceFor(s.id),pAllow=prayerAllowanceFor(s.id);
     if(t.break>allow)overList.push({s:s,breakMins:t.break,allow:allow});
+    if(t.prayer>pAllow)overPrayerList.push({s:s,prayerMins:t.prayer,allow:pAllow});
   });
   document.getElementById("stats").innerHTML=
     stat(active.length,"Total Staff","")+
@@ -499,9 +564,11 @@ function renderDashboard(){
     stat(out.break,"On Break","")+
     stat(out.prayer,"On Prayer","")+
     stat(out.other,"Out — Other","")+
-    stat(overList.length,"🔴 Over Break","red");
-  document.getElementById("overAlert").innerHTML=overList.length?
-    '<div class="alert">🔴 Over-break alert: '+overList.map(function(o){return esc(o.s.name)+" — "+fmtDur(o.breakMins)+" break (limit "+fmtDur(o.allow)+")"}).join(" • ")+"</div>":"";
+    stat(overList.length,"🔴 Over Break","red")+stat(overPrayerList.length,"🔴 Over Prayer","red");
+  var overMsgs=[];
+  if(overList.length)overMsgs.push("🔴 Over-break: "+overList.map(function(o){return esc(o.s.name)+" — "+fmtDur(o.breakMins)+" (limit "+fmtDur(o.allow)+")"}).join(" • "));
+  if(overPrayerList.length)overMsgs.push("🔴 Over-prayer: "+overPrayerList.map(function(o){return esc(o.s.name)+" — "+fmtDur(o.prayerMins)+" (limit "+fmtDur(o.allow)+")"}).join(" • "));
+  document.getElementById("overAlert").innerHTML=overMsgs.length?'<div class="alert">'+overMsgs.join("<br>")+"</div>":"";
   renderHighlightPanels(active);
   var list=active.filter(function(s){
     if(secF&&s.sectionId!==secF)return false;
@@ -513,13 +580,13 @@ function renderDashboard(){
   grid.innerHTML=list.map(function(s){
     var sec=sectionOf(s),om=openMovement(s.id);
     var t=totalsFor(s.id,new Date(new Date().setHours(0,0,0,0)),null);
-    var allow=allowanceFor(s.id);
-    var over=t.break>allow;
+    var meta=allowanceMetaFor(s.id),allow=meta.mins,pAllow=prayerAllowanceFor(s.id);
+    var overBreak=t.break>allow,overPrayer=t.prayer>pAllow,over=overBreak||overPrayer;
     var duty=s.dutyOverride?Number(s.dutyOverride):sec.dutyHours;
     var status=om?om.type:"duty";
     var statusLabel=om?("On "+om.type.charAt(0).toUpperCase()+om.type.slice(1)):"On Duty";
     var head='<div class="row" style="justify-content:space-between"><div class="row"><div class="avatar">'+esc(initials(s.name))+'</div>'+
-      '<div><div class="name">'+esc(s.name)+(over?' <span class="badge over">🔴 OVER BREAK</span>':"")+'</div>'+
+      '<div><div class="name">'+esc(s.name)+(overBreak?' <span class="badge over">🔴 OVER BREAK</span>':"")+(overPrayer?' <span class="badge over">🔴 OVER PRAYER</span>':"")+'</div>'+
       '<div class="meta">ID: '+esc(dispId(s))+" • "+esc(sec.name)+" • Duty "+duty+"h</div></div></div>"+
       '<span class="badge '+status+'">'+statusLabel+"</span></div>";
     var mid="";
@@ -528,9 +595,12 @@ function renderDashboard(){
         '<span class="timer'+(over?" over":"")+'" data-timer="'+om.outAt+'">--</span></div>';
     }
     var totals='<div class="totals">Today — Break: <b>'+fmtDur(t.break)+"</b> / "+fmtDur(allow)+
-      " • Prayer: <b>"+fmtDur(t.prayer)+"</b> • Other: <b>"+fmtDur(t.other)+"</b><br>Break limit today: <b>"+fmtDur(allow)+"</b>"+
-      (isMain()?' <button class="btn ghost sm" style="padding:3px 9px" onclick="editAllowance(\''+s.id+'\')">✏️ Edit</button>':"")+"</div>";
-    var acts=om?
+      " • Prayer: <b>"+fmtDur(t.prayer)+"</b> / "+fmtDur(pAllow)+" • Other: <b>"+fmtDur(t.other)+"</b><br>Break limit today: <b>"+fmtDur(allow)+"</b>"+
+      (meta.split?" (Split"+(meta.note?": "+esc(meta.note):"")+")":"")+
+      (isMain()?' <button class="btn ghost sm" style="padding:3px 9px" onclick="editAllowance(\''+s.id+'\')">✏️ Edit</button>':"")+
+      "<br>Prayer limit today: <b>"+fmtDur(pAllow)+"</b>"+
+      (isMain()?' <button class="btn ghost sm" style="padding:3px 9px" onclick="editPrayerAllowance(\''+s.id+'\')">✏️ Edit</button>':"")+"</div>";
+    var acts=!canAct()?'<div class="actions"><div class="note" style="text-align:center;padding:6px">🔒 Login to note time</div></div>':om?
       '<div class="actions"><button class="btn green full" onclick="cameBack(\''+s.id+'\')">✅ Came Back — '+fmtTime(new Date().toISOString())+"</button></div>":
       '<div class="actions">'+
       '<button class="btn amber" onclick="goOut(\''+s.id+'\',\'break\')">☕ Break</button>'+
@@ -545,14 +615,17 @@ function renderHighlightPanels(active){
   var outRows=[],doneRows=[];
   active.forEach(function(s){
     var om=openMovement(s.id);
-    var t=totalsFor(s.id,start,null),allow=allowanceFor(s.id),over=t.break>allow;
+    var t=totalsFor(s.id,start,null),meta=allowanceMetaFor(s.id),allow=meta.mins,pAllow=prayerAllowanceFor(s.id);
+    var overBreak=t.break>allow,overPrayer=t.prayer>pAllow,over=overBreak||overPrayer;
     if(om){
-      outRows.push({s:s,om:om,over:over,allow:allow,elapsed:(Date.now()-new Date(om.outAt))/60000});
+      var lim=om.type==="prayer"?pAllow:allow;
+      var omOver=om.type==="prayer"?overPrayer:om.type==="break"?overBreak:false;
+      outRows.push({s:s,om:om,over:omOver,allow:lim,splitNote:om.type==="break"&&meta.split?("Split"+(meta.note?": "+meta.note:"")):"",elapsed:(Date.now()-new Date(om.outAt))/60000});
     }
     var done=state.movements.filter(function(m){return m.staffId===s.id&&m.inAt&&new Date(m.outAt)>=start});
     if(done.length){
       var total=done.reduce(function(sum,m){return sum+Math.max(0,durMins(m.outAt,m.inAt))},0);
-      doneRows.push({s:s,total:total,over:over,allow:allow,breakMins:t.break,prayerMins:t.prayer,otherMins:t.other});
+      doneRows.push({s:s,total:total,over:over,allow:allow,pAllow:pAllow,splitNote:meta.split?("Split"+(meta.note?": "+meta.note:"")):"",breakMins:t.break,prayerMins:t.prayer,otherMins:t.other});
     }
   });
   outRows.sort(function(a,b){return new Date(a.om.outAt)-new Date(b.om.outAt)});
@@ -562,13 +635,13 @@ function renderHighlightPanels(active){
     '<div class="panel outpanel"><h2>🟠 Now on Break / Prayer / Other ('+outRows.length+")</h2>"+
     (outRows.length?outRows.map(function(r){
       return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div><b>'+esc(r.s.name)+'</b> <span class="badge '+r.om.type+'">'+typeLabel(r.om.type)+"</span>"+
-        '<div class="meta">Went '+fmtTime(r.om.outAt)+" • Limit "+fmtDur(r.allow)+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
+        '<div class="meta">Went '+fmtTime(r.om.outAt)+(r.om.type==="other"?"":" • Limit "+fmtDur(r.allow))+(r.splitNote?" • "+esc(r.splitNote):"")+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
         '<div class="timer'+(r.over?" over":"")+'" data-timer="'+r.om.outAt+'">'+fmtDur(r.elapsed)+"</div></div>";
     }).join(""):'<div class="empty">Nobody is out now.</div>')+"</div>"+
     '<div class="panel donepanel"><h2>🟢 Break Completed Today ('+doneRows.length+")</h2>"+
     (doneRows.length?doneRows.map(function(r){
       return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div><b>'+esc(r.s.name)+"</b>"+
-        '<div class="meta">Break '+fmtDur(r.breakMins)+" / "+fmtDur(r.allow)+" • Prayer "+fmtDur(r.prayerMins)+" • Other "+fmtDur(r.otherMins)+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
+        '<div class="meta">Break '+fmtDur(r.breakMins)+" / "+fmtDur(r.allow)+(r.splitNote?" ("+esc(r.splitNote)+")":"")+" • Prayer "+fmtDur(r.prayerMins)+" / "+fmtDur(r.pAllow)+" • Other "+fmtDur(r.otherMins)+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
         '<div class="timer">'+fmtDur(r.total)+"</div></div>";
     }).join(""):'<div class="empty">No completed break yet today.</div>')+"</div>";
 }
@@ -583,6 +656,7 @@ setInterval(function(){updateTimers()},1000);
 setInterval(function(){if(state&&!document.getElementById("view-dashboard").classList.contains("hidden"))renderDashboard()},60000);
 /* ============ One-click noting ============ */
 function goOut(staffId,type){
+  if(!requireAction())return;
   if(openMovement(staffId)){alert("This staff member is already out. Note Came Back first.");return}
   var s=staffById(staffId);
   state.movements.unshift({id:uid(),staffId:staffId,type:type,outAt:new Date().toISOString(),inAt:null,note:"",by:me?me.username:"Public",manual:false});
@@ -590,6 +664,7 @@ function goOut(staffId,type){
   save();renderDashboard();
 }
 function cameBack(staffId){
+  if(!requireAction())return;
   var om=openMovement(staffId);if(!om)return;
   om.inAt=new Date().toISOString();om.backBy=me?me.username:"Public";
   var s=staffById(staffId);
@@ -599,11 +674,14 @@ function cameBack(staffId){
 /* ============ Manual entry & approvals ============ */
 function renderManual(){
   if(!state)return;
-  document.getElementById("manualNote").textContent=isMain()?
-    "Admin manual entries apply directly.":
-    "Manual entries need Admin approval before they appear in reports. One-click noting on the dashboard needs no login.";
+  document.getElementById("manualNote").textContent=!canAct()?
+    "🔒 Public view is view only. Staff Login (Customer Service / Supervisor / Manager) or Admin login is needed to add a manual entry.":
+    isMain()?"Admin manual entries apply directly.":
+    "Manual entries need Admin approval before they appear in reports.";
+  document.querySelectorAll("#view-manual input,#view-manual select,#manualSaveBtn").forEach(function(el){el.disabled=!canAct()});
 }
 function submitManual(){
+  if(!requireAction())return;
   var staffId=document.getElementById("mStaff").value;
   if(!staffId){alert("Add staff first in Admin Panel.");return}
   var date=document.getElementById("mDate").value,out=document.getElementById("mOut").value,inn=document.getElementById("mIn").value;
@@ -660,18 +738,20 @@ function reportData(){
   var totals=staffList.map(function(s){
     var t=totalsFor(s.id,r.from,r.to);var sec=sectionOf(s);
     return{staff:s,section:sec.name,duty:s.dutyOverride?Number(s.dutyOverride):sec.dutyHours,
-      breakMins:t.break,prayerMins:t.prayer,otherMins:t.other,over:t.break>(r.period==="daily"?allowanceFor(s.id,dateKey(r.from)):state.settings.breakLimitMins)};
+      breakMins:t.break,prayerMins:t.prayer,otherMins:t.other,overBreak:t.break>(r.period==="daily"?allowanceFor(s.id,dateKey(r.from)):state.settings.breakLimitMins),overPrayer:t.prayer>(r.period==="daily"?prayerAllowanceFor(s.id,dateKey(r.from)):(state.settings.prayerLimitMins||15))};
   });
   return{range:r,entries:entries,totals:totals};
 }
 function renderReport(){
   if(!state)return;
+  var ra=document.getElementById("reportActions");if(ra)ra.classList.toggle("hidden",!canAct());
+  var rh=document.getElementById("reportLoginHint");if(rh)rh.classList.toggle("hidden",canAct());
   var d=reportData();
   var th="<tr><th>Staff</th><th>ID</th><th>Section</th><th>Duty</th><th>Break</th><th>Prayer</th><th>Other</th><th>Status</th></tr>";
   document.getElementById("totalsTable").innerHTML=th+(d.totals.length?d.totals.map(function(t){
-    return '<tr class="'+(t.over?"overrow":"")+'"><td>'+esc(t.staff.name)+"</td><td>"+esc(dispId(t.staff))+"</td><td>"+esc(t.section)+
+    return '<tr class="'+((t.overBreak||t.overPrayer)?"overrow":"")+'"><td>'+esc(t.staff.name)+"</td><td>"+esc(dispId(t.staff))+"</td><td>"+esc(t.section)+
       "</td><td>"+t.duty+"h</td><td>"+fmtDur(t.breakMins)+"</td><td>"+fmtDur(t.prayerMins)+"</td><td>"+fmtDur(t.otherMins)+
-      "</td><td>"+(t.over?"🔴 Over break":"OK")+"</td></tr>";
+      "</td><td>"+(t.overBreak&&t.overPrayer?"🔴 Over break + prayer":t.overBreak?"🔴 Over break":t.overPrayer?"🔴 Over prayer":"OK")+"</td></tr>";
   }).join(""):'<tr><td colspan="8" class="empty">No staff.</td></tr>');
   var eh="<tr><th>Date</th><th>Staff</th><th>Type</th><th>Went</th><th>Came Back</th><th>Duration</th><th>Note</th><th>By</th><th></th></tr>";
   document.getElementById("entriesTable").innerHTML=eh+(d.entries.length?d.entries.map(function(m){
@@ -680,7 +760,7 @@ function renderReport(){
     return "<tr><td>"+fmtDate(m.outAt)+"</td><td>"+esc(s.name)+"</td><td>"+esc(m.type)+"</td><td>"+fmtTime(m.outAt)+
       "</td><td>"+fmtTime(m.inAt)+"</td><td>"+dur+"</td><td>"+esc(m.note||"")+"</td><td>"+esc(m.by||"")+
       "</td><td>"+(isMain()?'<button class="btn ghost sm" onclick="editMovement(\''+m.id+'\')">Edit</button> <button class="btn red sm" onclick="deleteMovement(\''+m.id+'\')">Delete</button>':"")+"</td></tr>";
-  }).join(""):'<tr><td colspan="9" class="empty">No entries in this period.</td></tr>');
+  }).join(""):'<tr><td colspan="10" class="empty">No entries in this period.</td></tr>');
 }
 function editMovement(id){
   if(!isMain()){adminButton();return}
@@ -698,6 +778,7 @@ function editMovement(id){
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
 }
 function saveEditMovement(id){
+  if(!requireAdmin())return;
   var date=document.getElementById("eDate").value,out=document.getElementById("eOut").value,inn=document.getElementById("eIn").value;
   if(!date||!out){alert("Date and going time required.");return}
   var payload={id:id,type:document.getElementById("eType").value,
@@ -731,7 +812,7 @@ function downloadBlob(content,type,filename){
 function reportRows(){
   var d=reportData();
   var rows=[["Staff","Staff ID","Section","Duty Hours","Break","Prayer","Other","Over Break"]];
-  d.totals.forEach(function(t){rows.push([t.staff.name,dispId(t.staff),t.section,t.duty,fmtDur(t.breakMins),fmtDur(t.prayerMins),fmtDur(t.otherMins),t.over?"YES":"No"])});
+  d.totals.forEach(function(t){rows.push([t.staff.name,dispId(t.staff),t.section,t.duty,fmtDur(t.breakMins),fmtDur(t.prayerMins),fmtDur(t.otherMins),(t.overBreak||t.overPrayer)?"YES":"No"])});
   rows.push([]);rows.push(["Date","Staff","Type","Went","Came Back","Duration","Note","Entered By"]);
   d.entries.forEach(function(m){var s=staffById(m.staffId)||{name:""};
     rows.push([fmtDate(m.outAt),s.name,m.type,fmtTime(m.outAt),fmtTime(m.inAt),m.inAt?fmtDur(durMins(m.outAt,m.inAt)):"Still out",m.note||"",m.by||""])});
@@ -739,17 +820,20 @@ function reportRows(){
 }
 function fileStamp(){return todayInputVal()}
 function downloadCSV(){
+  if(!requireAction())return;
   var r=reportRows();
   var csv=r.rows.map(function(row){return row.map(function(c){return '"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\r\n");
   downloadBlob("﻿"+csv,"text/csv","staff-break-report-"+fileStamp()+".csv");
 }
 function downloadExcel(){
+  if(!requireAction())return;
   var r=reportRows();
   var html="<html><head><meta charset='UTF-8'></head><body><h2>Staff Break Time Report — "+esc(fmtDate(new Date().toISOString()))+"</h2><table border='1'>"+
     r.rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table></body></html>";
   downloadBlob(html,"application/vnd.ms-excel","staff-break-report-"+fileStamp()+".xls");
 }
 function downloadPDF(){
+  if(!requireAction())return;
   var r=reportRows();
   var w=window.open("","_blank");
   if(!w){alert("Please allow pop-ups to download PDF.");return}
@@ -760,11 +844,12 @@ function downloadPDF(){
   w.document.close();
 }
 function shareWhatsApp(){
+  if(!requireAction())return;
   var d=reportData();
   var lines=["*Staff Break Time Report*",
     d.range.period+" • "+fmtDate(d.range.from.toISOString())+" to "+fmtDate(d.range.to.toISOString()),""];
   d.totals.forEach(function(t){
-    lines.push((t.over?"🔴 ":"• ")+t.staff.name+" ("+dispId(t.staff)+") — Break "+fmtDur(t.breakMins)+", Prayer "+fmtDur(t.prayerMins)+", Other "+fmtDur(t.otherMins)+(t.over?" — OVER BREAK":""));
+    lines.push(((t.overBreak||t.overPrayer)?"🔴 ":"• ")+t.staff.name+" ("+dispId(t.staff)+") — Break "+fmtDur(t.breakMins)+", Prayer "+fmtDur(t.prayerMins)+", Other "+fmtDur(t.otherMins)+(t.overBreak?" — OVER BREAK":"")+(t.overPrayer?" — OVER PRAYER":""));
   });
   if(!d.totals.length)lines.push("No staff data.");
   var idx=document.getElementById("waManager").value;
@@ -779,7 +864,7 @@ function renderAdmin(){
   updatePendingBadge();
   var el=document.getElementById("adminContent");
   if(!isMain()){
-    el.innerHTML='<div class="card"><h2>🛠️ Admin Panel</h2><p class="note">Admin login is only for corrections and editing: staff, sections, settings, entry edit/delete and approvals. Normal break noting is public — no login needed.</p><div style="height:12px"></div><button class="btn" onclick="adminButton()">Admin Login</button></div>';
+    el.innerHTML='<div class="card"><h2>🛠️ Admin Panel</h2><p class="note">Admin login is for corrections and management: staff, sections, settings, Staff Login accounts, entry edit/delete and approvals. Staff Login is for noting time. Public view is view only.</p><div style="height:12px"></div><button class="btn" onclick="adminButton()">Admin Login</button></div>';
     return;
   }
   var pending=state.approvals.filter(function(a){return a.status==="pending"});
@@ -801,12 +886,12 @@ function renderAdmin(){
   /* Staff */
   html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">👥 Staff</h2>'+
     '<button class="btn sm" onclick="staffForm()">+ Add Staff</button></div><div style="height:10px"></div><div class="tblwrap"><table>'+
-    "<tr><th>Name</th><th>Staff ID</th><th>Section</th><th>Duty</th><th>Break Limit Today</th><th>Phone</th><th>Joined</th><th>Status</th><th></th></tr>";
+    "<tr><th>Name</th><th>Staff ID</th><th>Section</th><th>Duty</th><th>Break Limit Today</th><th>Prayer Limit Today</th><th>Phone</th><th>Joined</th><th>Status</th><th></th></tr>";
   if(!state.staff.length)html+='<tr><td colspan="9" class="empty">No staff yet. Click Add Staff.</td></tr>';
   state.staff.forEach(function(s){
     var sec=sectionOf(s);
     html+="<tr><td>"+esc(s.name)+"</td><td>"+esc(dispId(s))+"</td><td>"+esc(sec.name)+"</td><td>"+
-      (s.dutyOverride?Number(s.dutyOverride):sec.dutyHours)+'h</td><td>'+fmtDur(allowanceFor(s.id))+' <button class="btn ghost sm" onclick="editAllowance(\''+s.id+'\')">Edit</button></td><td>'+esc(s.phone||"")+"</td><td>"+esc(s.joiningDate||"")+
+      (s.dutyOverride?Number(s.dutyOverride):sec.dutyHours)+'h</td><td>'+fmtDur(allowanceFor(s.id))+(allowanceMetaFor(s.id).split?" (Split)":"")+' <button class="btn ghost sm" onclick="editAllowance(\''+s.id+'\')">Edit</button></td><td>'+fmtDur(prayerAllowanceFor(s.id))+' <button class="btn ghost sm" onclick="editPrayerAllowance(\''+s.id+'\')">Edit</button></td><td>'+esc(s.phone||"")+"</td><td>"+esc(s.joiningDate||"")+
       "</td><td>"+(s.active===false?"Inactive":"Active")+"</td>"+
       '<td><button class="btn ghost sm" onclick="staffForm(\''+s.id+'\')">Edit</button> '+
       '<button class="btn amber sm" onclick="toggleStaff(\''+s.id+'\')">'+(s.active===false?"Activate":"Deactivate")+"</button> "+
@@ -826,12 +911,21 @@ function renderAdmin(){
   });
   html+="</table></div></div>";
   /* Admin account + settings */
-  html+='<div class="grid2"><div class="card"><h2>👤 Admin Account</h2><p class="note">One Admin login only, used for corrections/editing. Public view needs no login.</p>'+
+  html+='<div class="grid2"><div class="card"><h2>👤 Admin Account</h2><p class="note">Admin login is for corrections and management. Public view is view only.</p>'+
     '<div style="height:10px"></div><div class="tblwrap"><table><tr><th>Username</th><th>Role</th></tr>'+
     state.admins.filter(function(a){return a.role==="main"}).map(function(a){return "<tr><td>"+esc(a.username)+"</td><td>Admin</td></tr>"}).join("")+
     '</table></div><div style="height:12px"></div><button class="btn ghost sm" onclick="openChangePassword()">Change Password</button></div>';
+  /* Staff (Action) login accounts */
+  var actionAccts=state.admins.filter(function(a){return a.role==="action"||a.role==="sub"});
+  html+='<div class="card"><h2>👥 Staff Login Accounts</h2><p class="note">For Customer Service / Supervisor / Manager to note break, prayer and other time only. They cannot open Admin Panel management. Create one login, e.g. username <b>csd</b>, and give it to Customer Service.</p>'+
+    '<div style="height:10px"></div><div class="tblwrap"><table><tr><th>Username</th><th>Role</th><th></th></tr>'+
+    (actionAccts.length?actionAccts.map(function(a){return "<tr><td>"+esc(a.username)+"</td><td>Staff (note time)</td><td><button class=\"btn red sm\" onclick=\"deleteActionAccount('"+a.id+"')\">Delete</button></td></tr>"}).join(""):'<tr><td colspan="3" class="empty">No Staff Login yet. Create one below.</td></tr>')+
+    '</table></div><label>New username (e.g. csd)</label><input id="actUser" autocapitalize="none">'+
+    '<label>Password (minimum 6 characters)</label><input id="actPass" type="text" autocomplete="off" autocapitalize="none">'+
+    '<div style="height:12px"></div><button class="btn teal sm" onclick="createActionAccount()">+ Create Staff Login</button></div>';
   html+='<div class="card"><h2>⚙️ Settings</h2>'+
     '<label>Default break limit (minutes per day, editable per staff per day)</label><input id="setLimit" type="number" min="1" value="'+state.settings.breakLimitMins+'">'+
+    '<label>Default prayer limit (minutes per day, editable per staff per day)</label><input id="setPrayerLimit" type="number" min="1" value="'+(state.settings.prayerLimitMins||15)+'">'+
     '<div style="height:10px"></div><button class="btn sm" onclick="saveSettings()">Save Settings</button>'+
     "<h3>WhatsApp Managers / Supervisors</h3>";
   if(!state.settings.managers.length)html+='<p class="note">No saved numbers yet.</p>';
@@ -878,7 +972,7 @@ function saveStaff(id){
   else{data.id=uid();data.active=true;state.staff.push(data);audit("Staff added",name+" ("+(sid||"—")+")")}
   save();closeModal();refreshFilters();renderAll();
 }
-function toggleStaff(id){var s=staffById(id);s.active=s.active===false?true:false;audit(s.active?"Staff activated":"Staff deactivated",s.name);save();refreshFilters();renderAll()}
+function toggleStaff(id){if(!requireAdmin())return;var s=staffById(id);s.active=s.active===false?true:false;audit(s.active?"Staff activated":"Staff deactivated",s.name);save();refreshFilters();renderAll()}
 function deleteStaff(id){
   if(!requireAdmin())return;
   var s=staffById(id);
@@ -917,8 +1011,9 @@ function deleteSection(id){
 function saveSettings(){
   if(!requireAdmin())return;
   var v=Number(document.getElementById("setLimit").value);
-  if(!(v>0)){alert("Break limit must be more than 0 minutes.");return}
-  state.settings.breakLimitMins=v;audit("Settings changed","Break limit "+v+" mins");
+  var pv=Number(document.getElementById("setPrayerLimit").value);
+  if(!(v>0)||!(pv>0)){alert("Break and prayer limits must be more than 0 minutes.");return}
+  state.settings.breakLimitMins=v;state.settings.prayerLimitMins=pv;audit("Settings changed","Break limit "+v+" mins, prayer limit "+pv+" mins");
   save();renderAll();msg("appMsg","Settings saved.");
 }
 function addManager(){
@@ -933,6 +1028,24 @@ function deleteManager(i){
   var m=state.settings.managers[i];
   if(!confirm("Delete saved number for "+m.name+"?"))return;
   state.settings.managers.splice(i,1);save();refreshFilters();renderAdmin();
+}
+async function createActionAccount(){
+  if(!requireAdmin())return;
+  var u=document.getElementById("actUser").value.trim().toLowerCase();
+  var pw=document.getElementById("actPass").value.trim();
+  if(!u){alert("Enter a username, e.g. csd.");return}
+  if(pw.length<6){alert("Password must be at least 6 characters.");return}
+  if(state.admins.some(function(a){return a.username.toLowerCase()===u})){alert("Username already exists. Choose another.");return}
+  state.admins.push({id:uid(),username:u,pass:await hashPw(pw),role:"action",mustChange:false});
+  audit("Staff Login created",u);save();renderAdmin();
+  msg("appMsg","Staff Login created: "+u+" — give this username and password to Customer Service / Supervisor.");
+}
+function deleteActionAccount(id){
+  if(!requireAdmin())return;
+  var a=state.admins.find(function(x){return x.id===id});if(!a)return;
+  if(!confirm("Delete Staff Login "+a.username+"? They will not be able to note time."))return;
+  state.admins=state.admins.filter(function(x){return x.id!==id});
+  audit("Staff Login deleted",a.username);save();renderAdmin();
 }
 /* ============ Init ============ */
 load();
