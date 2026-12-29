@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Staff Break Time — Retail &amp; Wholesale</title>
+<title>Staff Time Management — Retail &amp; Wholesale</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#eef2f7;--card:#fff;--ink:#16213c;--muted:#64748b;--blue:#2563eb;--teal:#0d9488;--amber:#d97706;--violet:#7c3aed;--red:#dc2626;--green:#16a34a;--line:#dbe3ee}
@@ -94,7 +94,7 @@ footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top
 <div class="wrap">
 <header class="top">
   <div class="brand"><div class="logo">🕐</div>
-    <div><h1>Staff Break Time</h1><div class="sub">Retail &amp; Wholesale • Break • Prayer • Duty</div></div>
+    <div><h1>Staff Time Management</h1><div class="sub">Retail &amp; Wholesale • Break • Prayer • Duty</div></div>
   </div>
   <nav class="tabs">
     <button id="tab-dashboard" class="on" onclick="showTab('dashboard')">🏠 Dashboard</button>
@@ -197,7 +197,7 @@ footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top
 </main>
 
 <footer>
-  Staff Break Time • Retail &amp; Wholesale<br>
+  Staff Time Management • Retail &amp; Wholesale<br>
   ☁️ Data is stored in a <b>cloud database</b> — same data in every browser/device. Public view is view only. Staff Login (Customer Service / Supervisor / Manager) is for noting time; Admin login is for corrections and management.
 </footer>
 </div>
@@ -1416,7 +1416,7 @@ function downloadCSV(){
 function downloadExcel(){
   if(!requireAction())return;
   var r=reportRows();
-  var html="<html><head><meta charset='UTF-8'></head><body><h2>Staff Break Time Report — Duty date "+esc(fmtDutyDateKey(dutyTodayKey()))+"</h2><table border='1'>"+
+  var html="<html><head><meta charset='UTF-8'></head><body><h2>Staff Time Management Report — Duty date "+esc(fmtDutyDateKey(dutyTodayKey()))+"</h2><table border='1'>"+
     r.rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table></body></html>";
   downloadBlob(html,"application/vnd.ms-excel","staff-break-report-"+fileStamp()+".xls");
 }
@@ -1425,8 +1425,8 @@ function downloadPDF(){
   var r=reportRows();
   var w=window.open("","_blank");
   if(!w){alert("Please allow pop-ups to download PDF.");return}
-  w.document.write("<html><head><title>Staff Break Time Report</title><style>body{font-family:Arial}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #999;padding:5px;text-align:left}h2{margin-bottom:4px}</style></head><body>"+
-    "<h2>Staff Break Time Report</h2><p>"+esc(r.data.range.period)+" • "+esc(fmtDutyDateKey(r.data.range.fromKey))+" to "+esc(fmtDutyDateKey(r.data.range.toKey))+"</p><table>"+
+  w.document.write("<html><head><title>Staff Time Management Report</title><style>body{font-family:Arial}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #999;padding:5px;text-align:left}h2{margin-bottom:4px}</style></head><body>"+
+    "<h2>Staff Time Management Report</h2><p>"+esc(r.data.range.period)+" • "+esc(fmtDutyDateKey(r.data.range.fromKey))+" to "+esc(fmtDutyDateKey(r.data.range.toKey))+"</p><table>"+
     r.rows.map(function(row,i){return "<tr>"+row.map(function(c){return (i===0?"<th>":"<td>")+esc(c)+(i===0?"</th>":"</td>")}).join("")+"</tr>"}).join("")+
     "</table><script>window.onload=function(){window.print()}<\/script></body></html>");
   w.document.close();
@@ -1434,7 +1434,7 @@ function downloadPDF(){
 function shareWhatsApp(){
   if(!requireAction())return;
   var d=reportData();
-  var lines=["*Staff Break Time Report*",
+  var lines=["*Staff Time Management Report*",
     d.range.period+" • Duty date "+fmtDutyDateKey(d.range.fromKey)+" to "+fmtDutyDateKey(d.range.toKey),
     "Duty roster: "+(rosterIdsFor(d.range.fromKey)?rosterIdsFor(d.range.fromKey).length+" staff on duty":dutyStaffList(d.range.fromKey).length+" staff (all active)"),""];
   d.totals.forEach(function(t){
