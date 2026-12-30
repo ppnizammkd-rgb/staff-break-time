@@ -39,6 +39,8 @@ nav.tabs button.on{background:#fff;color:#123a7a}
 .summarycard .overline{font-size:13px}
 .summarycard .overbtn{border:none;background:none;cursor:pointer;font:inherit;font-weight:700;color:var(--red);padding:2px 3px}
 .summarycard .overbtn:hover{text-decoration:underline}
+.summarycard .onbtn{border:none;background:none;cursor:pointer;font:inherit;font-weight:700;color:inherit;padding:2px 3px}
+.summarycard .onbtn:hover{text-decoration:underline}
 .panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px;align-items:start}
 .panel{min-width:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:13px 14px}
 .panelhead{font-size:16px;font-weight:800;color:var(--ink);padding-bottom:9px;border-bottom:1px solid var(--line);margin-bottom:4px}
@@ -871,6 +873,25 @@ function showOverList(type){
   openModal("<h2>🔴 Over "+label+" ("+rows.length+')</h2><p class="note" style="margin-bottom:10px">'+icon+" "+label+" used today vs limit — duty date "+fmtDutyDateKey(dk)+".</p>"+body+
     '<div style="height:8px"></div><button class="btn ghost" onclick="closeModal()">Close</button>');
 }
+function showOnList(type){
+  if(!state)return;
+  var label=activityLabel(type),icon=type==="prayer"?"🕌":type==="other"?"📌":"☕",dk=dutyTodayKey(),rows=[];
+  dutyStaffList(dk).forEach(function(st){
+    var om=openMovement(st.id);
+    if(om&&om.type===type){
+      var allow=type==="prayer"?prayerAllowanceFor(st.id,dk):type==="other"?otherAllowanceFor(st.id,dk):allowanceFor(st.id,dk);
+      var t=totalsForDuty(st.id,dk,dk);
+      rows.push({s:st,om:om,allow:allow,over:t[type]>allow,elapsed:(Date.now()-new Date(om.outAt))/60000});
+    }
+  });
+  rows.sort(function(a,b){return b.elapsed-a.elapsed});
+  var body=rows.length?rows.map(function(r){
+    return '<div class="panelrow"><div><b>'+esc(r.s.name)+'</b><div class="meta">'+esc(sectionOf(r.s).name)+" • ID: "+esc(dispId(r.s))+" • Went "+fmtTime(r.om.outAt)+"</div></div>"+
+      '<div style="text-align:right"><b class="timer'+(r.over?" over":"")+'" data-timer="'+r.om.outAt+'">'+fmtDur(r.elapsed)+'</b><div class="meta">limit '+fmtDur(r.allow)+(r.over?' • <span style="color:var(--red);font-weight:700">OVER</span>':"")+"</div></div></div>";
+  }).join(""):'<p class="note" style="font-size:14px">No one on '+label.toLowerCase()+' now.</p>';
+  openModal("<h2>"+icon+" On "+label+" ("+rows.length+')</h2><p class="note" style="margin-bottom:10px">Staff currently on '+label.toLowerCase()+" — duty date "+fmtDutyDateKey(dk)+".</p>"+body+
+    '<div style="height:8px"></div><button class="btn ghost" onclick="closeModal()">Close</button>');
+}
 function renderRosterCard(){
   var el=document.getElementById("rosterCard");if(!el)return;
   var dk=dutyTodayKey(),duty=dutyStaffList(dk),saved=rosterIdsFor(dk);
@@ -1136,7 +1157,7 @@ function renderDashboard(){
   document.getElementById("summaryCard").innerHTML=
     '<div class="sumline">👥 Total Staff: <b>'+activeStaff().length+"</b> "+sep+" On Duty Today: <b>"+active.length+"</b> "+sep+" Available: <b>"+Math.max(0,active.length-out.break-out.prayer-out.other)+"</b></div>"+
     '<div class="chips">'+sectionChipsHtml(active)+"</div>"+
-    '<div class="sumline">☕ On Break: <b>'+out.break+"</b> "+sep+" 🕌 On Prayer: <b>"+out.prayer+"</b> "+sep+" 📌 Other: <b>"+out.other+"</b></div>"+
+    '<div class="sumline"><button class="onbtn" onclick="showOnList(\'break\')" title="See who is on break">☕ On Break: '+out.break+"</button> "+sep+'<button class="onbtn" onclick="showOnList(\'prayer\')" title="See who is on prayer">🕌 On Prayer: '+out.prayer+"</button> "+sep+'<button class="onbtn" onclick="showOnList(\'other\')" title="See who is on other">📌 Other: '+out.other+"</button></div>"+
     '<div class="overline"><button class="overbtn" onclick="showOverList(\'break\')" title="See who is over break">🔴 Over Break: '+overList.length+"</button> "+sep+
     '<button class="overbtn" onclick="showOverList(\'prayer\')" title="See who is over prayer">Over Prayer: '+overPrayerList.length+"</button> "+sep+
     '<button class="overbtn" onclick="showOverList(\'other\')" title="See who is over other">Over Other: '+overOtherList.length+"</button></div>";
