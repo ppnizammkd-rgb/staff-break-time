@@ -242,9 +242,14 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
  header.top .branchsel select{max-width:82px}
  header.top #changePwBtn{display:none!important}
 }
+.toast{position:fixed;top:14px;left:50%;transform:translate(-50%,-80px);z-index:9999;background:#15803d;color:#fff;font-weight:800;font-size:16px;padding:13px 22px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.28);opacity:0;transition:all .25s ease;pointer-events:none;white-space:nowrap}
+.toast.show{transform:translate(-50%,0);opacity:1}
+.perfgraph{min-width:110px}.perfgraph .track{height:16px;background:#eef1f4;border-radius:999px;overflow:hidden}.perfgraph .fill{height:100%;background:#123a7a;border-radius:999px}.perfgraph .fill.neg{background:#c62828}.perfgraph .fill.gold{background:#d99a00}
+.pendbadge{display:inline-block;background:#fff3cd;color:#92400e;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:800;margin-left:5px}
 </style>
 </head>
 <body>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div class="wrap">
 <header class="top">
   <div class="brand"><div class="logo">🏠</div>
@@ -717,6 +722,7 @@ async function load(){
 function save(){
   if(!state)return;
   saveLocal();
+  if(cloudReady&&typeof showToast==="function")showToast("✅ Data Saved");
   setSync("☁️ Saving...");
   if(saveTimer)clearTimeout(saveTimer);
   saveTimer=setTimeout(function(){saveTimer=null;cloudSaveNow()},800);
@@ -765,6 +771,8 @@ function tickClock(){
 setInterval(tickClock,1000);tickClock();
 /* ============ Auth ============ */
 function msg(id,text,cls){var el=document.getElementById(id);if(el)el.innerHTML=text?'<div class="'+(cls||"ok")+'">'+esc(text)+"</div>":""}
+var toastTimer=null;
+function showToast(text){var el=document.getElementById("toast");if(!el)return;el.textContent=text||"✅ Data Saved";el.classList.add("show");if(toastTimer)clearTimeout(toastTimer);toastTimer=setTimeout(function(){el.classList.remove("show")},2600)}
 function updateAuthUI(){
   var admin=isMain(),action=isAction();
   renderBranchSelector();document.getElementById("whoami").textContent=admin?("👤 "+me.username+" • Admin (full access) • "+branchName()):action?("👤 "+me.username+" • "+(isSupervisor()?"Supervisor / Manager":"Customer Service (Time only)")+" • "+branchName()):"👀 Public view — view only, login to note time";
@@ -1862,8 +1870,7 @@ function submitManual(){
   if(!requireAction())return;
   var staffId=document.getElementById("mStaff").value;
   if(!staffId){alert("Add staff first in Admin Panel.");return}
-  var date=document.getElementById("mDate").value,out=document.getElementById("mOut").value,inn=document.getElementById("mIn").value;
-  if(!date||!out){alert("Please enter date and going time.");return}
+  var date=document.getElementById("mDate").value||dutyTodayKey(),out=document.getElementById("mOut").value||perfNowTime(),inn=document.getElementById("mIn").value;
   var outAt=actualFromDuty(date,out),inAt=inn?actualFromDuty(date,inn):null;
   if(inAt&&inAt<=outAt){inAt.setDate(inAt.getDate()+1)}
   if(inAt&&inAt<=outAt){alert("Coming back time must be after going time.");return}
@@ -1969,14 +1976,13 @@ function editMovement(id){
     '<label>Duty date</label><input id="eDate" type="date" value="'+dateVal+'">'+
     '<div class="grid2"><div><label>Went</label><input id="eOut" type="time" value="'+tv(m.outAt)+'"></div>'+
     '<div><label>Came back</label><input id="eIn" type="time" value="'+tv(m.inAt)+'"></div></div>'+
-    '<label>Note</label><input id="eNote" value="'+esc(m.note||"")+'">'+
+    '<label>Note (optional)</label><input id="eNote" value="'+esc(m.note||"")+'">'+
     '<div style="height:16px"></div><div class="row"><button class="btn" onclick="saveEditMovement(\''+id+'\')">Save</button>'+
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
 }
 function saveEditMovement(id){
   if(!requireAdmin())return;
-  var date=document.getElementById("eDate").value,out=document.getElementById("eOut").value,inn=document.getElementById("eIn").value;
-  if(!date||!out){alert("Date and going time required.");return}
+  var date=document.getElementById("eDate").value||dutyTodayKey(),out=document.getElementById("eOut").value||perfNowTime(),inn=document.getElementById("eIn").value;
   var outD=actualFromDuty(date,out),inD=inn?actualFromDuty(date,inn):null;
   if(inD&&inD<=outD)inD.setDate(inD.getDate()+1);
   var payload={id:id,type:document.getElementById("eType").value,
@@ -2195,9 +2201,9 @@ function activityTypeForm(id){
   if(id&&!a)return;
   openModal("<h2>"+(id?"✏️ Edit Activity":"➕ Add Activity")+"</h2>"+
    '<label>Activity name *</label><input id="fActName" value="'+esc(a.name)+'" placeholder="e.g. Tea, Meeting, Delivery">'+
-   '<label>Icon (emoji)</label><input id="fActIcon" value="'+esc(a.icon||"📌")+'" maxlength="4">'+
+   '<label>Icon emoji (optional)</label><input id="fActIcon" value="'+esc(a.icon||"📌")+'" maxlength="4">'+
    '<label>Colour</label><input id="fActColor" type="color" value="'+activityColor(id||"")+'" style="height:44px;padding:4px">'+
-   '<label>Default limit (minutes per day)</label><input id="fActLimit" type="number" min="1" value="'+(a.defaultLimit||30)+'">'+
+   '<label>Default limit minutes (optional)</label><input id="fActLimit" type="number" min="1" value="'+(a.defaultLimit||30)+'">'+
    '<p class="note" style="margin-top:8px">'+(id?"Renaming keeps all existing entries — only the name changes.":"New activity appears on dashboard, staff cards, manual entry and reports.")+'</p>'+
    '<div style="height:16px"></div><div class="row"><button class="btn" onclick="saveActivityType(\''+(id||"")+'\')">Save Activity</button>'+
    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
@@ -2210,7 +2216,7 @@ function saveActivityType(id){
   var color=document.getElementById("fActColor").value;
   var limit=Number(document.getElementById("fActLimit").value);
   if(!name){alert("Activity name is required.");return}
-  if(!(limit>0)){alert("Default limit must be more than 0 minutes.");return}
+  if(!(limit>0))limit=30;
   if(activityTypes().some(function(a){return a.id!==id&&a.name.toLowerCase()===name.toLowerCase()})){alert("An activity with this name already exists.");return}
   if(id){
     var a=activityType(id);a.name=name;a.icon=icon;a.color=color;a.defaultLimit=limit;
@@ -2291,7 +2297,7 @@ function staffForm(id){
   openModal("<h2>"+(id?"✏️ Edit Staff":"➕ Add Staff")+"</h2>"+
     '<label>Name *</label><input id="fName" value="'+esc(s.name)+'">'+
     '<label>Staff ID (unique, leave blank if no ID)</label><input id="fStaffId" value="'+esc(s.staffId||"")+'">'+
-    '<label>Branch</label><select id="fBranch" onchange="staffFormBranchChanged()">'+branchOptionsHtml(sBranch,false)+'</select>'+
+    '<label>Branch (optional)</label><select id="fBranch" onchange="staffFormBranchChanged()">'+branchOptionsHtml(sBranch,false)+'</select>'+
     '<label>Section</label><select id="fSection">'+sSecs.map(function(sec){return '<option value="'+sec.id+'"'+(s.sectionId===sec.id?" selected":"")+">"+esc(sec.name)+" ("+sec.dutyHours+"h duty)</option>"}).join("")+"</select>"+
     '<label>Phone</label><input id="fPhone" value="'+esc(s.phone||"")+'">'+
     '<label>Joining date</label><input id="fJoin" type="date" value="'+esc(s.joiningDate||"")+'">'+
@@ -2328,8 +2334,8 @@ function sectionForm(id){
   var sec=id?state.sections.find(function(x){return x.id===id}):{name:"",dutyHours:9,branchId:currentBranch()};
   openModal("<h2>"+(id?"✏️ Edit Section":"➕ Add Section")+"</h2>"+
     '<label>Section name *</label><input id="fSecName" value="'+esc(sec.name)+'" placeholder="e.g. Cashiers">'+
-    '<label>Branch</label><select id="fSecBranch">'+branchOptionsHtml(sec.branchId||currentBranch(),false)+'</select>'+
-    '<label>Total duty hours (applies to all staff in section)</label><input id="fSecDuty" type="number" min="0" step="0.5" value="'+sec.dutyHours+'">'+
+    '<label>Branch (optional)</label><select id="fSecBranch">'+branchOptionsHtml(sec.branchId||currentBranch(),false)+'</select>'+
+    '<label>Total duty hours (optional)</label><input id="fSecDuty" type="number" min="0" step="0.5" value="'+sec.dutyHours+'">'+
     '<div style="height:16px"></div><div class="row"><button class="btn" onclick="saveSection(\''+(id||"")+'\')">Save Section</button>'+
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
 }
@@ -2337,7 +2343,8 @@ function saveSection(id){
   if(!requireAdmin())return;
   var name=document.getElementById("fSecName").value.trim();
   var duty=Number(document.getElementById("fSecDuty").value);
-  if(!name||!(duty>0)){alert("Enter section name and duty hours.");return}
+  if(!name){alert("Enter section name.");return}
+  if(!(duty>0))duty=9;
   var secBr=document.getElementById("fSecBranch").value;
   if(id){var sec=state.sections.find(function(x){return x.id===id});sec.name=name;sec.dutyHours=duty;sec.branchId=secBr;audit("Section edited",name+" "+duty+"h — "+branchName(secBr))}
   else{state.sections.push({id:uid(),name:name,dutyHours:duty,branchId:secBr});audit("Section added",name+" "+duty+"h — "+branchName(secBr))}
@@ -2796,8 +2803,8 @@ function editNotice(id){
   if(!requireSupervisor())return;
   var n=id?noticesList().find(function(x){return x.id===id}):null;
   openModal("<h2>📌 "+(n?"Edit":"Add")+" Notice</h2>"+
-    '<label>Title</label><input id="ntTitle" value="'+esc(n?n.title:"")+'" placeholder="e.g. Today planning">'+
-    '<label>Date</label><input id="ntDate" type="date" value="'+esc(n?n.date:todayInputVal())+'">'+
+    '<label>Title (optional)</label><input id="ntTitle" value="'+esc(n?n.title:"")+'" placeholder="e.g. Today planning">'+
+    '<label>Date (optional)</label><input id="ntDate" type="date" value="'+esc(n?n.date:todayInputVal())+'">'+
     '<label>Notice</label><textarea id="ntText" rows="4" placeholder="Planning / message for all staff">'+esc(n?n.text:"")+'</textarea>'+
     '<div style="height:14px"></div><div class="row"><button class="btn amber" onclick="saveNotice(\''+(n?n.id:"")+'\')">Save Notice</button>'+
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
@@ -2805,7 +2812,8 @@ function editNotice(id){
 function saveNotice(id){
   if(!canSupervisor())return;
   var title=document.getElementById("ntTitle").value.trim(),text=document.getElementById("ntText").value.trim(),date=document.getElementById("ntDate").value||todayInputVal();
-  if(!title||!text){alert("Enter notice title and text.");return}
+  if(!text&&!title){alert("Type the notice.");return}
+  if(!title)title="Notice";if(!text)text=title;
   if(!Array.isArray(state.notices))state.notices=[];
   if(id){var n=state.notices.find(function(x){return x.id===id});if(n){n.title=title;n.text=text;n.date=date;n.by=me.username}}
   else state.notices.unshift({id:uid(),title:title,text:text,date:date,by:me.username,createdAt:new Date().toISOString()});
@@ -3974,24 +3982,24 @@ function perfEntryVisible(e,r,staffIds){
   return true;
 }
 function perfLoyaltyPoints(e){
-  if(e.status!=="verified")return 0;
+  if(e.status==="rejected")return 0; /* pending shows immediately, marked ⏳ */
   var per=Number(e.pointsPerDownload)>0?Number(e.pointsPerDownload):Number(perfData().settings.pointsPerDownload)||1;
   return (Number(e.count)||0)*per;
 }
-function perfBehaviourPoints(e){return e.status==="verified"?(Number(e.points)||0):0}
+function perfBehaviourPoints(e){return e.status==="rejected"?0:(Number(e.points)||0)} /* pending shows immediately */
 function perfBoards(){return perfData().boards.filter(function(b){return b.active!==false})}
 function perfBoardDef(id){return perfData().boards.find(function(b){return b.id===id})||null}
-function perfBoardEntryValue(b,e){if(e.status!=="verified")return 0;return b.type==="grade"?(Number(e.score)||0):b.type==="count"?(Number(e.count)||0):(Number(e.points)||0)}
+function perfBoardEntryValue(b,e){if(e.status==="rejected")return 0; /* pending shows immediately */return b.type==="grade"?(Number(e.score)||0):b.type==="count"?(Number(e.count)||0):(Number(e.points)||0)}
 function perfStars(pct){var n=Math.max(0,Math.min(5,Math.round((Number(pct)||0)/20)));var out="";for(var i=0;i<5;i++)out+=i<n?"★":"☆";return out}
 function perfBoardStats(b,staffId,r,ids){
-  var list=perfData().boardEntries.filter(function(e){return e.boardId===b.id&&e.staffId===staffId&&perfEntryVisible(e,r,ids)&&e.status==="verified"});
+  var list=perfData().boardEntries.filter(function(e){return e.boardId===b.id&&e.staffId===staffId&&perfEntryVisible(e,r,ids)&&e.status!=="rejected"});
   var total=list.reduce(function(a,e){return a+perfBoardEntryValue(b,e)},0);
   var avg=list.length?total/list.length:0;
   var pct=b.type==="grade"?(list.length?avg/(Number(b.maxScore)||100)*100:0):(Number(b.maxScore)>0?total/(Number(b.maxScore)||100)*100:0);
-  return{entries:list.length,total:total,avg:avg,percent:pct,stars:perfStars(pct)};
+  return{entries:list.length,pending:list.filter(function(e){return e.status==="pending"}).length,total:total,avg:avg,percent:pct,stars:perfStars(pct)};
 }
 function perfBoardValueHtml(b,st){
-  if(!st||!st.entries)return"—";
+  if(!st||!st.entries)return b.type==="grade"?"0% <span style='color:#d99a00'>☆☆☆☆☆</span>":"0";
   if(b.type==="grade")return "<b>"+Math.round(st.percent)+"%</b> <span style='color:#d99a00'>"+st.stars+"</span>";
   if(b.type==="count")return "<b>"+st.total+"</b> ("+Math.round(st.percent)+"%) <span style='color:#d99a00'>"+st.stars+"</span>";
   return "<b>"+(st.total>0?"+":"")+st.total+" pts</b> ("+Math.round(st.percent)+"%) <span style='color:#d99a00'>"+st.stars+"</span>";
@@ -4007,11 +4015,11 @@ function perfBoardRows(){
   var pf=perfData(),r=perfRange(),staff=perfStaffList(),ids={};
   staff.forEach(function(st){ids[st.id]=true});
   var rows=staff.map(function(st){
-    var loy=0,beh=0,downloads=0;
-    pf.loyalty.forEach(function(e){if(e.staffId===st.id&&perfEntryVisible(e,r,ids)){loy+=perfLoyaltyPoints(e);if(e.status==="verified")downloads+=Number(e.count)||0}});
-    pf.behaviour.forEach(function(e){if(e.staffId===st.id&&perfEntryVisible(e,r,ids))beh+=perfBehaviourPoints(e)});
+    var loy=0,beh=0,downloads=0,loyPending=0,behPending=0;
+    pf.loyalty.forEach(function(e){if(e.staffId===st.id&&perfEntryVisible(e,r,ids)&&e.status!=="rejected"){loy+=perfLoyaltyPoints(e);downloads+=Number(e.count)||0;if(e.status==="pending")loyPending++}});
+    pf.behaviour.forEach(function(e){if(e.staffId===st.id&&perfEntryVisible(e,r,ids)&&e.status!=="rejected"){beh+=perfBehaviourPoints(e);if(e.status==="pending")behPending++}});
     var boards={};perfBoards().forEach(function(b){boards[b.id]=perfBoardStats(b,st.id,r,ids)});
-    return{staff:st,section:sectionOf(st).name,branch:branchName(st.branchId),loyalty:loy,behaviour:beh,overall:loy+beh,downloads:downloads,boards:boards};
+    return{staff:st,section:sectionOf(st).name,branch:branchName(st.branchId),loyalty:loy,behaviour:beh,overall:loy+beh,downloads:downloads,loyPending:loyPending,behPending:behPending,boards:boards};
   });
   var key=(perfF.board==="loyalty"?"loyalty":perfF.board==="behaviour"?"behaviour":"overall");
   rows.sort(function(a,b){return b[key]-a[key]||b.overall-a.overall||String(a.staff.name).localeCompare(String(b.staff.name))});
@@ -4058,173 +4066,109 @@ function perfEntryActions(kind,e){
     h+='<button class="btn green sm" onclick="perfReview(\''+kind+"','"+e.id+'\',true)">✅ Verify</button> <button class="btn red sm" onclick="perfReview(\''+kind+"','"+e.id+'\',false)">Reject</button>';
   return h;
 }
+function perfSimpleTable(title,addBtn,rowsHtml){
+  return '<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">'+title+'</h2>'+(addBtn||"")+'</div>'+
+    '<div style="height:8px"></div><div class="tblwrap"><table><tr><th>Rank</th><th>Staff</th><th>Section</th><th>Score</th><th>Graph</th></tr>'+rowsHtml+'</table></div></div>';
+}
+function perfRankRows(list,valueFn){
+  var out=list.slice().sort(function(a,b){return valueFn(b)-valueFn(a)||String(a.staff.name).localeCompare(String(b.staff.name))});
+  var rank=0,prev=null;
+  out.forEach(function(x,i){var v=valueFn(x);if(prev===null||v!==prev){rank=i+1;prev=v}x._rank=rank});
+  return out;
+}
+function perfBarHtml(pct,cls){
+  var w=Math.max(0,Math.min(100,Math.round(Math.abs(Number(pct)||0))));
+  return '<div class="perfgraph"><div class="track"><div class="fill '+(cls||"")+'" style="width:'+w+'%"></div></div></div>';
+}
+function perfPendBadge(n){return n?'<span class="pendbadge">⏳ '+n+' Pending</span>':""}
+function perfEntriesDetails(kind,boardId,r,staffIds){
+  if(!canSeePerformanceDetails())return "";
+  var pf=perfData(),list;
+  if(kind==="board")list=pf.boardEntries.filter(function(e){return e.boardId===boardId&&perfEntryVisible(e,r,staffIds)});
+  else list=pf[kind].filter(function(e){return perfEntryVisible(e,r,staffIds)});
+  list=list.slice().sort(function(a,b){return String(b.date+" "+(b.time||"")).localeCompare(String(a.date+" "+(a.time||"")))});
+  if(!list.length)return "";
+  return '<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">Entries ('+list.length+') — Supervisor/Admin</summary>'+
+    '<div class="tblwrap" style="margin-top:8px"><table><tr><th>Date</th><th>Staff</th><th>Details</th><th>Status</th><th>Action</th></tr>'+
+    list.map(function(e){var st=staffById(e.staffId),bd=kind==="board"?perfBoardDef(e.boardId):null;
+      var det=kind==="loyalty"?((e.count||0)+" download(s) "+(e.note||"")):kind==="board"?((e.statusLabel||"")+" • "+perfBoardEntryValue(bd,e)+" "+(e.note||"")):(e.kind+" • "+(e.category||"")+" • "+(e.reason||"")+" • "+(Number(e.points)>0?"+":"")+e.points+" pts");
+      return '<tr><td>'+esc(e.date?fmtDutyDateKey(e.date):"—")+'</td><td><b>'+esc(st?st.name:"—")+'</b></td><td>'+esc(det)+'</td><td>'+perfStatusHtml(e)+'</td><td>'+perfEntryActions(kind,e)+'</td></tr>'}).join("")+
+    '</table></div></details>';
+}
 function renderPerformance(){
   var el=document.getElementById("view-performance");if(!el||!state)return;
   var pf=perfData();
   if(!perfF.date)perfF.date=dutyTodayKey();
-  var board=perfBoardRows(),rows=board.rows,r=board.range;
-  if(!rows.some(function(x){return x.staff.id===perfF.profile}))perfF.profile=rows.length?rows[0].staff.id:"";
-  var profile=rows.find(function(x){return x.staff.id===perfF.profile})||null;
-  var br=perfBranchId();
-  var secOpts='<option value="">All sections</option>'+state.sections.filter(function(sec){return !br||(sec.branchId||defaultBranchId())===br})
-    .map(function(sec){return '<option value="'+esc(sec.id)+'"'+(sec.id===perfF.section?" selected":"")+">"+esc(sec.name)+"</option>"}).join("");
-  var staffOpts='<option value="">All staff</option>'+perfStaffOptions(perfF.staff,br);
-  var html='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🏆 Staff Performance</h2>'+
-    '<span class="meta">'+esc(r.label)+' • Only Verified entries count</span></div>'+
-    '<div class="grid2" style="margin-top:8px">'+
-    '<div><label>Period</label><select onchange="perfSetFilter(\'period\',this.value)">'+
+  perfF.search="";perfF.staff="";perfF.branch="__current";
+  var board=perfBoardRows(),rows=board.rows,r=board.range,br=perfBranchId();
+  var staffIds={};rows.forEach(function(x){staffIds[x.staff.id]=true});
+  var secOpts='<option value="">All staff</option>'+perfSections().map(function(sec){return '<option value="'+esc(sec.id)+'"'+(sec.id===perfF.section?" selected":"")+">"+esc(sec.name)+"</option>"}).join("");
+  var html='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🏆 Staff Performance</h2><span class="meta">'+esc(r.label)+'</span></div>'+
+    '<div class="grid2" style="margin-top:8px"><div><label>Period</label><select onchange="perfSetFilter(\'period\',this.value)">'+
       ["day","week","month","all"].map(function(p){return '<option value="'+p+'"'+(perfF.period===p?" selected":"")+">"+p.charAt(0).toUpperCase()+p.slice(1)+"</option>"}).join("")+'</select></div>'+
-    '<div><label>Date</label><input type="date" value="'+esc(perfF.date)+'" onchange="perfSetFilter(\'date\',this.value)"></div>'+
-    '<div><label>Branch</label><select onchange="perfSetFilter(\'branch\',this.value)"><option value="__current"'+(perfF.branch==="__current"?" selected":"")+">Current branch ("+esc(branchName())+')</option><option value=""'+(perfF.branch===""?" selected":"")+'">All branches</option>'+
-      branchesList().map(function(b){return '<option value="'+esc(b.id)+'"'+(perfF.branch===b.id?" selected":"")+">"+esc(b.name)+"</option>"}).join("")+'</select></div>'+
-    '<div><label>Category / Section</label><select onchange="perfSetCategory(this.value)">'+secOpts+'</select></div>'+
-    '<div><label>Staff</label><select onchange="perfSetFilter(\'staff\',this.value)">'+staffOpts+'</select></div>'+
-    '<div><label>Search</label><input value="'+esc(perfF.search)+'" placeholder="🔎 Staff name" oninput="perfF.search=this.value" onchange="renderPerformance()"></div>'+
-    '</div><div class="row" style="margin-top:14px">';
-  if(canAddPerformance()){html+='<button class="btn teal" onclick="perfAddLoyalty()">📱 + Loyalty Entry</button><button class="btn amber" onclick="perfAddBehaviour()">⭐ + Behaviour Entry</button>';
-    perfBoards().forEach(function(b){html+='<button class="btn" onclick="perfAddBoardEntry(\''+esc(b.id)+'\')">'+esc(b.icon||"🏅")+" + "+esc(b.name)+" Marking</button>"})}
-  if(isMain())html+='<button class="btn ghost" onclick="perfBoardDefForm(\'\')">➕ Add Performance Board (Admin Panel)</button>';
-  if(isMain())html+='<button class="btn ghost" onclick="perfSettings()">⚙️ Points / Grades / Categories</button>';
-  if(canSeePerformanceDetails())html+='<button class="btn ghost sm" onclick="perfExport(\'excel\')">⬇ Excel</button><button class="btn ghost sm" onclick="perfExport(\'pdf\')">⬇ PDF</button>'+
-    '<button class="btn ghost sm" onclick="perfExport(\'csv\')">⬇ CSV</button><button class="btn green sm" onclick="perfExport(\'whatsapp\')">💬 WhatsApp</button>';
-  html+='</div>'+
-    '<p class="note" style="margin-top:8px">1 verified download = '+esc(pf.settings.pointsPerDownload)+' point(s). '+
-    (canSeePerformanceDetails()?"Entry details/evidence: Supervisor / Manager and Admin only.":"🏆 Ranking, best performer and loyalty &amp; behaviour leaderboard are public — no login needed. Adding/editing, entry details and evidence are Supervisor / Manager and Admin only.")+'</p></div>';
+    '<div><label>Category (optional)</label><select onchange="perfSetCategory(this.value)">'+secOpts+'</select></div></div>'+
+    '<p class="note" style="margin-top:8px">⏳ Pending entry-um leaderboard-il appol thanne kaanikkum. Admin verify cheyyumbol mark maarum.</p>';
+  if(isMain()||canSeePerformanceDetails()){
+    html+='<div class="row" style="margin-top:8px">';
+    if(isMain())html+='<button class="btn ghost sm" onclick="perfBoardDefForm(\'\')">➕ New Board</button><button class="btn ghost sm" onclick="perfSettings()">⚙️ Settings</button>';
+    if(canSeePerformanceDetails())html+='<button class="btn ghost sm" onclick="perfExport(\'excel\')">⬇ Excel</button><button class="btn ghost sm" onclick="perfExport(\'pdf\')">⬇ PDF</button><button class="btn ghost sm" onclick="perfExport(\'csv\')">⬇ CSV</button><button class="btn green sm" onclick="perfExport(\'whatsapp\')">💬 WhatsApp</button>';
+    html+='</div>';
+  }
+  html+='</div>';
 
-  var catSummary=perfCategorySummary();
-  var catTotals=catSummary.reduce(function(a,c){a.staff+=c.staff;a.downloads+=c.downloads;a.loyalty+=c.loyalty;a.behaviour+=c.behaviour;a.overall+=c.overall;return a},{staff:0,downloads:0,loyalty:0,behaviour:0,overall:0});
-  html+='<div class="card"><h2 style="margin:0">👥 All / Category Performance</h2>'+
-    '<p class="note" style="margin:6px 0 10px"><b>All (Mixed)</b> shows everyone together. Tap a category (e.g. Cashier) to see only that category — Loyalty + Behaviour + Overall together. Now showing: <b>'+esc(perfCategoryName())+'</b> ('+rows.length+' staff)</p>'+
-    '<div class="row" style="flex-wrap:wrap;gap:8px">'+
-    '<button class="btn '+(!perfF.section?"":"ghost")+'" onclick="perfSetCategory(\'\')">🌐 All (Mixed)</button>'+
-    perfSections().map(function(sec){return '<button class="btn '+(perfF.section===sec.id?"":"ghost")+'" onclick="perfSetCategory(\''+esc(sec.id)+'\')">'+esc(sec.name)+'</button>'}).join("")+
-    '</div><div style="height:10px"></div><div class="tblwrap"><table><tr><th>Category</th><th>Staff</th><th>Downloads</th><th>Loyalty Pts</th>'+'<th>Behaviour Pts</th><th>Overall</th>'+'<th>Top Staff</th></tr>'+
-    '<tr style="cursor:pointer" onclick="perfSetCategory(\'\')"><td><b>🌐 All (Mixed)</b></td><td>'+catTotals.staff+'</td><td>'+catTotals.downloads+'</td><td><b>'+catTotals.loyalty+'</b></td>'+'<td><b>'+catTotals.behaviour+'</b></td><td><b>'+catTotals.overall+'</b></td>'+'<td>—</td></tr>'+
-    catSummary.map(function(c){return '<tr style="cursor:pointer'+(perfF.section===c.id?';background:#e8effa':"")+'" onclick="perfSetCategory(\''+esc(c.id)+'\')"><td><b>'+esc(c.name)+'</b></td><td>'+c.staff+'</td><td>'+c.downloads+'</td><td><b>'+c.loyalty+'</b></td>'+'<td><b>'+c.behaviour+'</b></td><td><b>'+c.overall+'</b></td>'+'<td>'+esc(c.top||"—")+'</td></tr>'}).join("")+
-    '</table></div></div>';
-
+  /* Admin pending queue — compact */
   if(isMain()){
     var pending=pf.loyalty.filter(function(e){return e.status==="pending"}).map(function(e){return{kind:"loyalty",e:e}})
       .concat(pf.behaviour.filter(function(e){return e.status==="pending"}).map(function(e){return{kind:"behaviour",e:e}}))
       .concat(pf.boardEntries.filter(function(e){return e.status==="pending"}).map(function(e){return{kind:"board",e:e}}));
     if(pending.length){
-      html+='<div class="card"><h2>⏳ Pending Approval ('+pending.length+')</h2><div class="tblwrap"><table><tr><th>Type</th><th>Staff</th><th>Date</th><th>Details</th><th>Points</th><th>Entered By</th><th>Action</th></tr>'+
-        pending.map(function(x){var e=x.e,st=staffById(e.staffId);
-          var bd=x.kind==="board"?perfBoardDef(e.boardId):null;
-          var pts=x.kind==="loyalty"?(Number(e.pointsPerDownload)>0?e.pointsPerDownload:pf.settings.pointsPerDownload):x.kind==="board"?(bd&&bd.type==="grade"?e.score:bd&&bd.type==="count"?e.count:e.points):e.points;
-          var det=x.kind==="loyalty"?((e.count||0)+" download(s) "+(e.note||"")):x.kind==="board"?((bd?bd.name:"Board")+" • "+(e.statusLabel||"")+" "+(e.note||"")):(e.kind+" • "+(e.category||"")+" • "+(e.reason||""));
-          return '<tr><td>'+(x.kind==="loyalty"?"📱 Loyalty":x.kind==="board"?esc((bd?bd.icon+" "+bd.name:"🏅 Board")):"⭐ Behaviour")+'</td><td><b>'+esc(st?st.name:"—")+'</b></td><td>'+esc(e.date?fmtDutyDateKey(e.date):"—")+" "+esc(e.time?fmtHM(e.time):"")+'</td><td>'+esc(det)+'</td>'+
-          '<td><input id="perfPts-'+esc(e.id)+'" type="number" step="any" value="'+esc(pts)+'" style="width:90px" title="'+(x.kind==="loyalty"?"Points per download":"Points (+/-)")+'"></td><td>'+esc(e.enteredBy||"")+'</td><td>'+perfEntryActions(x.kind,e)+'</td></tr>'}).join("")+
-        '</table></div><p class="note" style="margin-top:6px">Admin can change points before Verify. Loyalty points box = points per download.</p></div>';
+      html+='<div class="card"><h2 style="margin:0">⏳ Pending Approval ('+pending.length+')</h2><div style="height:8px"></div><div class="tblwrap"><table><tr><th>Board</th><th>Staff</th><th>Details</th><th>Action</th></tr>'+
+        pending.map(function(x){var e=x.e,st=staffById(e.staffId),bd=x.kind==="board"?perfBoardDef(e.boardId):null;
+          var det=x.kind==="loyalty"?((e.count||0)+" download(s)"):x.kind==="board"?((e.statusLabel||"")+" • "+perfBoardEntryValue(bd,e)):(e.kind+" • "+(Number(e.points)>0?"+":"")+e.points+" pts");
+          return '<tr><td>'+(x.kind==="loyalty"?"📱 Loyalty":x.kind==="board"?esc((bd?bd.icon+" "+bd.name:"Board")):"⭐ Behaviour")+'</td><td><b>'+esc(st?st.name:"—")+'</b></td><td>'+esc(det)+'</td><td>'+perfEntryActions(x.kind,e)+'</td></tr>'}).join("")+
+        '</table></div></div>';
     }
   }
 
-  var best=rows.length?rows[0]:null;
-  html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🏅 '+esc(perfCategoryName())+' Leaderboard</h2><div class="row">'+
-    '<button class="btn '+(!perfF.section?"":"ghost")+' sm" onclick="perfSetCategory(\'\')">🌐 All (Mixed)</button>'+
-    '<button class="btn '+(perfF.board==="loyalty"?"":"ghost")+' sm" onclick="perfSetFilter(\'board\',\'loyalty\')">📱 Loyalty</button>'+
-    '<button class="btn '+(perfF.board==="behaviour"?"":"ghost")+' sm" onclick="perfSetFilter(\'board\',\'behaviour\')">⭐ Behaviour</button>'+
-    '<button class="btn '+(perfF.board==="overall"?"":"ghost")+' sm" onclick="perfSetFilter(\'board\',\'overall\')">🏆 Overall</button>'+
-    '</div></div>'+
-    (best?'<div style="margin-top:10px;background:#fff8e1;border:1px solid #f0d27a;border-radius:12px;padding:10px 13px;font-size:15px">🏆 <b>Best Performer: '+esc(best.staff.name)+'</b> <span class="meta">'+esc(best.section)+' • '+esc(best.branch)+'</span> — Loyalty <b>'+best.loyalty+'</b> • Behaviour <b>'+best.behaviour+'</b> • Overall <b>'+best.overall+'</b>'+perfBoards().map(function(b){return " • "+esc(b.name)+" "+perfBoardValueHtml(b,best.boards[b.id])}).join("")+'</div>':"")+
-    '<div style="height:10px"></div><div class="tblwrap"><table><tr><th>Rank</th><th>Staff</th><th>Section</th><th>Branch</th><th>Downloads</th><th>Loyalty Pts</th>'+
-    '<th>Behaviour Pts</th><th>Overall</th>'+perfBoards().map(function(b){return "<th>"+esc(b.icon||"")+" "+esc(b.name)+"</th>"}).join("")+'<th>Grade</th></tr>'+
-    (rows.length?rows.map(function(x){
-      var gradeKind=board.key==="behaviour"?"behaviour":"loyalty";
-      var grade=perfGrade(board.key==="overall"?x.overall:x.score,gradeKind);
-      return '<tr><td><b>#'+x.rank+'</b></td><td><button class="btn ghost sm" onclick="perfSetFilter(\'profile\',\''+x.staff.id+'\')">'+esc(x.staff.name)+'</button></td><td>'+esc(x.section)+'</td><td>'+esc(x.branch)+'</td><td>'+x.downloads+'</td><td><b>'+x.loyalty+'</b></td>'+
-        '<td><b>'+x.behaviour+'</b></td><td><b>'+x.overall+'</b></td>'+
-        perfBoards().map(function(b){return "<td>"+perfBoardValueHtml(b,x.boards[b.id])+"</td>"}).join("")+
-        '<td><span class="perfgrade '+esc(grade)+'">'+esc(grade)+'</span></td></tr>'}).join("")
-      :'<tr><td colspan="'+(9+perfBoards().length)+'" class="empty">No staff match these filters.</td></tr>')+
-    '</table></div></div>';
-
-  /* Loyalty percentage graph (public) */
+  /* 1) Loyalty — one table, all staff, zero below */
   var totalDownloads=rows.reduce(function(a,x){return a+x.downloads},0);
-  var loyTop=rows.slice().sort(function(a,b){return b.downloads-a.downloads}).slice(0,10);
-  html+='<div class="card"><h2>📱 Loyalty % Graph</h2><p class="note">Total verified downloads: <b>'+totalDownloads+'</b>. Each staff % = staff downloads ÷ total downloads × 100.</p>'+
-    (loyTop.length&&totalDownloads?loyTop.map(function(x){var pct=x.downloads/totalDownloads*100;
-      return '<div class="perfbar"><div><b>'+esc(x.staff.name)+'</b> <span class="meta">'+x.downloads+' downloads</span></div><div class="track"><div class="fill" style="width:'+Math.round(pct)+'%"></div></div><b>'+pct.toFixed(1)+'%</b></div>'}).join("")
-      :'<p class="empty">No verified loyalty downloads in this period yet.</p>')+
-    '<canvas id="perfLoyaltyPct" style="width:100%;height:200px;margin-top:10px"></canvas><p class="note">Line = cumulative loyalty downloads % of total over time.</p></div>';
-  /* Dynamic boards: Automation Closing Grade + Admin-added boards (public ranking) */
+  var maxDown=Math.max(1,Math.max.apply(null,rows.map(function(x){return x.downloads}).concat([0])));
+  html+=perfSimpleTable("📱 Loyalty",
+    canAddPerformance()?'<button class="btn teal sm" onclick="perfAddLoyalty()">+ Add Count</button>':"",
+    perfRankRows(rows,function(x){return x.downloads}).map(function(x){
+      var pct=totalDownloads?x.downloads/totalDownloads*100:0;
+      return '<tr><td><b>#'+x._rank+'</b></td><td><b>'+esc(x.staff.name)+'</b>'+perfPendBadge(x.loyPending)+'</td><td>'+esc(x.section)+'</td>'+
+        '<td><b>'+x.downloads+'</b> downloads<br><span class="meta">'+x.loyalty+' pts • '+pct.toFixed(1)+'%</span></td><td>'+perfBarHtml(x.downloads/maxDown*100)+'</td></tr>'}).join("")+
+    '<tr><td colspan="5" class="meta">Total: <b>'+totalDownloads+'</b> downloads</td></tr>') ;
+  html+='<div style="margin:-6px 4px 14px">'+perfEntriesDetails("loyalty","",r,staffIds)+'</div>';
+
+  /* 2) Behaviour — one table */
+  var maxBeh=Math.max(1,Math.max.apply(null,rows.map(function(x){return Math.abs(x.behaviour)}).concat([0])));
+  html+=perfSimpleTable("⭐ Behaviour",
+    canAddPerformance()?'<button class="btn amber sm" onclick="perfAddBehaviour()">+ Add</button>':"",
+    perfRankRows(rows,function(x){return x.behaviour}).map(function(x){
+      return '<tr><td><b>#'+x._rank+'</b></td><td><b>'+esc(x.staff.name)+'</b>'+perfPendBadge(x.behPending)+'</td><td>'+esc(x.section)+'</td>'+
+        '<td><b>'+(x.behaviour>0?"+":"")+x.behaviour+' pts</b></td><td>'+perfBarHtml(x.behaviour/maxBeh*100,x.behaviour<0?"neg":"gold")+'</td></tr>'}).join(""));
+  html+='<div style="margin:-6px 4px 14px">'+perfEntriesDetails("behaviour","",r,staffIds)+'</div>';
+
+  /* 3) Automation Closing + custom boards — one table each */
   perfBoards().forEach(function(b){
-    var brows=rows.map(function(x){return{row:x,st:x.boards[b.id]}}).sort(function(a,c){return c.st.percent-a.st.percent||c.st.total-a.st.total||String(a.row.staff.name).localeCompare(String(c.row.staff.name))});
-    var brank=0,bprev=null;brows.forEach(function(x,i){var v=Math.round(x.st.percent*10);if(bprev===null||v!==bprev){brank=i+1;bprev=v}x.rank=brank});
-    html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">'+esc(b.icon||"🏅")+" "+esc(b.name)+'</h2>'+
-      (canAddPerformance()?'<button class="btn sm" onclick="perfAddBoardEntry(\''+esc(b.id)+'\')">+ Add Marking</button>':"")+'</div>'+
-      '<p class="note" style="margin:6px 0">'+(b.type==="grade"?"Closing status marking out of "+esc(b.maxScore)+". 100% = ★★★★★, 75% = ★★★★☆. Negative marking lowers the %.":b.type==="count"?"Count board — % of target "+esc(b.maxScore)+".":"Points board (+ / −) — % of target "+esc(b.maxScore)+".")+' Ranking is public; adding/details Supervisor/Admin only.</p>'+
-      '<div class="tblwrap"><table><tr><th>Rank</th><th>Staff</th><th>Section</th><th>'+(b.type==="grade"?"Grade %":b.type==="count"?"Count":"Points")+'</th><th>Stars</th><th>Entries</th><th>Total</th></tr>'+
-      (brows.length?brows.map(function(x){return '<tr><td><b>#'+x.rank+'</b></td><td><button class="btn ghost sm" onclick="perfSetFilter(\'profile\',\''+x.row.staff.id+'\')">'+esc(x.row.staff.name)+'</button></td><td>'+esc(x.row.section)+'</td><td><b>'+(x.st.entries?Math.round(x.st.percent)+"%":"—")+'</b></td><td style="color:#d99a00;font-size:17px">'+(x.st.entries?x.st.stars:"—")+'</td><td>'+x.st.entries+'</td><td>'+x.st.total+'</td></tr>'}).join("")
-        :'<tr><td colspan="7" class="empty">No staff.</td></tr>')+'</table></div>'+
-      '<h3 style="margin:14px 0 4px">📈 '+esc(b.name)+' Line Graph (%)</h3><canvas id="perfBoardGraph-'+esc(b.id)+'" style="width:100%;height:220px"></canvas>'+
-      '<p class="note">Line = cumulative average % from verified markings over time'+(profile?" for "+esc(profile.staff.name)+" (tap staff name to change)":"")+'.</p></div>';
+    html+=perfSimpleTable(esc(b.icon||"🏅")+" "+esc(b.name),
+      canAddPerformance()?'<button class="btn sm" onclick="perfAddBoardEntry(\''+esc(b.id)+'\')">+ Add Marking</button>':"",
+      perfRankRows(rows,function(x){return x.boards[b.id]?x.boards[b.id].percent:0}).map(function(x){
+        var st=x.boards[b.id]||{percent:0,stars:"☆☆☆☆☆",total:0,pending:0,entries:0};
+        return '<tr><td><b>#'+x._rank+'</b></td><td><b>'+esc(x.staff.name)+'</b>'+perfPendBadge(st.pending)+'</td><td>'+esc(x.section)+'</td>'+
+          '<td><b>'+Math.round(st.percent)+'%</b> <span style="color:#d99a00">'+st.stars+'</span><br><span class="meta">Total '+st.total+'</span></td><td>'+perfBarHtml(st.percent,"gold")+'</td></tr>'}).join(""));
+    html+='<div style="margin:-6px 4px 14px">'+perfEntriesDetails("board",b.id,r,staffIds)+'</div>';
   });
-  var top=rows.slice(0,10),maxAbs=Math.max(1,Math.max.apply(null,top.map(function(x){return Math.abs(x.score)}).concat([0])));
-  html+='<div class="grid2"><div class="card"><h2>📊 Ranking Chart</h2>'+
-    (top.length?top.map(function(x){var w=Math.round(Math.abs(x.score)/maxAbs*100);
-      return '<div class="perfbar"><div><b>#'+x.rank+"</b> "+esc(x.staff.name)+'</div><div class="track"><div class="fill'+(x.score<0?" neg":"")+'" style="width:'+w+'%"></div></div><b>'+x.score+"</b></div>"}).join("")
-      :'<p class="empty">No data.</p>')+'</div>'+
-    '<div class="card"><h2>📈 Staff Trend'+(profile?" — "+esc(profile.staff.name):"")+'</h2>'+
-    '<canvas id="perfTrend" style="width:100%;height:220px"></canvas><p class="note">Cumulative verified overall points in selected period. Tap a staff name in the leaderboard to change.</p></div></div>';
 
-  if(profile){
-    var ids={};ids[profile.staff.id]=true;
-    var hist=canSeePerformanceDetails()?pf.loyalty.filter(function(e){return e.staffId===profile.staff.id&&perfEntryVisible(e,r,ids)}).map(function(e){return{kind:"loyalty",e:e}}):[];
-    if(canSeePerformanceDetails())hist=hist.concat(pf.behaviour.filter(function(e){return e.staffId===profile.staff.id&&perfEntryVisible(e,r,ids)}).map(function(e){return{kind:"behaviour",e:e}}));
-    if(canSeePerformanceDetails())hist=hist.concat(pf.boardEntries.filter(function(e){return e.staffId===profile.staff.id&&perfEntryVisible(e,r,ids)}).map(function(e){return{kind:"board",e:e}}));
-    hist.sort(function(a,b){return String(b.e.date+" "+(b.e.time||"")).localeCompare(String(a.e.date+" "+(a.e.time||"")))});
-    html+='<div class="card"><h2>👤 '+esc(profile.staff.name)+' <span class="meta">'+esc(profile.section)+' • '+esc(profile.branch)+'</span></h2>'+
-      '<p style="font-size:15px;line-height:1.7">Rank <b>#'+profile.rank+'</b> • Downloads <b>'+profile.downloads+'</b> • Loyalty <b>'+profile.loyalty+'</b> pts <span class="perfgrade '+esc(perfGrade(profile.loyalty,"loyalty"))+'">'+esc(perfGrade(profile.loyalty,"loyalty"))+'</span>'+
-      ' • Behaviour <b>'+profile.behaviour+'</b> pts <span class="perfgrade '+esc(perfGrade(profile.behaviour,"behaviour"))+'">'+esc(perfGrade(profile.behaviour,"behaviour"))+'</span> • Overall <b>'+profile.overall+'</b>'+
-      perfBoards().map(function(b){return " • "+esc(b.name)+" "+perfBoardValueHtml(b,profile.boards[b.id])}).join("")+'</p>'+
-      (canSeePerformanceDetails()?'<h3>History</h3><div class="tblwrap"><table><tr><th>Date</th><th>Type</th><th>Details</th><th>Points</th><th>Status</th><th>Action</th></tr>'+
-      (hist.length?hist.map(function(x){var e=x.e;
-        var bd2=x.kind==="board"?perfBoardDef(e.boardId):null;
-        var det=x.kind==="loyalty"?((e.count||0)+" download(s) "+(e.note||"")):x.kind==="board"?((e.statusLabel||"")+" "+(e.note||"")):(e.kind+" • "+(e.category||"")+" • "+(e.reason||""));
-        var pts=x.kind==="loyalty"?perfLoyaltyPoints(e):x.kind==="board"?(bd2?perfBoardEntryValue(bd2,e):0):perfBehaviourPoints(e);
-        return '<tr><td>'+esc(e.date?fmtDutyDateKey(e.date):"—")+" "+esc(e.time?fmtHM(e.time):"")+'</td><td>'+(x.kind==="loyalty"?"📱 Loyalty":x.kind==="board"?esc(bd2?bd2.icon+" "+bd2.name:"Board"):"⭐ Behaviour")+'</td><td>'+esc(det)+'</td><td><b>'+pts+'</b></td><td>'+perfStatusHtml(e)+'</td><td>'+perfEntryActions(x.kind,e)+'</td></tr>'}).join("")
-        :'<tr><td colspan="6" class="empty">No entries in this period.</td></tr>')+'</table></div>':'<p class="note">Entry details and evidence are Supervisor / Manager and Admin only.</p>')+'</div>';
-  }
-
-  var staffIds={};rows.forEach(function(x){staffIds[x.staff.id]=true});
-  if(canSeePerformanceDetails()){
-  var loyList=pf.loyalty.filter(function(e){return perfEntryVisible(e,r,staffIds)}).slice()
-    .sort(function(a,b){return String(b.date+" "+(b.time||"")).localeCompare(String(a.date+" "+(a.time||"")))});
-  html+='<div class="card"><h2>📱 Loyalty Entries ('+loyList.length+')</h2><div class="tblwrap"><table><tr><th>Date</th><th>Staff</th><th>Branch</th><th>Downloads</th><th>Points</th><th>Note</th><th>Status</th><th>Entered By</th><th>Action</th></tr>'+
-    (loyList.length?loyList.map(function(e){var st=staffById(e.staffId);
-      return '<tr><td>'+esc(e.date?fmtDutyDateKey(e.date):"—")+" "+esc(e.time?fmtHM(e.time):"")+'</td><td><b>'+esc(st?st.name:"—")+'</b></td><td>'+esc(branchName(e.branchId))+'</td><td>'+esc(e.count)+'</td><td><b>'+perfLoyaltyPoints(e)+'</b></td><td>'+esc(e.note||"")+'</td><td>'+perfStatusHtml(e)+'</td><td>'+esc(e.enteredBy||"")+'</td><td>'+perfEntryActions("loyalty",e)+'</td></tr>'}).join("")
-      :'<tr><td colspan="9" class="empty">No loyalty entries in this period.</td></tr>')+'</table></div></div>';
-
-    var behList=pf.behaviour.filter(function(e){return perfEntryVisible(e,r,staffIds)}).slice()
-      .sort(function(a,b){return String(b.date+" "+(b.time||"")).localeCompare(String(a.date+" "+(a.time||"")))});
-    html+='<div class="card"><h2>⭐ Behaviour Entries ('+behList.length+')</h2><div class="tblwrap"><table><tr><th>Date</th><th>Staff</th><th>Good/Bad</th><th>Category</th><th>Reason / How</th><th>Location / Camera</th><th>Witness</th><th>Points</th><th>Status</th><th>Entered By</th><th>Action</th></tr>'+
-      (behList.length?behList.map(function(e){var st=staffById(e.staffId);
-        var cam=[e.location,e.cameraNo?("Camera "+e.cameraNo):"",e.cameraTimestamp].filter(Boolean).join(" • ");
-        return '<tr><td>'+esc(e.date?fmtDutyDateKey(e.date):"—")+" "+esc(e.time?fmtHM(e.time):"")+'</td><td><b>'+esc(st?st.name:"—")+'</b><div class="meta">'+esc(branchName(e.branchId))+'</div></td>'+
-        '<td>'+(e.kind==="good"?"🟢 Good":"🔴 Bad")+'</td><td>'+esc(e.category||"")+'</td><td>'+esc(e.reason||"")+(e.how?'<div class="note">How: '+esc(e.how)+"</div>":"")+(e.explanation?'<div class="note">Staff explanation: '+esc(e.explanation)+"</div>":"")+'</td>'+
-        '<td>'+esc(cam)+'</td><td>'+esc(e.witness||"")+'</td><td><b>'+perfBehaviourPoints(e)+'</b><div class="meta">set: '+esc(e.points)+'</div></td><td>'+perfStatusHtml(e)+'</td><td>'+esc(e.enteredBy||"")+'</td><td>'+perfEntryActions("behaviour",e)+'</td></tr>'}).join("")
-        :'<tr><td colspan="11" class="empty">No behaviour entries in this period.</td></tr>')+'</table></div>'+
-      '<p class="note" style="margin-top:6px">Entries are never silently deleted — rejected entries stay in history.</p></div>';
-    perfBoards().forEach(function(b){
-      var list=pf.boardEntries.filter(function(e){return e.boardId===b.id&&perfEntryVisible(e,r,staffIds)}).slice()
-        .sort(function(a,c){return String(c.date+" "+(c.time||"")).localeCompare(String(a.date+" "+(a.time||"")))});
-      html+='<div class="card"><h2>'+esc(b.icon||"🏅")+" "+esc(b.name)+' Entries ('+list.length+')</h2><div class="tblwrap"><table><tr><th>Date</th><th>Staff</th><th>Status / Note</th><th>Marking</th><th>%</th><th>Stars</th><th>Status</th><th>Entered By</th><th>Action</th></tr>'+
-        (list.length?list.map(function(e){var st=staffById(e.staffId);var v=perfBoardEntryValue(b,e);var pct=b.type==="grade"?v/(Number(b.maxScore)||100)*100:v/(Number(b.maxScore)||100)*100;
-          return '<tr><td>'+esc(e.date?fmtDutyDateKey(e.date):"—")+" "+esc(e.time?fmtHM(e.time):"")+'</td><td><b>'+esc(st?st.name:"—")+'</b></td><td>'+esc(e.statusLabel||"")+(e.note?'<div class="note">'+esc(e.note)+"</div>":"")+'</td><td><b>'+v+'</b></td><td>'+Math.round(pct)+'%</td><td style="color:#d99a00">'+perfStars(pct)+'</td><td>'+perfStatusHtml(e)+'</td><td>'+esc(e.enteredBy||"")+'</td><td>'+perfEntryActions("board",e)+'</td></tr>'}).join("")
-          :'<tr><td colspan="9" class="empty">No entries in this period.</td></tr>')+'</table></div></div>';
-    });
-  }
   el.innerHTML=html;
-  perfDrawTrend(profile,r);
-  perfDrawLoyaltyPct(r,staffIds);
-  perfBoards().forEach(function(b){perfDrawBoardGraph(b,profile,r)});
 }
 function perfDrawTrend(profile,r){
   var cv=document.getElementById("perfTrend");if(!cv||!profile)return;
   var pf=perfData(),pts=[];
-  pf.loyalty.forEach(function(e){if(e.staffId===profile.staff.id&&e.status==="verified"&&perfInRange(e,r))pts.push({d:e.date,v:perfLoyaltyPoints(e)})});
-  pf.behaviour.forEach(function(e){if(e.staffId===profile.staff.id&&e.status==="verified"&&perfInRange(e,r))pts.push({d:e.date,v:perfBehaviourPoints(e)})});
+  pf.loyalty.forEach(function(e){if(e.staffId===profile.staff.id&&e.status!=="rejected"&&perfInRange(e,r))pts.push({d:e.date,v:perfLoyaltyPoints(e)})});
+  pf.behaviour.forEach(function(e){if(e.staffId===profile.staff.id&&e.status!=="rejected"&&perfInRange(e,r))pts.push({d:e.date,v:perfBehaviourPoints(e)})});
   pts.sort(function(a,b){return String(a.d).localeCompare(String(b.d))});
   var cum=0,series=pts.map(function(p){cum+=p.v;return{d:p.d,v:cum}});
   requestAnimationFrame(function(){
@@ -4274,14 +4218,14 @@ function perfDrawLine(canvasId,series,unit){
   });
 }
 function perfDrawBoardGraph(b,profile,r){
-  var pf=perfData(),all=pf.boardEntries.filter(function(e){return e.boardId===b.id&&e.status==="verified"&&perfInRange(e,r)&&( !perfBranchId()||(e.branchId||"")===perfBranchId())});
+  var pf=perfData(),all=pf.boardEntries.filter(function(e){return e.boardId===b.id&&e.status!=="rejected"&&perfInRange(e,r)&&( !perfBranchId()||(e.branchId||"")===perfBranchId())});
   var mine=profile?all.filter(function(e){return e.staffId===profile.staff.id}):[];
   var list=(mine.length?mine:all).slice().sort(function(a,c){return String(a.date+" "+(a.time||"")).localeCompare(String(c.date+" "+(c.time||"")))});
   var sum=0,series=list.map(function(e,i){sum+=perfBoardEntryValue(b,e);var avg=sum/(i+1);return{d:e.date,v:b.type==="grade"?avg/(Number(b.maxScore)||100)*100:sum/(Number(b.maxScore)||100)*100}});
   perfDrawLine("perfBoardGraph-"+b.id,series,"%");
 }
 function perfDrawLoyaltyPct(r,ids){
-  var pf=perfData(),list=pf.loyalty.filter(function(e){return e.status==="verified"&&perfEntryVisible(e,r,ids)})
+  var pf=perfData(),list=pf.loyalty.filter(function(e){return e.status!=="rejected"&&perfEntryVisible(e,r,ids)})
     .slice().sort(function(a,c){return String(a.date+" "+(a.time||"")).localeCompare(String(c.date+" "+(c.time||"")))});
   var total=list.reduce(function(a,e){return a+(Number(e.count)||0)},0),cum=0;
   var series=total?list.map(function(e){cum+=Number(e.count)||0;return{d:e.date,v:cum/total*100}}):[];
@@ -4358,11 +4302,11 @@ function perfBoardEntryForm(boardId,e){
   var b=perfBoardDef(boardId);if(!b){alert("Board not found.");return}
   e=e||{};
   var val=b.type==="grade"?(e.score!=null?e.score:100):b.type==="count"?(e.count!=null?e.count:1):(e.points!=null?e.points:5);
-  openModal('<h2>'+esc(b.icon||"🏅")+" "+(e.id?"Edit":"Add")+" "+esc(b.name)+' Marking</h2><p class="note">Status starts Pending — Admin verifies. Only verified markings count in public ranking.</p>'+
+  openModal('<h2>'+esc(b.icon||"🏅")+" "+(e.id?"Edit":"Add")+" "+esc(b.name)+' Marking</h2><p class="note">Staff + marking mathram mathi. Bakki optional. Save cheythal leaderboard-il appol kaanikkum ⏳ Pending.</p>'+
     '<label>Staff</label><select id="pfStaff" onchange="perfFormStaffBranch()">'+perfStaffOptions(e.staffId||"","")+'</select>'+
-    '<label>Branch</label><select id="pfBranch">'+branchOptionsHtml(e.branchId||currentBranch(),false)+'</select>'+
-    '<div class="grid2"><div><label>Date</label><input id="pfDate" type="date" value="'+esc(e.date||dutyTodayKey())+'"></div>'+
-    '<div><label>Time</label><input id="pfTime" type="time" value="'+esc(e.time||perfNowTime())+'"></div></div>'+
+    '<label>Branch (optional)</label><select id="pfBranch">'+branchOptionsHtml(e.branchId||currentBranch(),false)+'</select>'+
+    '<div class="grid2"><div><label>Date (optional)</label><input id="pfDate" type="date" value="'+esc(e.date||dutyTodayKey())+'"></div>'+
+    '<div><label>Time (optional)</label><input id="pfTime" type="time" value="'+esc(e.time||perfNowTime())+'"></div></div>'+
     (b.type==="grade"?'<label>Closing status</label><select id="pfStatusLabel" onchange="perfClosingPreset()"><option>Closing Completed</option><option>Closing Partial</option><option>Closing Not Done</option><option>Negative Issue</option><option>Custom</option></select>'+
       '<label>Grade marking (100 = best, 75 = good, 0 = not done, negative = bad)</label><input id="pfBoardValue" type="number" step="any" min="-100" max="'+esc(b.maxScore)+'" value="'+esc(val)+'" oninput="perfBoardValuePreview(\''+esc(b.id)+'\')"><p class="note" id="pfBoardPreview"></p>'
       :b.type==="count"?'<label>Status / label</label><input id="pfStatusLabel" value="'+esc(e.statusLabel||"")+'" placeholder="e.g. Completed"><label>Count</label><input id="pfBoardValue" type="number" step="any" value="'+esc(val)+'" oninput="perfBoardValuePreview(\''+esc(b.id)+'\')"><p class="note" id="pfBoardPreview"></p>'
@@ -4392,12 +4336,11 @@ function perfSaveBoardEntry(boardId,id){
   var value=Number(document.getElementById("pfBoardValue").value);
   var st=staffById(staffId);
   if(!st){alert("Select staff.");return}
-  if((st.branchId||defaultBranchId())!==branchId){alert(st.name+" is in "+branchName(st.branchId)+". Select that branch.");return}
-  if(!date){alert("Select date.");return}
-  if(isNaN(value)){alert("Enter marking.");return}
+  branchId=st.branchId||branchId||defaultBranchId();
+  if(!date)date=dutyTodayKey();
+  if(isNaN(value))value=b.type==="grade"?100:b.type==="count"?1:5;
   if(b.type==="grade"&&(value>Number(b.maxScore)||value<-100)){alert("Grade must be between -100 and "+b.maxScore+".");return}
   if(b.type==="count"&&value<0){alert("Count cannot be negative.");return}
-  if(!confirm((id?"Save changes to":"Add")+" "+b.name+" marking: "+st.name+", "+value+"?"))return;
   var pf=perfData(),e=id?perfFind("board",id):null;
   if(id&&!e){alert("Entry not found.");return}
   if(!e){e={id:uid(),boardId:b.id,status:"pending",enteredBy:me.username,createdAt:new Date().toISOString(),history:[]};pf.boardEntries.unshift(e);perfHistoryPush(e,"Created",b.name+" "+value)}
@@ -4405,17 +4348,16 @@ function perfSaveBoardEntry(boardId,id){
   e.boardId=b.id;e.staffId=staffId;e.branchId=branchId;e.date=date;e.time=time;e.statusLabel=label;e.note=note;
   if(b.type==="grade")e.score=value;else if(b.type==="count")e.count=value;else e.points=value;
   audit(id?"Performance board edited":"Performance board marking added",b.name+" — "+st.name+" "+value);
-  save();closeModal();renderPerformance();
-  msg("appMsg",b.name+" marking saved (Pending Admin verification).");
+  save();closeModal();renderPerformance();showToast("✅ Data Saved");
 }
 function perfLoyaltyForm(e){
   if(!canAddPerformance()){requireSupervisor();return}
   e=e||{};
-  openModal('<h2>📱 '+(e.id?"Edit":"Add")+' Loyalty Entry</h2><p class="note">Store app downloads. Status starts Pending — Admin verifies. Only verified downloads give points.</p>'+
+  openModal('<h2>📱 '+(e.id?"Edit":"Add")+' Loyalty Entry</h2><p class="note">Staff + count mathram mathi. Bakki optional. Save cheythal leaderboard-il appol kaanikkum ⏳ Pending.</p>'+
     '<label>Staff</label><select id="pfStaff" onchange="perfFormStaffBranch()">'+perfStaffOptions(e.staffId||"","")+'</select>'+
-    '<label>Branch</label><select id="pfBranch">'+branchOptionsHtml(e.branchId||currentBranch(),false)+'</select>'+
-    '<div class="grid2"><div><label>Date</label><input id="pfDate" type="date" value="'+esc(e.date||dutyTodayKey())+'"></div>'+
-    '<div><label>Time</label><input id="pfTime" type="time" value="'+esc(e.time||perfNowTime())+'"></div></div>'+
+    '<label>Branch (optional)</label><select id="pfBranch">'+branchOptionsHtml(e.branchId||currentBranch(),false)+'</select>'+
+    '<div class="grid2"><div><label>Date (optional)</label><input id="pfDate" type="date" value="'+esc(e.date||dutyTodayKey())+'"></div>'+
+    '<div><label>Time (optional)</label><input id="pfTime" type="time" value="'+esc(e.time||perfNowTime())+'"></div></div>'+
     '<label>Download count</label><input id="pfCount" type="number" min="1" step="1" value="'+esc(e.count||1)+'">'+
     '<label>Note (optional)</label><input id="pfNote" value="'+esc(e.note||"")+'" placeholder="e.g. Loyalty app downloads at counter">'+
     '<label>Proof photo (optional)</label><input id="pfProof" type="file" accept="image/*">'+
@@ -4432,14 +4374,13 @@ function perfSaveLoyalty(id){
   var note=document.getElementById("pfNote").value.trim();
   var st=staffById(staffId);
   if(!st){alert("Select staff.");return}
-  if((st.branchId||defaultBranchId())!==branchId){alert(st.name+" is in "+branchName(st.branchId)+". Select that branch.");return}
-  if(!date){alert("Select date.");return}
-  if(!(count>0)){alert("Download count must be 1 or more.");return}
+  branchId=st.branchId||branchId||defaultBranchId();
+  if(!date)date=dutyTodayKey();
+  if(!(count>0))count=1;
   perfReadFile(document.getElementById("pfProof"),function(file){
     if(file===undefined)return;
     var pf=perfData(),e=id?perfFind("loyalty",id):null;
     if(id&&!e){alert("Entry not found.");return}
-    if(!confirm((id?"Save changes to":"Add")+" loyalty entry: "+st.name+", "+count+" download(s)?"))return;
     if(!e){
       e={id:uid(),status:"pending",enteredBy:me.username,createdAt:new Date().toISOString(),history:[],proofDataUrl:"",proofName:""};
       pf.loyalty.unshift(e);
@@ -4448,8 +4389,7 @@ function perfSaveLoyalty(id){
     e.staffId=staffId;e.branchId=branchId;e.date=date;e.time=time;e.count=count;e.note=note;
     if(file){e.proofDataUrl=file.dataUrl;e.proofName=file.name}
     audit(id?"Performance loyalty edited":"Performance loyalty added",st.name+" "+count+" download(s)");
-    save();closeModal();renderPerformance();
-    msg("appMsg","Loyalty entry saved (Pending Admin verification).");
+    save();closeModal();renderPerformance();showToast("✅ Data Saved");
   });
 }
 function perfBehaviourForm(e){
@@ -4457,16 +4397,16 @@ function perfBehaviourForm(e){
   e=e||{};
   var cats=perfData().settings.categories.slice();
   if(e.category&&cats.indexOf(e.category)<0)cats.push(e.category);
-  openModal('<h2>⭐ '+(e.id?"Edit":"Add")+' Behaviour Entry</h2><p class="note">Status starts Pending — Admin verifies. Only verified entries count. Details/evidence: Supervisor / Manager and Admin only.</p>'+
+  openModal('<h2>⭐ '+(e.id?"Edit":"Add")+' Behaviour Entry</h2><p class="note">Staff + points mathram mathi. Bakki ellaam optional. Save cheythal leaderboard-il appol kaanikkum ⏳ Pending.</p>'+
     '<label>Staff</label><select id="pfStaff" onchange="perfFormStaffBranch()">'+perfStaffOptions(e.staffId||"","")+'</select>'+
-    '<label>Branch</label><select id="pfBranch">'+branchOptionsHtml(e.branchId||currentBranch(),false)+'</select>'+
+    '<label>Branch (optional)</label><select id="pfBranch">'+branchOptionsHtml(e.branchId||currentBranch(),false)+'</select>'+
     '<div class="grid2"><div><label>Good / Bad</label><select id="pfKind" onchange="perfKindChanged()"><option value="good"'+(e.kind!=="bad"?" selected":"")+'>🟢 Good</option><option value="bad"'+(e.kind==="bad"?" selected":"")+'>🔴 Bad</option></select></div>'+
-    '<div><label>Category</label><select id="pfCategory">'+cats.map(function(c){return '<option value="'+esc(c)+'"'+(c===e.category?" selected":"")+">"+esc(c)+"</option>"}).join("")+'</select></div></div>'+
-    '<label>Reason</label><input id="pfReason" value="'+esc(e.reason||"")+'" placeholder="What happened?">'+
-    '<label>How it happened</label><textarea id="pfHow" rows="2" placeholder="Details">'+esc(e.how||"")+'</textarea>'+
-    '<div class="grid2"><div><label>Date</label><input id="pfDate" type="date" value="'+esc(e.date||dutyTodayKey())+'"></div>'+
-    '<div><label>Time</label><input id="pfTime" type="time" value="'+esc(e.time||perfNowTime())+'"></div></div>'+
-    '<label>Location</label><input id="pfLocation" value="'+esc(e.location||"")+'" placeholder="e.g. Cash counter 2, entrance">'+
+    '<div><label>Category (optional)</label><select id="pfCategory">'+cats.map(function(c){return '<option value="'+esc(c)+'"'+(c===e.category?" selected":"")+">"+esc(c)+"</option>"}).join("")+'</select></div></div>'+
+    '<label>Reason (optional)</label><input id="pfReason" value="'+esc(e.reason||"")+'" placeholder="What happened?">'+
+    '<label>How it happened (optional)</label><textarea id="pfHow" rows="2" placeholder="Details">'+esc(e.how||"")+'</textarea>'+
+    '<div class="grid2"><div><label>Date (optional)</label><input id="pfDate" type="date" value="'+esc(e.date||dutyTodayKey())+'"></div>'+
+    '<div><label>Time (optional)</label><input id="pfTime" type="time" value="'+esc(e.time||perfNowTime())+'"></div></div>'+
+    '<label>Location (optional)</label><input id="pfLocation" value="'+esc(e.location||"")+'" placeholder="e.g. Cash counter 2, entrance">'+
     '<div class="grid2"><div><label>Camera no. (optional)</label><input id="pfCameraNo" value="'+esc(e.cameraNo||"")+'" placeholder="e.g. CAM 04"></div>'+
     '<div><label>Camera timestamp (optional)</label><input id="pfCameraTs" value="'+esc(e.cameraTimestamp||"")+'" placeholder="e.g. 30 Dec, 6:42 PM"></div></div>'+
     '<label>Camera evidence photo/video (optional, video max 3 MB)</label><input id="pfEvidence" type="file" accept="image/*,video/*">'+
@@ -4496,15 +4436,14 @@ function perfSaveBehaviour(id){
   var explanation=document.getElementById("pfExplanation").value.trim();
   var st=staffById(staffId);
   if(!st){alert("Select staff.");return}
-  if((st.branchId||defaultBranchId())!==branchId){alert(st.name+" is in "+branchName(st.branchId)+". Select that branch.");return}
-  if(!reason){alert("Type the reason.");return}
-  if(!date){alert("Select date.");return}
-  if(!points||(kind==="good"&&points<0)||(kind==="bad"&&points>0)){alert("Points must be + for Good and − for Bad, and not zero.");return}
+  branchId=st.branchId||branchId||defaultBranchId();
+  if(!date)date=dutyTodayKey();
+  if(!points)points=kind==="bad"?-5:5;
+  if(kind==="good")points=Math.abs(points);else points=-Math.abs(points);
   perfReadFile(document.getElementById("pfEvidence"),function(file){
     if(file===undefined)return;
     var pf=perfData(),e=id?perfFind("behaviour",id):null;
     if(id&&!e){alert("Entry not found.");return}
-    if(!confirm((id?"Save changes to":"Add")+" behaviour entry: "+st.name+", "+kind+", "+points+" points?"))return;
     if(!e){
       e={id:uid(),status:"pending",enteredBy:me.username,createdAt:new Date().toISOString(),history:[],evidenceDataUrl:"",evidenceName:""};
       pf.behaviour.unshift(e);
@@ -4515,8 +4454,7 @@ function perfSaveBehaviour(id){
     e.witness=witness;e.points=points;e.explanation=explanation;
     if(file){e.evidenceDataUrl=file.dataUrl;e.evidenceName=file.name}
     audit(id?"Performance behaviour edited":"Performance behaviour added",st.name+" "+kind+" "+points+" pts");
-    save();closeModal();renderPerformance();
-    msg("appMsg","Behaviour entry saved (Pending Admin verification).");
+    save();closeModal();renderPerformance();showToast("✅ Data Saved");
   });
 }
 function perfReview(kind,id,ok){
@@ -4534,17 +4472,15 @@ function perfReview(kind,id,ok){
       if(isNaN(v)){alert("Enter marking.");return}
       if(bd&&bd.type==="grade")e.score=v;else if(bd&&bd.type==="count")e.count=v;else e.points=v;
     }else{
-      if(!v||(e.kind==="good"&&v<0)||(e.kind==="bad"&&v>0)){alert("Points must be + for Good and − for Bad, and not zero.");return}
-      e.points=v;
+      if(!v)v=e.kind==="bad"?-5:5;
+      e.points=e.kind==="good"?Math.abs(v):-Math.abs(v);
     }
   }
-  if(!confirm((ok?"Verify":"Reject")+" this "+kind+" entry for "+(st?st.name:"staff")+"?"))return;
   e.status=ok?"verified":"rejected";
   e.reviewedBy=me.username;e.reviewedAt=new Date().toISOString();
   perfHistoryPush(e,ok?"Verified":"Rejected",kind==="loyalty"?((e.count||0)+" download(s) × "+(e.pointsPerDownload||perfData().settings.pointsPerDownload)+" pts"):kind==="board"?((perfBoardDef(e.boardId)||{}).name+" "+(e.score!=null?e.score:e.count!=null?e.count:e.points)):(e.points+" pts"));
   audit("Performance "+kind+" "+e.status,st?st.name:"");
-  save();renderPerformance();
-  msg("appMsg","Entry "+e.status+".");
+  save();renderPerformance();showToast("✅ Data Saved");
 }
 function perfExplanation(id){
   if(!canSeePerformanceDetails()){alert("Behaviour details are only for Supervisor / Manager and Admin.");return}
@@ -4560,7 +4496,7 @@ function perfSaveExplanation(id){
   e.explanation=document.getElementById("pfExplText").value.trim();
   perfHistoryPush(e,"Staff explanation updated","");
   audit("Performance explanation updated",(staffById(e.staffId)||{}).name||"");
-  save();closeModal();renderPerformance();
+  save();closeModal();renderPerformance();showToast("✅ Data Saved");
 }
 function perfBoardDefForm(id){
   if(!isMain()){alert("Admin login needed. Performance boards are added from Admin Panel.");return}
@@ -4568,9 +4504,9 @@ function perfBoardDefForm(id){
   if(id&&!b)return;
   openModal('<h2>'+(id?"✏️ Edit":"➕ Add")+' Performance Board</h2><p class="note">New board appears in Staff Performance with public leaderboard, stars, % and line graph.</p>'+
     '<label>Board name *</label><input id="pfBoardName" value="'+esc(b.name)+'" placeholder="e.g. Automation Closing Grade">'+
-    '<div class="grid2"><div><label>Icon (emoji)</label><input id="pfBoardIcon" value="'+esc(b.icon||"🏅")+'" maxlength="4"></div>'+
+    '<div class="grid2"><div><label>Icon emoji (optional)</label><input id="pfBoardIcon" value="'+esc(b.icon||"🏅")+'" maxlength="4"></div>'+
     '<div><label>Type</label><select id="pfBoardType"><option value="grade"'+(b.type==="grade"?" selected":"")+'>Grade % / Stars (marking)</option><option value="points"'+(b.type==="points"?" selected":"")+'>Points (+ / −)</option><option value="count"'+(b.type==="count"?" selected":"")+'>Count</option></select></div></div>'+
-    '<label>Max score / target (100 for grade %)</label><input id="pfBoardMax" type="number" step="any" min="1" value="'+esc(b.maxScore||100)+'">'+
+    '<label>Max score / target (optional)</label><input id="pfBoardMax" type="number" step="any" min="1" value="'+esc(b.maxScore||100)+'">'+
     '<div style="height:16px"></div><div class="row"><button class="btn" onclick="perfSaveBoardDef(\''+(id||"")+'\')">Save Board</button><button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
   var inp=document.getElementById("pfBoardName");if(inp)inp.focus();
 }
@@ -4581,23 +4517,21 @@ function perfSaveBoardDef(id){
   var type=document.getElementById("pfBoardType").value;
   var max=Number(document.getElementById("pfBoardMax").value);
   if(!name){alert("Type board name.");return}
-  if(!(max>0)){alert("Max score / target must be more than 0.");return}
+  if(!(max>0))max=100;
   var pf=perfData();
   if(pf.boards.some(function(b){return b.id!==id&&b.name.toLowerCase()===name.toLowerCase()})){alert("A board with this name already exists.");return}
-  if(!confirm((id?"Save":"Add")+" performance board: "+name+"?"))return;
   var b=id?perfBoardDef(id):null;
   if(!b){b={id:uid(),active:true};pf.boards.push(b)}
   b.name=name;b.icon=icon;b.type=type;b.maxScore=max;b.active=true;
   audit(id?"Performance board edited":"Performance board added",name);
-  save();closeModal();renderAdmin();renderPerformance();
-  msg("appMsg","Performance board saved: "+name);
+  save();closeModal();renderAdmin();renderPerformance();showToast("✅ Data Saved");
 }
 function perfToggleBoard(id){
   if(!isMain()){alert("Admin login needed.");return}
   var b=perfBoardDef(id);if(!b)return;
   b.active=b.active===false?true:false;
   audit("Performance board "+(b.active?"shown":"hidden"),b.name);
-  save();renderAdmin();renderPerformance();
+  save();renderAdmin();renderPerformance();showToast("✅ Data Saved");
 }
 function perfDeleteBoard(id){
   if(!isMain()){alert("Admin login needed.");return}
@@ -4607,7 +4541,7 @@ function perfDeleteBoard(id){
   if(!confirm("Delete performance board "+b.name+"?"))return;
   pf.boards=pf.boards.filter(function(x){return x.id!==id});
   audit("Performance board deleted",b.name);
-  save();renderAdmin();renderPerformance();
+  save();renderAdmin();renderPerformance();showToast("✅ Data Saved");
 }
 function perfSettings(){
   if(!isMain()){alert("Admin login needed.");return}
@@ -4635,20 +4569,18 @@ function perfSaveSettings(){
   }
   var loy=grades("pfLoy"),beh=grades("pfBeh");
   var cats=document.getElementById("pfSetCategories").value.split("\n").map(function(c){return c.trim()}).filter(function(c,i,a){return c&&a.indexOf(c)===i});
-  if(!(per>0)){alert("Points per download must be more than 0.");return}
+  if(!(per>0))per=1;
   var bad=[loy,beh].some(function(g){return !(g.bronze>=0&&g.silver>=g.bronze&&g.gold>=g.silver)});
   if(bad){alert("Grade limits must be Bronze ≤ Silver ≤ Gold, and not negative.");return}
   if(!cats.length){alert("Add at least one category.");return}
-  if(!confirm("Save performance points, grades and categories?"))return;
   var s=perfData().settings;
   s.pointsPerDownload=per;s.loyaltyGrades=loy;s.behaviourGrades=beh;s.categories=cats;
   audit("Performance settings updated",per+" pts/download");
-  save();closeModal();renderPerformance();
-  msg("appMsg","Performance settings saved.");
+  save();closeModal();renderPerformance();showToast("✅ Data Saved");
 }
 function perfExportRows(){
   var board=perfBoardRows(),pf=perfData(),r=board.range;
-  var rows=[["Staff Performance — "+r.label],["View: "+perfCategoryName()+(perfF.section?" category":" — everyone together")],["Branch filter: "+(perfBranchId()?branchName(perfBranchId()):"All branches")],[],
+  var rows=[["Staff Performance — "+r.label],["Pending entries included and marked Pending"],["View: "+perfCategoryName()+(perfF.section?" category":" — everyone together")],["Branch filter: "+(perfBranchId()?branchName(perfBranchId()):"All branches")],[],
     ["Rank","Staff","Section","Branch","Downloads","Loyalty Points"].concat(canSeePerformanceDetails()?["Behaviour Points","Overall"]:[]).concat(perfBoards().map(function(b){return b.name+" % / Stars"})).concat(["Grade"])];
   board.rows.forEach(function(x){
     var grade=perfGrade(board.key==="overall"?x.overall:x.score,board.key==="behaviour"?"behaviour":"loyalty");
