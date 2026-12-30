@@ -7929,6 +7929,15 @@ window.STAFFHUB_V2_AUTH = { enabled: true, url: "https://kfdwzatuomojmhajyfvp.su
 tr.home-secband td{background:#123a7a;color:#fff;font-weight:800;letter-spacing:.4px}
 .home-statusline{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
 .home-statusline span{border:1px solid #e4e7ec;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:700;background:#f6f7f9}
+.home-sec-card{padding:10px 12px;text-align:left}
+.home-sec-title{font-size:15px;font-weight:800;color:#123a7a;line-height:1.25}
+.home-sec-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.home-count-btn{border:1px solid #d0d5dd;background:#fff;border-radius:999px;padding:5px 10px;font-size:12.5px;font-weight:700;cursor:pointer;color:#101828}
+.home-count-btn:active{background:#eef2ff}
+table.home-compact{font-size:13px}
+table.home-compact th,table.home-compact td{padding:5px 8px}
+tr.home-secband td{padding:6px 8px;font-size:13px}
+.home-who-btn{border:0;background:none;padding:0;font:inherit;font-weight:800;cursor:pointer;color:inherit;text-decoration:underline;text-underline-offset:3px}
 </style>
 <script>
 /* HOME_TODAY_FULL_V1 — Home (Public + Admin): today's FULL schedule,
@@ -7951,6 +7960,25 @@ tr.home-secband td{background:#123a7a;color:#fff;font-weight:800;letter-spacing:
     });
   }
   setInterval(tickClock,1000);
+  var lastRows=[],lastOrder=[];
+  window.homeBreakWho=function(kind,idx){
+    var key=(idx==null||idx<0)?null:lastOrder[idx];
+    var list=lastRows.filter(function(r){
+      return (!key||r.canon.key===key)&&(kind==="on"?!!r.open:r.done.length>0);
+    });
+    var title=(kind==="on"?"☕ On Break":"✅ Break Complete")+" ("+list.length+")";
+    var body=list.length?'<div class="tblwrap"><table class="home-compact"><tr><th>Name</th><th>Section</th><th>'+(kind==="on"?"Out":"Out – In")+'</th></tr>'+
+      list.map(function(r){
+        var t;
+        if(kind==="on")t="Out "+fmtTime(r.open.outAt);
+        else{var last=r.done[r.done.length-1];t=fmtTime(last.outAt)+" – "+fmtTime(last.inAt)}
+        return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td>'+esc(r.section)+'</td><td>'+esc(t)+
+          (r.over?' <span class="breakstatus over">🔴 Over +'+fmtDur(r.extra)+'</span>':"")+'</td></tr>';
+      }).join("")+"</table></div>"
+      :'<p class="empty">'+(kind==="on"?"No one is on break now.":"No one has completed break yet today.")+"</p>";
+    openModal('<h3 style="margin-top:0">'+esc(title)+'</h3>'+body+
+      '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">Close</button></div>');
+  };
 
   function canonSection(name){
     var t=String(name||"").toLowerCase();
@@ -8028,9 +8056,13 @@ tr.home-secband td{background:#123a7a;color:#fff;font-weight:800;letter-spacing:
       if(r.done.length)g.done++;
     });
     order.sort(function(a,b){return groups[a].order-groups[b].order||groups[a].label.localeCompare(groups[b].label)});
-    var countCards=order.map(function(k){var g=groups[k];
-      return '<div class="spec-count"><b>'+g.onDuty+'</b><span>'+esc(g.label)+' on duty</span>'+
-        '<small>of '+g.total+' staff • ☕ '+g.onBreak+' on break • ✅ '+g.done+' break done</small></div>';
+    lastRows=rows;lastOrder=order.slice();
+    var countCards=order.map(function(k,i){var g=groups[k];
+      return '<div class="spec-count home-sec-card"><div class="home-sec-title">'+esc(g.label)+' — '+g.onDuty+' on duty</div>'+
+        '<div class="home-sec-actions">'+
+        '<button type="button" class="home-count-btn" onclick="homeBreakWho(\'on\','+i+')">☕ On Break '+g.onBreak+'</button>'+
+        '<button type="button" class="home-count-btn" onclick="homeBreakWho(\'done\','+i+')">✅ Break Complete '+g.done+'</button>'+
+        '</div></div>';
     }).join("");
 
     var sc={duty:0,off:0,pending:0,sick:0,absent:0,extra:0};
@@ -8041,11 +8073,11 @@ tr.home-secband td{background:#123a7a;color:#fff;font-weight:800;letter-spacing:
       .map(function(c){return '<span>'+c[0]+': <b>'+c[1]+'</b></span>'}).join("");
 
     function breakCell(r){
-      if(r.open)return '<span class="breakstatus now">☕ On Break</span> Out '+fmtTime(r.open.outAt)+
+      if(r.open)return '<span class="breakstatus now">☕ On Break</span> '+fmtTime(r.open.outAt)+
         (r.over?' <span class="breakstatus over">🔴 Over +'+fmtDur(r.extra)+'</span>':"");
       if(r.done.length){
         var last=r.done[r.done.length-1];
-        return '<span class="breakstatus done">✅ Break Done</span> '+fmtTime(last.outAt)+" – "+fmtTime(last.inAt)+
+        return '<span class="breakstatus done">✅ Complete</span> '+fmtTime(last.outAt)+" – "+fmtTime(last.inAt)+
           (r.over?' <span class="breakstatus over">🔴 Over +'+fmtDur(r.extra)+'</span>':"");
       }
       return r.status.key==="duty"?"Not yet":"—";
@@ -8054,39 +8086,38 @@ tr.home-secband td{background:#123a7a;color:#fff;font-weight:800;letter-spacing:
     rows.forEach(function(r){
       if(r.canon.key!==lastGroup){
         lastGroup=r.canon.key;var g=groups[lastGroup];
-        schedRows+='<tr class="home-secband"><td colspan="5">'+esc(g.label.toUpperCase())+
-          " — "+g.onDuty+" on duty / "+g.total+" staff</td></tr>";
+        schedRows+='<tr class="home-secband"><td colspan="3">'+esc(g.label)+
+          " — "+g.onDuty+" on duty</td></tr>";
       }
       var sched=r.cell?schedDisplayLabel(r.cell):r.status.label;
-      schedRows+='<tr><td><b>'+esc(r.staff.name)+'</b></td><td>'+esc(r.section)+'</td>'+
-        '<td>'+esc(sched)+'</td>'+
-        '<td><span class="spec-label spec-'+r.status.key+'">'+esc(r.status.label)+'</span></td>'+
+      schedRows+='<tr><td><b>'+esc(r.staff.name)+'</b></td>'+
+        '<td>'+esc(sched)+(r.status.key!=="duty"?' <span class="spec-label spec-'+r.status.key+'">'+esc(r.status.label)+'</span>':"")+'</td>'+
         '<td>'+breakCell(r)+'</td></tr>';
     });
-    if(!rows.length)schedRows='<tr><td colspan="5" class="empty">No staff found for this branch.</td></tr>';
+    if(!rows.length)schedRows='<tr><td colspan="3" class="empty">No staff found for this branch.</td></tr>';
 
     var onRows=rows.filter(function(r){return r.open})
       .sort(function(a,b){return new Date(a.open.outAt)-new Date(b.open.outAt)});
-    var onTable='<div class="tblwrap"><table><tr><th>Name</th><th>Section</th><th>Out</th><th>Running</th></tr>'+
+    var onTable='<div class="tblwrap"><table class="home-compact"><tr><th>Name</th><th>Out</th><th>Running</th></tr>'+
       (onRows.length?onRows.map(function(r){
-        return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td>'+esc(r.section)+'</td>'+
+        return '<tr><td><b>'+esc(r.staff.name)+'</b></td>'+
           '<td>'+fmtTime(r.open.outAt)+'</td>'+
           '<td><b class="timer'+(r.over?" over":"")+'" data-timer="'+esc(r.open.outAt)+'">'+
             fmtDur((Date.now()-new Date(r.open.outAt))/60000)+'</b> / '+fmtDur(r.allow)+
             (r.over?' <span class="breakstatus over">🔴 Over +'+fmtDur(r.extra)+'</span>':"")+'</td></tr>';
-      }).join(""):'<tr><td colspan="4" class="empty">No one is on break now.</td></tr>')+'</table></div>';
+      }).join(""):'<tr><td colspan="3" class="empty">No one is on break now.</td></tr>')+'</table></div>';
 
     var doneRows=[];
     rows.forEach(function(r){r.done.forEach(function(m){doneRows.push({r:r,m:m})})});
     doneRows.sort(function(a,b){return new Date(a.m.outAt)-new Date(b.m.outAt)});
     var doneStaff={};doneRows.forEach(function(x){doneStaff[x.r.staff.id]=true});
-    var doneTable='<div class="tblwrap"><table><tr><th>Name</th><th>Section</th><th>Out</th><th>In (Came Back)</th><th>Total</th></tr>'+
+    var doneTable='<div class="tblwrap"><table class="home-compact"><tr><th>Name</th><th>Out</th><th>In</th><th>Total</th></tr>'+
       (doneRows.length?doneRows.map(function(x){
         var mins=Math.max(0,(new Date(x.m.inAt)-new Date(x.m.outAt))/60000);
-        return '<tr><td><b>'+esc(x.r.staff.name)+'</b></td><td>'+esc(x.r.section)+'</td>'+
+        return '<tr><td><b>'+esc(x.r.staff.name)+'</b></td>'+
           '<td>'+fmtTime(x.m.outAt)+'</td><td>'+fmtTime(x.m.inAt)+'</td>'+
           '<td><b>'+fmtDur(mins)+'</b>'+(x.r.over?' <span class="breakstatus over">🔴 Over +'+fmtDur(x.r.extra)+'</span>':"")+'</td></tr>';
-      }).join(""):'<tr><td colspan="5" class="empty">No one has finished break yet today.</td></tr>')+'</table></div>';
+      }).join(""):'<tr><td colspan="4" class="empty">No one has completed break yet today.</td></tr>')+'</table></div>';
 
     var c=clockText();
     var dutyStart=(state.settings&&state.settings.dutyStart)||"08:00";
@@ -8102,12 +8133,12 @@ tr.home-secband td{background:#123a7a;color:#fff;font-weight:800;letter-spacing:
       '<div class="spec-counts">'+countCards+"</div>"+
       (statusLine?'<div class="home-statusline">'+statusLine+"</div>":"")+
       (disp&&disp.fallback?'<p class="note">⚠️ Latest saved schedule pattern — this week not updated yet.</p>':"")+
-      "<h3>📅 Today's Full Schedule ("+rows.length+" staff)</h3>"+
-      '<div class="tblwrap"><table><tr><th>Staff Name</th><th>Section</th><th>Today\'s Schedule</th><th>Status</th><th>Break</th></tr>'+
+      "<h3>📅 Today's Schedule</h3>"+
+      '<div class="tblwrap"><table class="home-compact"><tr><th>Name</th><th>Schedule</th><th>Break</th></tr>'+
         schedRows+"</table></div>"+
       '<div class="home-break-grid">'+
-        "<div><h3>☕ On Break Now ("+onRows.length+")</h3>"+onTable+"</div>"+
-        "<div><h3>✅ Break Done ("+Object.keys(doneStaff).length+" staff)</h3>"+doneTable+"</div>"+
+        '<div><h3><button type="button" class="home-who-btn" onclick="homeBreakWho(\'on\',-1)">☕ On Break ('+onRows.length+')</button></h3>'+onTable+"</div>"+
+        '<div><h3><button type="button" class="home-who-btn" onclick="homeBreakWho(\'done\',-1)">✅ Break Complete ('+Object.keys(doneStaff).length+')</button></h3>'+doneTable+"</div>"+
       "</div>"+
     "</div>";
     tickClock();
