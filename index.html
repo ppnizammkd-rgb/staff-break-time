@@ -196,7 +196,7 @@ footer{padding:10px 0 4px}
 .menulogin{margin-top:18px;padding-top:16px;border-top:1px solid rgba(255,255,255,.16)}
 .menulogin button{width:100%;min-height:52px;border-radius:14px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:16px;font-weight:750;cursor:pointer}
 body.menuopen{overflow:hidden}
-/* Mobile bottom nav: Home / Time / Cash / Schedule / Performance / Menu — all visible, scrollable if needed */
+/* Mobile bottom nav: Home / Time / Cash Card / Schedule / Performance / Menu — all visible, scrollable if needed */
 .bottomnav{display:none}
 @media(max-width:760px){
  nav.sections{display:none!important}
@@ -287,7 +287,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
 <div class="wrap">
 <header class="top">
   <div class="brand"><div class="logo">🏠</div>
-    <div><h1>Staff Hub</h1><div class="sub">Retail &amp; Wholesale • Time • Cash • Schedule • Performance</div></div>
+    <div><h1>Staff Hub</h1><div class="sub">Retail &amp; Wholesale • Time • Cash Card • Schedule • Performance</div></div>
   </div>
   <nav class="tabs hidden" id="timeTabs">
     <button id="tab-dashboard" onclick="showTab('dashboard')">⏰ Time Board</button>
@@ -314,7 +314,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
 <nav class="sections">
   <button id="sec-home" class="on" onclick="showSection('home')">🏠 Home</button>
   <button id="sec-time" onclick="showSection('time')">⏰ Time Management</button>
-  <button id="sec-cash" onclick="showSection('cash')">💵 Cash Difference</button>
+  <button id="sec-cash" onclick="showSection('cash')">💵 Cash Card Difference</button>
   <button id="sec-schedule" onclick="showSection('schedule')">📅 Schedule</button>
   <button id="sec-performance" onclick="showSection('performance')">🏆 Staff Performance</button>
 </nav>
@@ -400,7 +400,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
   <section id="view-admin" class="hidden">
     <div id="adminContent"></div>
   </section>
-  <!-- CASH DIFFERENCE -->
+  <!-- CASH CARD DIFFERENCE -->
   <section id="view-cash" class="hidden"></section>
   <!-- SCHEDULE -->
   <section id="view-schedule" class="hidden"></section>
@@ -410,7 +410,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
 
 <footer>
   Staff Hub • Retail &amp; Wholesale<br>
-  ☁️ Data is stored in a <b>cloud database</b> — same data in every browser/device. Public view is view only. Customer Service login is for Time Management noting only; Supervisor / Manager login also edits Cash Difference, Schedule, Notice Board and Reports; Admin login is for corrections and management. Staff Performance ranking / best performer / loyalty &amp; behaviour leaderboard are public; adding, editing, entry details and evidence are only for Supervisor / Manager and Admin.
+  ☁️ Data is stored in a <b>cloud database</b> — same data in every browser/device. Public view is view only. Customer Service login is for Time Management noting only; Supervisor / Manager login also edits Cash Card Difference, Schedule, Notice Board and Reports; Admin login is for corrections and management. Staff Performance ranking / best performer / loyalty &amp; behaviour leaderboard are public; adding, editing, entry details and evidence are only for Supervisor / Manager and Admin.
 </footer>
 </div>
 
@@ -429,7 +429,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
     <button id="menusub-reports" class="hidden" onclick="menuTab('reports')">📊 Reports</button>
     <button id="menusub-admin" class="hidden" onclick="menuTab('admin')">🛠️ Admin Panel <span class="menubadge" id="menuPendingBadge"></span></button>
   </div>
-  <button class="menuitem" id="menu-cash" onclick="menuGo('cash')">Cash Difference <span class="dot"></span><span class="arrow">↗</span></button>
+  <button class="menuitem" id="menu-cash" onclick="menuGo('cash')">Cash Card Difference <span class="dot"></span><span class="arrow">↗</span></button>
   <button class="menuitem" id="menu-schedule" onclick="menuGo('schedule')">Schedule <span class="dot"></span><span class="arrow">↗</span></button>
   <div class="menusub">
     <button onclick="menuGo('schedule')">📅 Today &amp; date selection</button>
@@ -445,7 +445,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
 <nav class="bottomnav" aria-label="Quick navigation">
   <button id="bnav-home" class="on" onclick="bnavGo('home')"><span class="bic">🏠</span>Home</button>
   <button id="bnav-time" onclick="bnavGo('time')"><span class="bic">⏰</span>Time</button>
-  <button id="bnav-cash" onclick="bnavGo('cash')"><span class="bic">💵</span>Cash</button>
+  <button id="bnav-cash" onclick="bnavGo('cash')"><span class="bic">💵</span>Cash Card</button>
   <button id="bnav-schedule" onclick="bnavGo('schedule')"><span class="bic">📅</span>Schedule</button>
   <button id="bnav-performance" onclick="bnavGo('performance')"><span class="bic">🏆</span>Performance</button>
   <button id="bnav-menu" onclick="openMenu()"><span class="bic">☰</span>Menu</button>
@@ -920,7 +920,7 @@ async function doLogin(){
   if(found.role==="sub")found.role="action";
   me=found;saveSession();closeModal();currentBranch();rosterDraft=null;rosterExpanded=null;updateAuthUI();refreshFilters();renderAll();
   showSection("home");
-  msg("appMsg",isMain()?"Admin mode on. Home first — Admin Panel is in Time Management.":isSupervisor()?"Supervisor / Manager login on — Time, Cash Difference, Schedule, Notice Board and Reports.":"Customer Service login on — Time Management noting only.");
+  msg("appMsg",isMain()?"Admin mode on. Home first — Admin Panel is in Time Management.":isSupervisor()?"Supervisor / Manager login on — Time, Cash Card Difference, Schedule, Notice Board and Reports.":"Customer Service login on — Time Management noting only.");
   if(me.mustChange)openChangePassword(true);
 }
 function logout(){me=null;clearSession();rosterDraft=null;rosterExpanded=null;updateAuthUI();refreshFilters();renderAll();showSection("home");msg("appMsg","Logged out. Public view.")}
@@ -2581,8 +2581,8 @@ function renderAdmin(){
     recoveryEmails().map(function(email){return '<div style="height:10px"></div><div class="note"><b>'+esc(email)+'</b></div><div class="row" style="margin-top:6px"><button class="btn sm" onclick="sendAdminPasswordLink(\''+esc(email)+'\')">📧 Send password change link</button><button class="btn ghost sm" onclick="registerRecoveryEmail(\''+esc(email)+'\')">Register recovery email</button></div>'}).join("")+
     '<p class="note" style="margin-top:10px">First time for an email: click <b>Register recovery email</b>, open the confirmation mail and confirm. After that, <b>Send password change link</b> mails a link; opening it lets you set the new Admin password.</p></div>';
   /* Staff login accounts: Supervisor/Manager and Customer Service, separate cards */
-  html+=loginAccountsCard("supervisor","👔 Supervisor / Manager Login Accounts","Full daily access: Time Management, Cash Difference upload/edit, Schedule edit, Notice Board and Reports view/download. They cannot open Admin Panel management and cannot change any password — only Admin sets/changes passwords here.","e.g. supervisor1");
-  html+=loginAccountsCard("customerservice","🧾 Customer Service Login Accounts","Time Management daily noting and manual entry ONLY. No Reports, no Cash Difference edit, no Schedule edit, no Notice Board edit. Create one login, e.g. username <b>csd</b>, and give it to Customer Service.","e.g. csd");
+  html+=loginAccountsCard("supervisor","👔 Supervisor / Manager Login Accounts","Full daily access: Time Management, Cash Card Difference upload/edit, Schedule edit, Notice Board and Reports view/download. They cannot open Admin Panel management and cannot change any password — only Admin sets/changes passwords here.","e.g. supervisor1");
+  html+=loginAccountsCard("customerservice","🧾 Customer Service Login Accounts","Time Management daily noting and manual entry ONLY. No Reports, no Cash Card Difference edit, no Schedule edit, no Notice Board edit. Create one login, e.g. username <b>csd</b>, and give it to Customer Service.","e.g. csd");
   html+='<div class="card"><h2>⚙️ Settings</h2>'+
     '<p class="note">Default activity limits are set in <b>🏷️ Activity Types</b> above. Per-staff daily limits can be edited on each staff card.</p>'+
     '<label>Duty start time</label><input id="setDutyStart" type="time" value="'+esc(state.settings.dutyStart||"08:00")+'">'+
@@ -2905,7 +2905,7 @@ function deleteActionAccount(id){
   state.admins=state.admins.filter(function(x){return x.id!==id});
   audit("Staff Login deleted",a.username);save();renderAdmin();
 }
-/* ============ Staff Hub: sections, notice board, cash difference, schedule ============ */
+/* ============ Staff Hub: sections, notice board, cash card difference, schedule ============ */
 var currentSection="home",currentTimeTab="dashboard";
 /* ---- Hamburger menu ---- */
 function renderMenu(){
@@ -2962,7 +2962,7 @@ function showSection(sec){
 }
 function loginChoice(){
   if(me){
-    openModal("<h2>👤 "+esc(me.username)+"</h2><p class=\"note\">"+(isMain()?"Admin login — full access.":isSupervisor()?"Supervisor / Manager — Time, Cash, Schedule, Notice, Reports.":"Customer Service — Time Management noting only.")+" Branch: "+esc(branchName())+"</p>"+
+    openModal("<h2>👤 "+esc(me.username)+"</h2><p class=\"note\">"+(isMain()?"Admin login — full access.":isSupervisor()?"Supervisor / Manager — Time, Cash Card, Schedule, Notice, Reports.":"Customer Service — Time Management noting only.")+" Branch: "+esc(branchName())+"</p>"+
       '<div style="height:14px"></div><div class="row"><button class="btn red" onclick="closeModal();logout()">Logout</button>'+
       '<button class="btn ghost" onclick="closeModal()">Close</button></div>');
     return;
@@ -2993,10 +2993,10 @@ function aiMonthYear(label){
   months.forEach(function(m,i){if(t.indexOf(m)>=0||t.indexOf(m.slice(0,3))>=0)mi=i});
   var y=t.match(/20\d{2}/);return (mi>=0&&y)?{m:mi,y:+y[0]}:null;
 }
-function aiValidateCashRows(rows,month,parseIssues){
-  var errors=[],warnings=[];
+function aiValidateCashRows(rows,month,parseIssues,extraWarnings){
+  var errors=[],warnings=(extraWarnings||[]).slice();
   rows=rows||[];
-  if(!rows.length)errors.push("No cash rows found.");
+  if(!rows.length)errors.push("No cash card rows found.");
   if(!String(month||"").trim())warnings.push("Month label is empty — type the month, e.g. December 2026.");
   (parseIssues||[]).forEach(function(x){errors.push(x)});
   var seen={},ids={},my=aiMonthYear(month);
@@ -3004,7 +3004,7 @@ function aiValidateCashRows(rows,month,parseIssues){
   (state.staff||[]).forEach(function(st){if(st.staffId){masterIds[String(st.staffId)]=(masterIds[String(st.staffId)]||0)+1}});
   Object.keys(masterIds).forEach(function(id){if(masterIds[id]>1)errors.push("Duplicate Staff ID in staff list: "+id+" ("+masterIds[id]+" staff). Fix in Admin Panel.")});
   rows.forEach(function(r,i){
-    var id=String(r.staffId==null?"":r.staffId).trim(),rowNo="Row "+(i+1);
+    var id=String(r.staffId==null?"":r.staffId).trim(),rowNo=r._sheet?("Sheet \""+r._sheet+"\" row "+(r._row||i+1)):("Row "+(i+1));
     if(!id)errors.push(rowNo+": Staff ID is empty.");
     else{
       ids[id]=true;
@@ -3020,7 +3020,7 @@ function aiValidateCashRows(rows,month,parseIssues){
     if(r.amount===null||r.amount===undefined||isNaN(Number(r.amount)))errors.push(rowNo+": Difference amount is empty / not a number.");
     else if(Number(r.amount)===0)warnings.push(rowNo+": Difference amount is 0.");
     else if(Math.abs(Number(r.amount))>10000)warnings.push(rowNo+": Difference amount "+r.amount+" is very big — check decimal point.");
-    var key=id+"|"+String(r.date||"");
+    var key=cashNormId(id)+"|"+(cashParseDateCell(r.date||"")||String(r.date||""));
     if(id&&r.date){if(seen[key])errors.push("Duplicate entry: Staff ID "+id+" on "+r.date+" appears more than once. Delete the extra row below.");seen[key]=true}
   });
   var cashiers=activeStaff().filter(function(st){return /cashier/i.test(sectionOf(st).name)});
@@ -3148,7 +3148,7 @@ function generateInlineAi(kind){
   }
   if(kind==="cash"){
     var cd=cashData();
-    if(!cd.rows.length){alert("Upload cash difference Excel/CSV first, then Generate.");return}
+    if(!cd.rows.length){alert("Upload cash card difference Excel/CSV first, then Generate.");return}
     var t=aiNorm(raw);
     var onlyShort=/(short|കുറവ്|نقص)/.test(t),onlyExcess=/(excess|കൂടുതൽ|زيادة)/.test(t);
     var totals={};
@@ -3160,7 +3160,7 @@ function generateInlineAi(kind){
     var grand=rows.reduce(function(a,r){return a+r[2]},0);
     var cashVal=aiValidateCashRows(cd.rows,cd.month,[]);
     aiDraft.cash={month:cd.month,command:raw,rows:rows,grand:grand,validation:cashVal,
-      previewHtml:'<h3 style="margin-top:0">💵 Cash Difference Summary — '+esc(cd.month||"")+(onlyShort?" (Short only)":onlyExcess?" (Excess only)":"")+'</h3>'+
+      previewHtml:'<h3 style="margin-top:0">💵 Cash Card Difference Summary — '+esc(cd.month||"")+(onlyShort?" (Short only)":onlyExcess?" (Excess only)":"")+'</h3>'+
       '<div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Month Total</th><th>Type</th></tr>'+
       rows.map(function(r){return '<tr>'+(isMain()?'<td>'+esc(r[0])+'</td>':'')+'<td>'+esc(r[1])+'</td><td><b>'+fmtMoney(r[2])+'</b></td><td>'+(r[2]>0?"Excess":r[2]<0?"Short":"—")+'</td></tr>'}).join("")+
       '</table></div><p style="margin-top:8px">Grand total: <b>'+fmtMoney(grand)+'</b> • '+rows.length+' staff</p>'+validationHtml(cashVal)};
@@ -3182,8 +3182,8 @@ function saveInlineAi(kind){
   }
   if(kind==="cash"){
     state.cashDiff.summary={month:d.month,command:d.command,rows:d.rows,grand:d.grand,generatedAt:new Date().toISOString(),by:me.username};
-    audit("Cash summary saved (AI)",(d.month||"")+" — "+d.rows.length+" staff");
-    aiDraft.cash=null;save();renderCash();msg("appMsg","Cash difference summary saved.");return;
+    audit("Cash Card summary saved (AI)",(d.month||"")+" — "+d.rows.length+" staff");
+    aiDraft.cash=null;save();renderCash();msg("appMsg","Cash Card Difference summary saved.");return;
   }
   if(kind==="schedule"){
     state.schedule={title:d.title,imageDataUrl:d.imageDataUrl||"",pdfDataUrl:d.pdfDataUrl||"",pdfName:d.pdfName||"",rows:d.rows||[],weekStart:d.weekStart||scheduleWeekStart(),updatedAt:new Date().toISOString(),by:me.username};syncScheduleEntry(state.schedule);syncDutyRosterFromSchedule(state.schedule.weekStart);schedImgCache={key:"",url:""};
@@ -3335,26 +3335,212 @@ function cellDateKey(v){
   var d=new Date(s);return isNaN(d)?s:calDateKey(d);
 }
 function cellAmount(v){
-  if(typeof v==="number")return v;
-  var s=String(v==null?"":v).trim().replace(/,/g,"");
-  var neg=/^\(.*\)$/.test(s);s=s.replace(/[()]/g,"").replace(/[^0-9.\-]/g,"");
-  var n=parseFloat(s);if(isNaN(n))return null;return neg?-Math.abs(n):n;
+  if(typeof v==="number")return isFinite(v)?v:null;
+  var raw=String(v==null?"":v).trim();if(!raw||!/\d/.test(raw))return null;
+  var low=raw.toLowerCase();
+  var neg=/^\(.*\)$/.test(raw)||/-\s*$/.test(raw)||/\b(short|shortage|under|debit|dr)\b/.test(low);
+  var pos=/\b(excess|overage|over|credit|cr)\b/.test(low)&&!/\b(short|shortage|under)\b/.test(low);
+  var s=raw.replace(/,/g,"").replace(/[()]/g,"").replace(/[^0-9.\-]/g,"");
+  var n=parseFloat(s);if(isNaN(n))return null;
+  if(neg)return -Math.abs(n);if(pos)return Math.abs(n);return n;
 }
-/* ---- Cash Difference ---- */
+/* ---- Cash Card Difference ---- */
 var cashLookupResult=null;
 function cashData(){return (state&&state.cashDiff&&Array.isArray(state.cashDiff.rows))?state.cashDiff:{month:"",rows:[]}}
 function fmtMoney(n){var v=Number(n)||0;return (v<0?"-":"")+Math.abs(v).toFixed(3).replace(/\.?0+$/,"")}
+
+/* ---- Cash Card Difference Excel reading: ALL sheets, column mapping by
+   Staff ID / Date / Excess / Short header variations, wide date-column
+   sheets, sheet-name dates. Preview first; AI errors block Save. ---- */
+function cashNormId(v){
+  var s=String(v==null?"":v).trim().replace(/\.0$/,"").replace(/[\s\-]/g,"");
+  if(/^\d+$/.test(s))s=s.replace(/^0+(?=\d)/,"");
+  return s.toLowerCase();
+}
+function cashValidYmd(y,m,d){
+  if(!(y>=2000&&y<=2100&&m>=1&&m<=12&&d>=1&&d<=31))return "";
+  var dt=new Date(y,m-1,d);
+  return (dt.getFullYear()===y&&dt.getMonth()===m-1&&dt.getDate()===d)?calDateKey(dt):"";
+}
+function cashParseDateCell(v,ctx){
+  if(v instanceof Date&&!isNaN(v))return cashValidYmd(v.getFullYear(),v.getMonth()+1,v.getDate());
+  if(typeof v==="number"){
+    if(v>=20000&&v<=90000){var dt=new Date(Date.UTC(1899,11,30)+Math.floor(v)*86400000);return cashValidYmd(dt.getUTCFullYear(),dt.getUTCMonth()+1,dt.getUTCDate())}
+    if(ctx&&Number.isInteger(v)&&v>=1&&v<=31)return cashValidYmd(ctx.y,ctx.m+1,v);
+    return "";
+  }
+  var t=String(v==null?"":v).trim();if(!t)return "";
+  t=t.replace(/^(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun)[,\s]+/i,"")
+     .replace(/(\d)(st|nd|rd|th)\b/gi,"$1").replace(/\s+/g," ");
+  var m;
+  if(m=t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))return cashValidYmd(+m[1],+m[2],+m[3]);
+  if(m=t.match(/^(\d{4})(\d{2})(\d{2})$/))return cashValidYmd(+m[1],+m[2],+m[3]);
+  if(m=t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/)){
+    var y=+m[3];if(y<100)y+=2000;
+    return cashValidYmd(y,+m[2],+m[1])||cashValidYmd(y,+m[1],+m[2]);
+  }
+  var months={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,sept:9,oct:10,nov:11,dec:12};
+  if((m=t.match(/^(\d{1,2})[-\s]([a-z]{3,9})[-\s,]+(\d{2,4})/i))&&months[m[2].slice(0,3).toLowerCase()]){
+    var y2=+m[3];if(y2<100)y2+=2000;return cashValidYmd(y2,months[m[2].slice(0,3).toLowerCase()],+m[1]);
+  }
+  if((m=t.match(/^([a-z]{3,9})[-\s]+(\d{1,2})[-\s,]+(\d{2,4})/i))&&months[m[1].slice(0,3).toLowerCase()]){
+    var y3=+m[3];if(y3<100)y3+=2000;return cashValidYmd(y3,months[m[1].slice(0,3).toLowerCase()],+m[2]);
+  }
+  if(ctx&&(m=t.match(/^(\d{1,2})[-/.](\d{1,2})$/)))return cashValidYmd(ctx.y,+m[2],+m[1])||cashValidYmd(ctx.y,+m[1],+m[2]);
+  if(ctx&&/^\d{1,2}$/.test(t))return cashValidYmd(ctx.y,ctx.m+1,+t);
+  return "";
+}
+function cashHeaderNorm(c){return String(c==null?"":c).toLowerCase().replace(/[_/\\-]+/g," ").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim()}
+function cashSheetMonthCtx(sheetName,data,monthLabel){
+  var fromLabel=aiMonthYear(monthLabel||"");if(fromLabel)return fromLabel;
+  var fromSheet=aiMonthYear(sheetName||"");if(fromSheet)return fromSheet;
+  for(var i=0;i<Math.min((data||[]).length,15);i++){
+    var found=aiMonthYear((data[i]||[]).join(" "));if(found)return found;
+  }
+  return null;
+}
+function cashMapHeaderRow(row,ctx){
+  var cells=(row||[]).map(cashHeaderNorm);
+  var map={idC:-1,nameC:-1,dateC:-1,amtC:-1,excessC:-1,shortC:-1,dateCols:[],score:0};
+  var amtScore=-1,dateScore=-1,idScore=-1;
+  cells.forEach(function(h,i){
+    if(!h)return;
+    var is=null;
+    if(/(staff|employee|cashier|operator|card|till|pos|emp).*(id|code|no|number|num)/.test(h)||/^(staff|employee|cashier|card|till|pos|emp) (id|code|no|number)$/.test(h))is=10;
+    else if(/^(id|code|no|number)$/.test(h))is=7;
+    else if(/^(staff|employee|cashier|operator|card|till|pos)$/.test(h))is=5;
+    if(is!==null&&is>idScore){idScore=is;map.idC=i}
+    if(map.nameC<0&&(/^(staff|employee|cashier|operator) name$/.test(h)||h==="name"))map.nameC=i;
+    var ds=null;
+    if(/(transaction|business|posting|value|entry|sale|cash) date/.test(h)||h==="date")ds=10;
+    else if(/\bdate\b/.test(h))ds=8;
+    else if(h==="day")ds=4;
+    if(ds!==null&&ds>dateScore){dateScore=ds;map.dateC=i}
+    var both=/excess/.test(h)&&/short/.test(h);
+    if(!both&&/excess|overage/.test(h)&&map.excessC<0)map.excessC=i;
+    else if(!both&&/shortage|\bshort\b|under/.test(h)&&map.shortC<0)map.shortC=i;
+    var as=null;
+    if(/cash card diff|card diff|cash diff|difference|\bdiff\b|variance/.test(h))as=10;
+    else if(both||/over short|short excess/.test(h))as=9;
+    else if(/net|balance/.test(h))as=6;
+    else if(/\bamount\b|\btotal\b/.test(h))as=4;
+    if(as!==null&&as>amtScore){amtScore=as;map.amtC=i}
+  });
+  /* Wide format: date columns across the top (real dates, or day numbers 1-31 with a month context) */
+  var dayNumCols=[];
+  (row||[]).forEach(function(c,i){
+    if(i===map.idC||i===map.nameC)return;
+    var key=cashParseDateCell(c,ctx);
+    var isDayNum=ctx&&((typeof c==="number"&&Number.isInteger(c)&&c>=1&&c<=31)||/^\d{1,2}$/.test(String(c==null?"":c).trim()));
+    if(key&&!isDayNum)map.dateCols.push({col:i,date:key,label:String(c).trim()});
+    else if(isDayNum&&key)dayNumCols.push({col:i,date:key,label:String(c).trim()});
+  });
+  if(map.dateCols.length<2&&dayNumCols.length>=5)map.dateCols=dayNumCols;
+  else if(map.dateCols.length<2)map.dateCols=[];
+  if(map.dateCols.length>=2){map.amtC=-1;map.excessC=-1;map.shortC=-1;map.dateC=-1}
+  map.score=(map.idC>=0?10:0)+(map.amtC>=0?8:0)+((map.excessC>=0||map.shortC>=0)?8:0)+(map.dateC>=0?4:0)+(map.dateCols.length>=2?10:0);
+  map.ok=map.idC>=0&&(map.amtC>=0||map.excessC>=0||map.shortC>=0||map.dateCols.length>=2);
+  return map;
+}
+function parseCashSheets(sheets,monthLabel){
+  var rows=[],parseIssues=[],warnings=[],sheetReports=[],skipped=0;
+  var master={};
+  (state.staff||[]).forEach(function(st){if(st.staffId){var k=cashNormId(st.staffId);if(!master[k])master[k]=st}});
+  var nameWarned={};
+  (sheets||[]).forEach(function(sh){
+    var data=sh.rows||[];
+    var nonBlank=data.filter(function(r){return r&&r.some(function(c){return String(c==null?"":c).trim()!==""})}).length;
+    if(!nonBlank){sheetReports.push({sheet:sh.sheet,rows:0,ignored:"empty sheet"});return}
+    var ctx=cashSheetMonthCtx(sh.sheet,data,monthLabel);
+    var best=null,hi=-1;
+    for(var i=0;i<Math.min(data.length,30);i++){
+      var mp=cashMapHeaderRow(data[i],ctx);
+      if(mp.ok&&(!best||mp.score>best.score)){best=mp;hi=i;if(mp.score>=22)break}
+    }
+    if(!best){
+      warnings.push("Sheet \""+sh.sheet+"\": no Staff ID + Difference/Excess/Short columns found — this sheet was ignored. If it has cash card data, check its column headings.");
+      sheetReports.push({sheet:sh.sheet,rows:0,ignored:"no cash card columns found"});
+      return;
+    }
+    var head=data[hi].map(function(c){return String(c==null?"":c).trim()});
+    var sheetDate=(best.dateC<0&&!best.dateCols.length)?cashParseDateCell(sh.sheet,ctx):"";
+    var report={sheet:sh.sheet,rows:0,headerRow:hi+1,
+      idLabel:head[best.idC]||"Staff ID",
+      dateLabel:best.dateCols.length?(best.dateCols.length+" date columns ("+best.dateCols[0].label+" … "+best.dateCols[best.dateCols.length-1].label+")"):(best.dateC>=0?(head[best.dateC]||"Date"):(sheetDate?("sheet name date "+sheetDate):"no date column")),
+      amtLabel:best.dateCols.length?"amount under each date":(best.amtC>=0?(head[best.amtC]||"Difference"):((best.excessC>=0?head[best.excessC]:"")+(best.shortC>=0?" / "+head[best.shortC]:"")))};
+    sheetReports.push(report);
+    for(var r=hi+1;r<data.length;r++){
+      var row=data[r]||[];
+      if(!row.some(function(c){return String(c==null?"":c).trim()!==""}))continue;
+      var sidRaw=String(row[best.idC]==null?"":row[best.idC]).trim().replace(/\.0$/,"");
+      var nameRaw=best.nameC>=0?String(row[best.nameC]==null?"":row[best.nameC]).trim():"";
+      /* repeated header / total rows inside a sheet are not staff data */
+      if(cashHeaderNorm(sidRaw)===cashHeaderNorm(head[best.idC])||/^(grand\s*)?total\b|^sub\s*total\b|^summary\b/i.test(sidRaw)||/^(grand\s*)?total\b|^sub\s*total\b/i.test(nameRaw))continue;
+      var st=sidRaw?master[cashNormId(sidRaw)]:null;
+      var sid=st?String(st.staffId):sidRaw;
+      if(st&&nameRaw&&!nameWarned[sid]&&cashHeaderNorm(nameRaw)!==cashHeaderNorm(st.name)){
+        nameWarned[sid]=true;
+        warnings.push("Sheet \""+sh.sheet+"\": Staff ID "+sid+" name in file is \""+nameRaw+"\" but staff list name is \""+st.name+"\" — check this is the correct staff.");
+      }
+      function pushRow(dateKey,amount){
+        rows.push({staffId:sid,date:dateKey,amount:amount,_sheet:sh.sheet,_row:r+1});report.rows++;
+      }
+      if(best.dateCols.length){
+        if(!sidRaw){
+          if(row.some(function(c,ci){return ci!==best.idC&&ci!==best.nameC&&String(c==null?"":c).trim()!==""})){
+            skipped++;parseIssues.push("Skipped sheet \""+sh.sheet+"\" row "+(r+1)+": Staff ID empty but amounts are present. Fix the file, or remove skipped rows in preview.");
+          }
+          continue;
+        }
+        best.dateCols.forEach(function(dc){
+          var raw=row[dc.col];
+          if(String(raw==null?"":raw).trim()==="")return;
+          var amt=cellAmount(raw);
+          if(amt===null){parseIssues.push("Sheet \""+sh.sheet+"\" row "+(r+1)+", "+dc.label+": amount \""+raw+"\" is not a number.");pushRow(dc.date,null);return}
+          if(amt!==0)pushRow(dc.date,amt);
+        });
+        continue;
+      }
+      var rawDate=best.dateC>=0?row[best.dateC]:"";
+      var dateKey=best.dateC>=0?cashParseDateCell(rawDate,ctx):sheetDate;
+      var amount=null,hasAmount=false;
+      if(best.amtC>=0&&String(row[best.amtC]==null?"":row[best.amtC]).trim()!==""){amount=cellAmount(row[best.amtC]);hasAmount=true}
+      if((amount===null)&&(best.excessC>=0||best.shortC>=0)){
+        var ex=best.excessC>=0?cellAmount(row[best.excessC]):null;
+        var so=best.shortC>=0?cellAmount(row[best.shortC]):null;
+        if(ex!==null||so!==null){amount=(ex||0)-Math.abs(so||0);hasAmount=true}
+      }
+      if(!sidRaw&&!hasAmount&&!String(rawDate==null?"":rawDate).trim())continue;
+      if(!sidRaw){skipped++;parseIssues.push("Skipped sheet \""+sh.sheet+"\" row "+(r+1)+": Staff ID empty. Fix the file, or remove skipped rows in preview.");continue}
+      /* Keep problem rows in the preview (date/amount errors) so they can be
+         seen and deleted there; AI validation blocks Save until fixed. */
+      pushRow(dateKey||String(rawDate==null?"":rawDate).trim(),amount);
+    }
+  });
+  var monthGuess="";
+  if(!String(monthLabel||"").trim()){
+    var counts={},bestKey="",bestN=0;
+    rows.forEach(function(r){var k=String(r.date||"").slice(0,7);if(/^\d{4}-\d{2}$/.test(k)){counts[k]=(counts[k]||0)+1;if(counts[k]>bestN){bestN=counts[k];bestKey=k}}});
+    if(bestKey){
+      var mn=["January","February","March","April","May","June","July","August","September","October","November","December"];
+      monthGuess=mn[+bestKey.slice(5,7)-1]+" "+bestKey.slice(0,4);
+      if(Object.keys(counts).length>1)warnings.push("File dates cover more than one month ("+Object.keys(counts).sort().join(", ")+"). Month taken as "+monthGuess+" — rows outside it will be errors below.");
+    }
+  }
+  return {rows:rows,skipped:skipped,parseIssues:parseIssues,warnings:warnings,sheetReports:sheetReports,monthGuess:monthGuess};
+}
+
 function renderCash(){
   var el=document.getElementById("view-cash");if(!el||!state)return;
   var cd=cashData();
-  var html='<div class="card"><h2>💵 Cash Difference</h2>'+
+  var html='<div class="card"><h2>💵 Cash Card Difference</h2>'+
     '<p class="note">Cashier: enter <b>your own Staff ID</b> to see only your cash excess / short for the month. Other staff data is not shown here.</p>'+
-    (cd.month?'<p style="margin-top:8px">Month: <b>'+esc(cd.month)+'</b></p>':'<p class="note" style="margin-top:8px">No cash difference data uploaded yet. Supervisor / Admin uploads the month Excel/CSV below.</p>')+
+    (cd.month?'<p style="margin-top:8px">Month: <b>'+esc(cd.month)+'</b></p>':'<p class="note" style="margin-top:8px">No cash card difference data uploaded yet. Supervisor / Admin uploads the month Excel/CSV below.</p>')+
     '<label>Your Staff ID</label><div class="row"><input id="cashIdInput" inputmode="numeric" autocomplete="off" placeholder="Enter your Staff ID" style="flex:1 1 220px" onkeydown="if(event.key===\'Enter\')lookupCash()">'+
     '<button class="btn amber" onclick="lookupCash()">Show My Difference</button></div><div id="cashResult" style="margin-top:12px">'+(cashLookupResult||"")+'</div></div>';
   if(canSupervisor()){
-    html+='<div class="card"><h2>⬆ Upload Cash Difference (Supervisor / Admin)</h2>'+
-      '<p class="note">Upload month Excel (.xlsx) or CSV. Columns needed (any order): <b>Staff ID</b>, <b>Date</b>, <b>Difference / Excess / Short</b> amount. All sheets in the file are read. Staff IDs are visible only to Admin; Supervisor sees names only. After upload, verify the table, then Save.</p>'+
+    html+='<div class="card"><h2>⬆ Upload Cash Card Difference (Supervisor / Admin)</h2>'+
+      '<p class="note">Upload month Excel (.xlsx) or CSV — <b>all sheets in the file are read</b>. AI maps the columns by <b>Staff ID</b> (Staff/Employee/Cashier/Card ID, Code or No), <b>Date</b>, and <b>Difference</b> or separate <b>Excess / Short</b> columns, in any order and with title rows above the headings. Date columns across the top and sheets named by date also work. Staff IDs are visible only to Admin; Supervisor sees names only. After upload, verify the preview and AI check, then Save — errors block Save.</p>'+
       '<label>Month label</label><input id="cashMonth" placeholder="e.g. December 2026" value="'+esc(cd.month||"")+'">'+
       '<label>Excel / CSV file</label><input id="cashFile" type="file" accept=".xlsx,.xls,.csv">'+
       '<div style="height:12px"></div><div class="row"><button class="btn" onclick="uploadCashDiff()">⬆ Upload &amp; Generate Preview</button>'+
@@ -3372,12 +3558,17 @@ function renderCash(){
     }
     if(aiDraft.cashUpload){
       var up=aiDraft.cashUpload;
-      if(!up.validation)up.validation=aiValidateCashRows(up.rows,up.month,up.parseIssues||[]);
+      if(!up.validation)up.validation=aiValidateCashRows(up.rows,up.month,up.parseIssues||[],up.warnings||[]);
+      var upEx=0,upSh=0,upStaff={},upDates=[];
+      up.rows.forEach(function(r){var a=Number(r.amount);if(!isNaN(a)){if(a>0)upEx+=a;else if(a<0)upSh+=a}upStaff[r.staffId]=true;if(/^\d{4}-\d{2}-\d{2}$/.test(String(r.date||"")))upDates.push(r.date)});
+      upDates.sort();
       html+='<div class="aiout" style="font-size:16px"><h3 style="margin-top:0">Verify uploaded data — '+esc(up.month)+' ('+up.rows.length+' rows'+(up.skipped?", "+up.skipped+" skipped":"")+')</h3>'+
+        '<p class="note">'+Object.keys(upStaff).length+' staff'+(upDates.length?' • '+esc(fmtDutyDateKey(upDates[0]))+' to '+esc(fmtDutyDateKey(upDates[upDates.length-1])):'')+' • Excess total <b>'+fmtMoney(upEx)+'</b> • Short total <b>'+fmtMoney(upSh)+'</b> • Net <b>'+fmtMoney(upEx+upSh)+'</b></p>'+
+        ((up.sheetReports&&up.sheetReports.length)?'<p class="note"><b>Sheets read ('+up.sheetReports.length+'):</b><br>'+up.sheetReports.map(function(sr){return '📄 '+esc(sr.sheet)+': '+(sr.ignored?('ignored — '+esc(sr.ignored)):(sr.rows+' rows • Staff ID column "'+esc(sr.idLabel)+'" • Date: '+esc(sr.dateLabel)+' • Amount: '+esc(sr.amtLabel)))}).join("<br>")+'</p>':"")+
         validationHtml(up.validation)+
-        '<div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Date</th><th>Difference</th><th>Fix</th></tr>'+
-        up.rows.slice(0,200).map(function(r,ri){var st3=state.staff.find(function(s){return String(s.staffId)===String(r.staffId)});return '<tr>'+(isMain()?'<td>'+esc(r.staffId)+'</td>':'')+'<td>'+esc(st3?st3.name:"—")+'</td><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td><b>'+fmtMoney(r.amount)+'</b></td><td><button class="btn red sm" onclick="deleteCashDraftRow('+ri+')">Delete row</button></td></tr>'}).join("")+
-        '</table></div>'+(up.rows.length>200?'<p class="note">Showing first 200 rows.</p>':"")+'</div>'+
+        '<div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Date</th><th>Difference</th><th>Source</th><th>Fix</th></tr>'+
+        up.rows.slice(0,200).map(function(r,ri){var st3=state.staff.find(function(s){return String(s.staffId)===String(r.staffId)});var okDate=/^\d{4}-\d{2}-\d{2}$/.test(String(r.date||""));return '<tr>'+(isMain()?'<td>'+esc(r.staffId)+'</td>':'')+'<td>'+esc(st3?st3.name:"—")+'</td><td>'+esc(okDate?fmtDutyDateKey(r.date):(r.date||"—"))+'</td><td><b>'+(r.amount===null||r.amount===undefined||isNaN(Number(r.amount))?"—":fmtMoney(r.amount))+'</b>'+(Number(r.amount)>0?' Excess':Number(r.amount)<0?' Short':'')+'</td><td class="note">'+esc(r._sheet?r._sheet+" row "+r._row:"")+'</td><td><button class="btn red sm" onclick="deleteCashDraftRow('+ri+')">Delete row</button></td></tr>'}).join("")+
+        '</table></div>'+(up.rows.length>200?'<p class="note">Showing first 200 rows of '+up.rows.length+'.</p>':"")+'</div>'+
         '<div class="row" style="margin-top:10px"><button class="btn green" '+(aiDraftBlocked(up)?'disabled style="opacity:.45" title="Fix AI errors first"':"")+' onclick="saveCashUpload()">💾 Save</button>'+
         '<button class="btn ghost" onclick="aiDraft.cashUpload=null;renderCash()">Discard</button>'+
         ((up.parseIssues&&up.parseIssues.length)?'<button class="btn amber" onclick="aiDraft.cashUpload.parseIssues=[];aiDraft.cashUpload.skipped=0;aiDraft.cashUpload.validation=null;renderCash()">Remove skipped rows &amp; re-check</button>':"")+
@@ -3400,13 +3591,13 @@ function deleteCashDraftRow(i){
 function saveCashUpload(){
   if(!requireSupervisor())return;
   var up=aiDraft.cashUpload;if(!up)return;
-  up.validation=aiValidateCashRows(up.rows,up.month,up.parseIssues||[]);
+  up.validation=aiValidateCashRows(up.rows,up.month,up.parseIssues||[],up.warnings||[]);
   if(aiDraftBlocked(up)){alert("AI found "+up.validation.errors.length+" error(s). Fix them first — Save is blocked.\n\n"+up.validation.errors.slice(0,8).join("\n"));renderCash();return}
-  state.cashDiff={month:up.month,rows:up.rows,uploadedAt:new Date().toISOString(),by:me.username};
+  state.cashDiff={month:up.month,rows:up.rows.map(function(r){return {staffId:r.staffId,date:r.date,amount:Number(r.amount)}}),uploadedAt:new Date().toISOString(),by:me.username};
   cashLookupResult=null;aiDraft.cashUpload=null;aiDraft.cash=null;
-  audit("Cash difference uploaded",up.month+" — "+up.rows.length+" rows");
+  audit("Cash Card Difference uploaded",up.month+" — "+up.rows.length+" rows");
   save();renderCash();
-  msg("appMsg","Cash difference saved: "+up.rows.length+" rows. Cashiers can check with their Staff ID.");
+  msg("appMsg","Cash Card Difference saved: "+up.rows.length+" rows. Cashiers can check with their Staff ID.");
 }
 function lookupCash(){
   var id=String(document.getElementById("cashIdInput").value||"").trim();
@@ -3414,7 +3605,7 @@ function lookupCash(){
   if(!id){box.innerHTML='<div class="alert">Enter your Staff ID.</div>';return}
   var rows=cashData().rows.filter(function(r){return String(r.staffId).trim()===id})
     .sort(function(a,b){return String(a.date).localeCompare(String(b.date))});
-  if(!rows.length){cashLookupResult='<div class="ok">No cash difference found for this Staff ID in '+(esc(cashData().month||"this month"))+'.</div>';box.innerHTML=cashLookupResult;return}
+  if(!rows.length){cashLookupResult='<div class="ok">No cash card difference found for this Staff ID in '+(esc(cashData().month||"this month"))+'.</div>';box.innerHTML=cashLookupResult;return}
   var total=rows.reduce(function(s,r){return s+Number(r.amount||0)},0);
   var st=state.staff.find(function(s){return String(s.staffId)===id});
   cashLookupResult='<div class="ok">'+(st?esc(st.name)+" • ":"")+'Month total difference: <b style="font-size:18px">'+fmtMoney(total)+'</b> ('+(total>0?"Excess":total<0?"Short":"No difference")+')</div>'+
@@ -3428,46 +3619,26 @@ function uploadCashDiff(){
   var f=document.getElementById("cashFile").files[0];
   var month=document.getElementById("cashMonth").value.trim();
   if(!f){msg("cashAdminMsg","Choose an Excel or CSV file first.","alert");return}
-  msg("cashAdminMsg","Reading file...");
+  msg("cashAdminMsg","Reading all sheets in file...");
   readSpreadsheetFile(f,function(err,sheets){
     if(err){msg("cashAdminMsg",err.message,"alert");return}
-    var rows=[],skipped=0,parseIssues=[];
-    sheets.forEach(function(sh){
-      var data=sh.rows||[];if(!data.length)return;
-      var hi=-1,idC=-1,dateC=-1,amtC=-1;
-      for(var i=0;i<Math.min(data.length,10);i++){
-        var cells=data[i].map(function(c){return String(c==null?"":c).toLowerCase()});
-        var a=cells.findIndex(function(c){return /(staff|employee|cashier).*(id|code|no)|^id$|emp/.test(c)});
-        var b=cells.findIndex(function(c){return /date|day/.test(c)});
-        var c2=cells.findIndex(function(c){return /diff|excess|short|amount|variance/.test(c)});
-        if(a>=0&&c2>=0){hi=i;idC=a;dateC=b;amtC=c2;break}
-      }
-      var start=0;
-      if(hi>=0)start=hi+1;else{idC=0;dateC=1;amtC=2}
-      for(var r=start;r<data.length;r++){
-        var sid=String(data[r][idC]==null?"":data[r][idC]).trim().replace(/\.0$/,"");
-        var amt=cellAmount(data[r][amtC]);
-        var rawDate=dateC>=0?data[r][dateC]:"";
-        if(!sid&&amt===null&&!String(rawDate==null?"":rawDate).trim())continue;
-        if(!sid||amt===null||(dateC>=0&&!String(rawDate==null?"":rawDate).trim())){
-          skipped++;
-          parseIssues.push("Skipped file row "+(r+1)+" ("+sh.sheet+"): "+(!sid?"Staff ID empty":amt===null?"Difference amount empty / not a number":"Date empty")+". Fix the file, or remove skipped rows in preview.");
-          continue;
-        }
-        rows.push({staffId:sid,date:dateC>=0?cellDateKey(rawDate):"",amount:amt});
-      }
-    });
-    if(!rows.length){msg("cashAdminMsg","No rows found. Check columns: Staff ID, Date, Difference amount.","alert");return}
-    aiDraft.cashUpload={month:month||"Current month",rows:rows,skipped:skipped,parseIssues:parseIssues,validation:aiValidateCashRows(rows,month||"Current month",parseIssues)};
+    var parsed=parseCashSheets(sheets,month);
+    if(!parsed.rows.length){
+      msg("cashAdminMsg","No cash card rows found in any sheet ("+sheets.map(function(x){return x.sheet}).join(", ")+"). Check each sheet has Staff ID, Date and Difference / Excess / Short columns.","alert");
+      return;
+    }
+    var useMonth=month||parsed.monthGuess||"Current month";
+    aiDraft.cashUpload={month:useMonth,rows:parsed.rows,skipped:parsed.skipped,parseIssues:parsed.parseIssues,warnings:parsed.warnings,sheetReports:parsed.sheetReports,
+      validation:aiValidateCashRows(parsed.rows,useMonth,parsed.parseIssues,parsed.warnings)};
     renderCash();
-    msg("appMsg","Preview generated: "+rows.length+" rows. AI check: "+aiDraft.cashUpload.validation.errors.length+" error(s), "+aiDraft.cashUpload.validation.warnings.length+" warning(s). Fix errors, then Save.");
+    msg("appMsg","Preview generated: "+parsed.rows.length+" rows from "+sheets.length+" sheet(s). AI check: "+aiDraft.cashUpload.validation.errors.length+" error(s), "+aiDraft.cashUpload.validation.warnings.length+" warning(s). Fix errors, then Save.");
   });
 }
 function deleteCashDiff(){
   if(!requireSupervisor())return;
-  if(!confirm("Delete uploaded cash difference data?"))return;
+  if(!confirm("Delete uploaded cash card difference data?"))return;
   state.cashDiff={month:"",rows:[]};cashLookupResult=null;
-  audit("Cash difference deleted","");save();renderCash();
+  audit("Cash Card Difference deleted","");save();renderCash();
 }
 /* ---- Schedule ---- */
 var schedAiResult="";
