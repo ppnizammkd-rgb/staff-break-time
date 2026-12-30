@@ -873,6 +873,7 @@ function renderHome(){
   el.innerHTML='<div class="card homecard">'+
     '<div class="row" style="justify-content:space-between;align-items:center"><h2>🏠 Today — '+esc(SCHED_DAY_FULL[idx])+' '+esc(schedFmtDate(today))+'</h2><span class="meta">🏬 '+esc(branchName())+'</span></div>'+
     '<div style="margin-top:6px;font-weight:700">👥 On Duty Today: <b>'+active.length+'</b> • Available: <b>'+Math.max(0,active.length-outCount)+'</b></div>'+
+    (grid?"":'<div style="margin-top:10px;padding:12px;border:2px solid #d97706;background:#fffbeb;border-radius:10px"><b>⚠️ Schedule not updated for this week</b><div class="note" style="margin:4px 0 8px">Saved schedule is for week of '+esc(schedFmtDate(schedParseDate(scheduleWeekStart())||today))+'. This week starts '+esc(schedFmtDate(schedParseDate(currentScheduleWeekStart())))+'.</div><button class="btn amber" onclick="showSection(\'schedule\')">📅 Generate / Upload this week</button></div>')+
     (schedChips?'<div class="homechips">'+schedChips+'</div>':"")+
     '<div class="homechips">'+dutyChips+overChips+'</div>'+
     scheduleDayListHtml(today,null,null,{hideHeading:true,hideCounts:true})+
@@ -2673,6 +2674,7 @@ function scheduleWeekStart(){
   var d=schedParseDate(sd.weekStart||"");
   return calDateKey(schedMonday(d||new Date()));
 }
+function currentScheduleWeekStart(){return calDateKey(schedMonday(new Date()))}
 function schedWeekKeyForDate(d){return calDateKey(schedMonday(d))}
 function schedulesMap(){if(!state.schedules||typeof state.schedules!=="object"||Array.isArray(state.schedules))state.schedules={};return state.schedules}
 function scheduleEntryForDate(d){
@@ -3060,7 +3062,7 @@ function renderSchedule(){
   if(canSupervisor()){
     html+='<div class="card" id="schedEditCard"><h2>⬆ Upload / Edit Schedule (Supervisor / Admin)</h2>'+
       '<p class="note">Upload schedule photo (any size — auto-compressed) or Excel/CSV to replace the current schedule, or Generate below. Verify the preview, then Save. Everyone can view the saved schedule.</p>'+
-      '<label>Week start (Monday)</label><input id="schedWeekStart" type="date" value="'+esc(scheduleWeekStart())+'" onchange="updateScheduleWeekStart(this.value)">'+'<label>Schedule title</label><input id="schedTitle" placeholder="e.g. Week schedule — 30 Dec" value="'+esc(sd.title||"")+'">'+
+      '<label>Week start (Monday)</label><input id="schedWeekStart" type="date" value="'+esc(currentScheduleWeekStart())+'">'+'<label>Schedule title</label><input id="schedTitle" placeholder="e.g. Week schedule — 30 Dec" value="'+esc(sd.title||"")+'">'+
       '<label>Photo / Excel / CSV file</label><input id="schedFile" type="file" accept="image/*,.xlsx,.xls,.csv">'+
       '<div style="height:12px"></div><div class="row"><button class="btn" onclick="uploadSchedule()">⬆ Upload &amp; Generate Preview</button>'+
       ((rows.length||sd.imageDataUrl)?'<button class="btn red" onclick="deleteSchedule()">🗑 Remove Schedule</button>':"")+'</div>'+
@@ -3165,7 +3167,8 @@ function uploadSchedule(){
     compressImageFile(f,function(err,dataUrl){
       if(err){msg("schedMsg",err.message,"alert");return}
       var rows=scheduleRows();
-      aiDraft.schedule={title:title,imageDataUrl:dataUrl,rows:rows,weekStart:scheduleWeekStart(),previewHtml:scheduleDraftPreview(title,dataUrl,rows)};
+      var wsEl=document.getElementById("schedWeekStart");
+      aiDraft.schedule={title:title,imageDataUrl:dataUrl,rows:rows,weekStart:(wsEl&&wsEl.value?calDateKey(schedMonday(schedParseDate(wsEl.value)||new Date())):currentScheduleWeekStart()),previewHtml:scheduleDraftPreview(title,dataUrl,rows)};
       renderSchedule();
       msg("appMsg","Schedule photo preview generated. Verify it, then click Save.");
     });
@@ -3204,7 +3207,7 @@ function generateScheduleDraft(raw){
     .sort(function(a,b){var sa=sectionOf(a).name,sb=sectionOf(b).name;return sa<sb?-1:sa>sb?1:(a.name<b.name?-1:1)});
   if(!list.length){alert("No staff found for this schedule.");return}
   var wsEl=document.getElementById("schedWeekStart");
-  var ws=wsEl&&wsEl.value?calDateKey(schedMonday(schedParseDate(wsEl.value)||new Date())):scheduleWeekStart();
+  var ws=wsEl&&wsEl.value?calDateKey(schedMonday(schedParseDate(wsEl.value)||new Date())):currentScheduleWeekStart();
   var rows=[schedHeader(ws)];
   list.forEach(function(s,i){
     var cells=SCHED_DAYS.map(function(){return "8:00 AM TO 5:00 PM"});
