@@ -529,7 +529,7 @@ async function defaultState(){
     admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true,branchId:""}],
     sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours,branchId:"branch-main"}}),
     staff:[],movements:[],approvals:[],audit:[],notices:[],cashDiff:{month:"",rows:[]},schedule:{rows:[],imageDataUrl:"",pdfDataUrl:"",pdfName:"",title:""},schedules:{},
-    activityTypes:defaultActivityTypes(),activityAllowances:{},settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{},dutyRosterOverride:{},performance:defaultPerformance()
+    activityTypes:defaultActivityTypes(),activityAllowances:{},settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,scheduleShowTiming:false,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{},dutyRosterOverride:{},performance:defaultPerformance()
   };
 }
 function setSync(text){var el=document.getElementById("syncStatus");if(el)el.textContent=text}
@@ -597,6 +597,7 @@ function normalizeState(){
   if(!(state.settings.breakLimitMins>0))state.settings.breakLimitMins=60;
   if(!(state.settings.prayerLimitMins>0))state.settings.prayerLimitMins=15;
   if(!(state.settings.otherLimitMins>0))state.settings.otherLimitMins=30;
+  if(typeof state.settings.scheduleShowTiming!=="boolean")state.settings.scheduleShowTiming=false; /* default: Without Timing (Duty / Week Off only) */
   if(!/^\d{2}:\d{2}$/.test(state.settings.dutyStart||""))state.settings.dutyStart="08:00";
   if(!/^\d{2}:\d{2}$/.test(state.settings.dutyCutoff||""))state.settings.dutyCutoff="02:00";
   if(state.settings.dutyCutoff==="03:00"&&!state.settings.dutyCutoffUserSet)state.settings.dutyCutoff="02:00";
@@ -1326,7 +1327,7 @@ function todayScheduleStatusForStaff(s){
     if(!grid||grid.length<2)return "No schedule updated for today";
     var row=scheduleRowForStaff(grid,s);
     if(!row)return "Not in today's schedule";
-    return schedCellLabel(row[((d.getDay()+6)%7)+2]);
+    return schedDisplayLabel(row[((d.getDay()+6)%7)+2]);
   }catch(e){return "No schedule updated for today"}
 }
 function previewAddDutyStaff(){
@@ -3036,6 +3037,50 @@ function schedCellLabel(v){
   if(/^(duty|present|work|working|on)$/i.test(t))return "Duty";
   return t;
 }
+/* With / Without Timing display option (saved in state.settings.scheduleShowTiming).
+   Default is WITHOUT: duty cells show "Duty", off cells "Week Off", no timing anywhere.
+   WITH: uploaded timing is shown exactly as given (verbatim).
+   This is display/export only — stored schedule rows always keep the original
+   uploaded timing, so switching back to With restores it. */
+function scheduleShowTiming(){return !!(state&&state.settings&&state.settings.scheduleShowTiming===true)}
+function schedDisplayLabel(v){
+  var t=String(v==null?"":v).trim();
+  if(scheduleShowTiming())return t||"Duty";
+  var st=schedStatus(t);
+  if(st==="duty")return "Duty";
+  if(st==="off")return "Week Off";
+  if(st==="pending")return "Pending Off";
+  if(st==="vacation")return "Vacation";
+  if(st==="annual")return "Annual Off";
+  if(st==="sick")return /absent/i.test(t)?"Absent":"Sick Leave";
+  return t||"Duty";
+}
+function schedDisplayGrid(grid){
+  return (grid||[]).map(function(r,i){
+    if(i===0)return r.slice();
+    return r.map(function(c,j){return j>=2?schedDisplayLabel(c):c});
+  });
+}
+function scheduleTimingToggleHtml(){
+  var withT=scheduleShowTiming(),can=canSupervisor();
+  function btn(val,label){
+    var on=withT===val;
+    return '<button type="button" class="btn sm'+(on?"":" ghost")+'" '+(can?'onclick="setScheduleShowTiming('+val+')"':'disabled style="opacity:'+(on?"1":".55")+'"')+' aria-pressed="'+on+'">'+label+'</button>';
+  }
+  return '<div class="row" style="margin:10px 0;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap">'+
+    '<b>Schedule timing:</b>'+btn(false,"🚫 Without Timing (Duty / Week Off)")+btn(true,"🕐 With Timing")+
+    (can?'<span class="note">Saved for everyone — Home, today, date range and exports follow this.</span>'
+        :'<span class="note">Supervisor / Admin login can change this.</span>')+'</div>'+
+    (!withT&&(scheduleData().imageDataUrl||scheduleData().pdfDataUrl)?'<p class="note" style="text-align:center">Note: an uploaded schedule photo/PDF is shown exactly as given — timing printed inside the photo/PDF cannot be removed. The timetable below shows Duty / Week Off only.</p>':"");
+}
+function setScheduleShowTiming(v){
+  if(!requireSupervisor())return;
+  state.settings.scheduleShowTiming=!!v;
+  schedImgCache={key:"",url:""};
+  audit("Schedule timing display",v?"With Timing":"Without Timing (Duty / Week Off)");
+  save();renderAll();
+  msg("appMsg",v?"Schedule now shows With Timing — uploaded timing exactly as given.":"Schedule now shows Without Timing — Duty / Week Off only.");
+}
 function schedNormSec(v){return String(v||"").toLowerCase().replace(/s$/,"").trim()}
 function schedFmtClock(mins){
   mins=((Math.round(mins)%1440)+1440)%1440;
@@ -3162,16 +3207,18 @@ function scheduleDayListHtml(dateObj,rangeFrom,rangeTo,opts){opts=opts||{};
   var fromKey=rangeFrom||calDateKey(vd),toKey=rangeTo||calDateKey(vd);
   var chips=[["duty","🟢 Working"],["off","🟡 Week Off"],["pending","🟠 Pending Off"],["sick","🔴 Sick/Absent"],["vacation","🔵 Vacation"],["annual","🟢 Annual Off"]]
     .map(function(c){return '<button type="button" title="Click to see who" onclick="showScheduleStatusList(\''+c[0]+'\',\''+fromKey+'\',\''+toKey+'\')">'+c[1]+': '+counts[c[0]]+'</button>'}).join("");
+  var withT=scheduleShowTiming();
   var rows=grid.slice(1).map(function(r){
     var band="";
-    if(r[1]&&r[1]!==lastSec){lastSec=r[1];band='<tr class="secband"><td colspan="3" style="background:#123a7a;color:#fff;font-weight:800">'+esc(r[1].toUpperCase())+'</td></tr>'}
+    if(r[1]&&r[1]!==lastSec){lastSec=r[1];band='<tr class="secband"><td colspan="'+(withT?3:2)+'" style="background:#123a7a;color:#fff;font-weight:800">'+esc(r[1].toUpperCase())+'</td></tr>'}
     var _st=schedStatus(r[col]);
-    /* Duty Timing column = the schedule cell exactly as uploaded/given. */
+    if(!withT)return band+'<tr><td><b>'+esc(r[0])+'</b></td><td class="st-'+_st+'" style="text-align:center;font-weight:700">'+esc(schedDisplayLabel(r[col]))+'</td></tr>';
+    /* With Timing: Duty Timing column = the schedule cell exactly as uploaded/given. */
     var _timingTxt=_st==="duty"?esc(r[col]):"—";
-    return band+'<tr><td><b>'+esc(r[0])+'</b></td><td class="st-'+_st+'" style="text-align:center;font-weight:700;white-space:nowrap">'+_timingTxt+'</td><td class="st-'+_st+'" style="text-align:center;font-weight:700">'+esc(_st==="duty"?"Working":r[col])+'</td></tr>';
+    return band+'<tr><td><b>'+esc(r[0])+'</b></td><td class="st-'+_st+'" style="text-align:center;font-weight:700;white-space:nowrap">'+_timingTxt+'</td><td class="st-'+_st+'" style="text-align:center;font-weight:700">'+esc(_st==="duty"?"Working":schedDisplayLabel(r[col]))+'</td></tr>';
   }).join("");
   return '<div class="schedday">'+(opts.hideHeading?"":'<div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(heading)+'</div>')+(disp.fallback?scheduleFallbackBanner(disp.weekStart):"")+(opts.hideCounts?"":'<div class="schedcounts">'+chips+'</div>')+
-    '<div class="tblwrap"><table><tr><th>Staff</th><th style="text-align:center">Duty Timing</th><th style="text-align:center">'+esc(SCHED_DAY_FULL[idx])+'</th></tr>'+rows+'</table></div></div>';
+    '<div class="tblwrap"><table><tr><th>Staff</th>'+(withT?'<th style="text-align:center">Duty Timing</th>':"")+'<th style="text-align:center">'+esc(SCHED_DAY_FULL[idx])+'</th></tr>'+rows+'</table></div></div>';
 }
 function showScheduleStatusList(status,fromKey,toKey){
   var from=schedParseDate(fromKey||"")||schedViewDateObj(),to=schedParseDate(toKey||"")||from;
@@ -3188,7 +3235,7 @@ function showScheduleStatusList(status,fromKey,toKey){
   }
   var rangeLabel=schedFmtDate(from)+(calDateKey(from)===calDateKey(to)?"":" – "+schedFmtDate(to));
   var body=found.length?'<div class="tblwrap"><table><tr><th>Staff</th><th>Section</th><th>Date</th><th>Status</th></tr>'+
-    found.map(function(x){return '<tr><td><b>'+esc(x.name)+'</b></td><td>'+esc(x.sec)+'</td><td>'+esc(SCHED_DAY_FULL[(x.date.getDay()+6)%7]+" "+schedFmtDate(x.date))+'</td><td class="st-'+status+'" style="text-align:center;font-weight:700">'+esc(x.value)+'</td></tr>'}).join("")+'</table></div>'
+    found.map(function(x){return '<tr><td><b>'+esc(x.name)+'</b></td><td>'+esc(x.sec)+'</td><td>'+esc(SCHED_DAY_FULL[(x.date.getDay()+6)%7]+" "+schedFmtDate(x.date))+'</td><td class="st-'+status+'" style="text-align:center;font-weight:700">'+esc(schedDisplayLabel(x.value))+'</td></tr>'}).join("")+'</table></div>'
     :'<p class="note">No staff in this category for the selected date(s).</p>';
   openModal('<h2>'+esc(SCHED_STATUS_LABEL[status]||status)+' — '+found.length+'</h2><p class="note">'+esc(rangeLabel)+'</p>'+(fallbackWeek?scheduleFallbackBanner(fallbackWeek):"")+body+
     '<div class="row" style="margin-top:12px;justify-content:center"><button class="btn ghost" onclick="closeModal()">Close</button></div>');
@@ -3235,7 +3282,7 @@ function scheduleRangeWideTableHtml(fromKey,toKey,zoom){
     var band="";
     if(st.sec&&st.sec!==lastSec){lastSec=st.sec;band='<tr class="secband"><td colspan="'+(data.dates.length+1)+'" style="background:#123a7a;color:#fff;font-weight:800;text-align:left">'+esc(st.sec.toUpperCase())+'</td></tr>'}
     return band+'<tr><td><b>'+esc(st.name)+'</b></td>'+st.cells.map(function(c){
-      return c?'<td class="st-'+schedStatus(c)+'" style="font-weight:700">'+esc(c)+'</td>':'<td>—</td>';
+      return c?'<td class="st-'+schedStatus(c)+'" style="font-weight:700">'+esc(schedDisplayLabel(c))+'</td>':'<td>—</td>';
     }).join("")+'</tr>';
   }).join("");
   return '<div class="schedwide"><div class="tblwrap"><table style="font-size:'+Math.round(15*(zoom||1))+'px">'+head+rows+'</table></div></div>';
@@ -3297,7 +3344,7 @@ function scheduleRangeCanvas(fromKey,toKey){
   data.staff.forEach(function(st,i){
     if(st.sec&&st.sec!==lastSec){lastSec=st.sec;x.fillStyle="#123a7a";x.fillRect(10,y,W-20,bandH);x.fillStyle="#fff";x.font="bold 15px Arial";x.fillText(String(st.sec).toUpperCase(),20,y+bandH/2+5);y+=bandH}
     cell(10,y,nameW,rowH,st.name,i%2?"#f4f6f8":"#fff","#1c2733",true,false,14);
-    st.cells.forEach(function(c,k){var col=colors[schedStatus(c)]||colors.duty;cell(10+nameW+k*dayW,y,dayW,rowH,c||"—",c?col[0]:"#fff",c?col[1]:"#999",!!c&&schedStatus(c)!=="duty",true,12.5)});
+    st.cells.forEach(function(c,k){var col=colors[schedStatus(c)]||colors.duty;cell(10+nameW+k*dayW,y,dayW,rowH,c?schedDisplayLabel(c):"—",c?col[0]:"#fff",c?col[1]:"#999",!!c,true,12.5)});
     y+=rowH;
   });
   return cv;
@@ -3418,7 +3465,7 @@ function scheduleHasGrid(){return scheduleRows().length>0}
 var schedImgCache={key:"",url:""};
 function scheduleTimetableDataUrl(rows,title){
   var grid=normalizeScheduleRows(rows);
-  var key=JSON.stringify(grid)+"|"+(title||"")+"|"+scheduleWeekStart()+"|"+calDateKey(schedViewDateObj());
+  var key=JSON.stringify(grid)+"|"+(title||"")+"|"+scheduleWeekStart()+"|"+calDateKey(schedViewDateObj())+"|timing:"+(scheduleShowTiming()?"with":"without");
   if(schedImgCache.key===key&&schedImgCache.url)return schedImgCache.url;
   var url=scheduleCanvasFromRows(grid,title).toDataURL("image/jpeg",0.92);
   schedImgCache={key:key,url:url};return url;
@@ -3430,7 +3477,7 @@ function scheduleTableHtml(rows){
     var band="";
     if(r[1]&&r[1]!==lastSec){lastSec=r[1];band='<tr class="secband"><td colspan="8">'+esc(r[1].toUpperCase())+'</td></tr>'}
     return band+'<tr><td><b>'+esc(r[0])+'</b></td>'+r.slice(2).map(function(c,k){
-      return '<td class="st-'+schedStatus(c)+(k===schedViewDayIdx()?" schedtoday":"")+'" style="text-align:center">'+esc(c)+'</td>';
+      return '<td class="st-'+schedStatus(c)+(k===schedViewDayIdx()?" schedtoday":"")+'" style="text-align:center">'+esc(schedDisplayLabel(c))+'</td>';
     }).join("")+'</tr>';
   }).join("")+'</table></div>';
 }
@@ -3485,7 +3532,7 @@ function editSchedule(){
 function renderSchedule(){
   var el=document.getElementById("view-schedule");if(!el||!state)return;
   var sd=scheduleData(),rows=scheduleDisplayRows();
-  var html='<div class="card"><h2>📅 Schedule'+(sd.title?" — "+esc(sd.title):"")+'</h2>';
+  var html='<div class="card"><h2>📅 Schedule'+(sd.title?" — "+esc(sd.title):"")+'</h2>'+scheduleTimingToggleHtml();
   if(sd.pdfDataUrl)html+=schedulePdfHtml(sd,false);
   else if(sd.imageDataUrl)html+='<div class="schedthumb" role="button" tabindex="0" title="Click to view big" onclick="viewScheduleBig()"><img src="'+sd.imageDataUrl+'" alt="Uploaded schedule photo"><div class="schedhint">📷 Uploaded schedule photo — exactly as given. Click / tap to view big</div></div>';
   html+=scheduleRangeHtml();
@@ -3523,7 +3570,7 @@ function scheduleDraftPreview(title,imageDataUrl,rows,weekStart,rawRows,opts){
     h+='<p class="note">Uploaded schedule photo — shown exactly as given, timing included.</p>';
   }else if(rows&&rows.length){
     h+='<img src="'+scheduleTimetableDataUrl(rows,title)+'" alt="Schedule timetable preview" style="display:block;max-width:100%;width:auto;height:auto;margin:0 auto 10px;border:1px solid var(--line);border-radius:8px">';
-    h+='<p class="note">Day timetable image — '+(grid.length-1)+' staff. Cell timing is shown exactly as uploaded. After Save, tap ✏️ Edit Cells to change any day.</p>';
+    h+='<p class="note">Day timetable image — '+(grid.length-1)+' staff. '+(scheduleShowTiming()?'Cell timing is shown exactly as uploaded.':'Without Timing is ON — Duty / Week Off only; uploaded timing is kept in the saved data and shows again if With Timing is selected.')+' After Save, tap ✏️ Edit Cells to change any day.</p>';
   }
   return h;
 }
@@ -3727,11 +3774,11 @@ function runScheduleAi(){generateInlineAi("schedule")}
 function scheduleText(){
   var sd=scheduleData();
   return "📅 Schedule"+(sd.title?" — "+sd.title:"")+" ("+branchName()+")\n"+
-    scheduleGridRows().map(function(r){return r.join(" | ")}).join("\n");
+    schedDisplayGrid(scheduleGridRows()).map(function(r){return r.join(" | ")}).join("\n");
 }
 function exportScheduleExcel(){
   if(!requireSupervisor())return;
-  var html="<table>"+scheduleGridRows().map(function(r,i){return "<tr>"+r.map(function(c){return i===0?"<th>"+esc(c)+"</th>":"<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table>";
+  var html="<table>"+schedDisplayGrid(scheduleGridRows()).map(function(r,i){return "<tr>"+r.map(function(c){return i===0?"<th>"+esc(c)+"</th>":"<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table>";
   downloadBlob(html,"application/vnd.ms-excel","schedule-"+branchName().replace(/[^A-Za-z0-9]+/g,"-")+".xls");
 }
 function exportSchedulePDF(){
@@ -3742,7 +3789,7 @@ function exportSchedulePDF(){
   w.document.write("<html><head><title>Schedule</title><style>body{font-family:Arial;padding:20px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:7px;text-align:left}th{background:#123a7a;color:#fff}</style></head><body>"+
     "<h2>📅 Schedule"+(sd.title?" — "+esc(sd.title):"")+" ("+esc(branchName())+")</h2>"+
     (sd.imageDataUrl?'<img src="'+sd.imageDataUrl+'" style="max-width:100%">':"")+
-    "<table>"+scheduleGridRows().map(function(r,i){return "<tr>"+r.map(function(c){return i===0?"<th>"+esc(c)+"</th>":"<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table>"+
+    "<table>"+schedDisplayGrid(scheduleGridRows()).map(function(r,i){return "<tr>"+r.map(function(c){return i===0?"<th>"+esc(c)+"</th>":"<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table>"+
     "<scr"+"ipt>window.onload=function(){window.print()}<\/scr"+"ipt></body></html>");
   w.document.close();
 }
@@ -3793,7 +3840,7 @@ function scheduleCanvasFromRows(rows,title){
     cell(0,y,rowH,r[0],i%2?"#f4f6f8":"#ffffff","#1c2733",true,false,14);
     for(var k=0;k<7;k++){
       var txt=r[k+2],c=colors[schedStatus(txt)]||colors.duty;
-      cell(k+1,y,rowH,txt,c[0],c[1],schedStatus(txt)!=="duty",true,12.5);
+      cell(k+1,y,rowH,schedDisplayLabel(txt),c[0],c[1],true,true,12.5);
     }
     y+=rowH;
   });
