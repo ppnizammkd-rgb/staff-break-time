@@ -13,7 +13,7 @@ header.top{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;backgroun
 .brand{display:flex;gap:9px;align-items:center;flex:0 1 auto}
 .logo{width:34px;height:34px;border-radius:8px;background:rgba(255,255,255,.16);display:grid;place-items:center;font-size:18px}
 h1{font-size:18px;line-height:1.15;white-space:nowrap}.sub{color:#c3d4ea;font-size:11px;margin-top:1px;white-space:nowrap}
-.headright{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px}.clockbox{display:flex;gap:10px;align-items:baseline}.clockbox .t{font-size:16px;font-weight:700}.clockbox .d{font-size:11px;color:#c3d4ea}.headbtns{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}#whoami{font-size:11.5px;color:#c3d4ea;font-weight:600;text-align:right}
+.headright{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px}.clockbox{display:flex;gap:10px;align-items:baseline}.clockbox .t{font-size:16px;font-weight:700}.clockbox .d{font-size:11px;color:#c3d4ea}.headbtns{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.branchsel{display:flex;gap:6px;align-items:center;font-size:12.5px;font-weight:700;color:#c3d4ea}.branchsel select{width:auto;max-width:190px;padding:6px 8px;font-size:13.5px;font-weight:700;border-radius:999px}#whoami{font-size:11.5px;color:#c3d4ea;font-weight:600;text-align:right}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:10px}
 .card h2{font-size:16px;margin-bottom:10px}.card h3{font-size:14px;margin:14px 0 8px}
 label{font-size:13px;font-weight:600;color:#3c4a57;display:block;margin:10px 0 4px}
@@ -112,6 +112,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;line-height:1.6;margi
   </nav>
   <div class="headright">
     <div class="clockbox"><span class="t" id="clock">--:-- --</span><span class="d" id="syncStatus">☁️ Loading cloud data...</span></div>
+    <div class="branchsel">🏬 Branch <select id="branchSelect" onchange="switchBranch(this.value)"></select></div>
     <div class="headbtns">
       <button class="btn ghost sm hidden" id="changePwBtn" onclick="openChangePassword()">Change Password (email link)</button>
       <button class="btn teal sm" id="staffBtn" onclick="staffButton()">👥 Staff Login</button>
@@ -260,7 +261,7 @@ function mergeSeed(){
   if(!Array.isArray(state.staff))state.staff=[];
   SEED_SECTIONS.forEach(function(seed){
     var exists=state.sections.some(function(sec){return String(sec.name).toLowerCase()===seed.name.toLowerCase()});
-    if(!exists)state.sections.push({id:seed.id,name:seed.name,dutyHours:seed.dutyHours});
+    if(!exists)state.sections.push({id:seed.id,name:seed.name,dutyHours:seed.dutyHours,branchId:defaultBranchId()});
   });
   SEED_STAFF.forEach(function(row){
     var name=row[0],sid=row[1],secName=row[2];
@@ -269,14 +270,15 @@ function mergeSeed(){
     });
     if(exists)return;
     var sec=state.sections.find(function(x){return String(x.name).toLowerCase()===secName.toLowerCase()});
-    state.staff.push({id:uid(),name:name,staffId:sid,sectionId:sec?sec.id:"",phone:"",joiningDate:"",dutyOverride:"",notes:"",active:true});
+    state.staff.push({id:uid(),name:name,staffId:sid,sectionId:sec?sec.id:"",branchId:sec&&sec.branchId?sec.branchId:defaultBranchId(),phone:"",joiningDate:"",dutyOverride:"",notes:"",active:true});
   });
   state.seededStaffV1=true;
 }
 async function defaultState(){
   return {
-    admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true}],
-    sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours}}),
+    branches:[{id:"branch-main",name:"Main Branch"}],
+    admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true,branchId:""}],
+    sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours,branchId:"branch-main"}}),
     staff:[],movements:[],approvals:[],audit:[],
     settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{}
   };
@@ -316,6 +318,10 @@ function restoreSession(){
   me=found;
 }
 function normalizeState(){
+  if(!Array.isArray(state.branches)||!state.branches.length)state.branches=[{id:"branch-main",name:"Main Branch"}];
+  state.branches=state.branches.filter(function(b){return b&&b.id}).map(function(b){return{id:String(b.id),name:String(b.name||"Branch")}});
+  if(!state.branches.length)state.branches=[{id:"branch-main",name:"Main Branch"}];
+  var defB=state.branches[0].id,validB={};state.branches.forEach(function(b){validB[b.id]=true});
   if(!Array.isArray(state.sections))state.sections=[];
   if(!Array.isArray(state.staff))state.staff=[];
   if(!Array.isArray(state.movements))state.movements=[];
@@ -333,7 +339,11 @@ function normalizeState(){
   if(!state.prayerAllowances||typeof state.prayerAllowances!=="object")state.prayerAllowances={};
   if(!state.otherAllowances||typeof state.otherAllowances!=="object")state.otherAllowances={};
   if(!state.dutyRoster||typeof state.dutyRoster!=="object"||Array.isArray(state.dutyRoster))state.dutyRoster={};
-  if(Array.isArray(state.admins))state.admins.forEach(function(a){if(a.role==="sub")a.role="action"});
+  if(Array.isArray(state.admins))state.admins.forEach(function(a){if(a.role==="sub")a.role="action";if(a.role==="main")a.branchId="";else if(!a.branchId||!validB[a.branchId])a.branchId=""});
+  state.sections.forEach(function(sec){if(!sec.branchId||!validB[sec.branchId])sec.branchId=defB});
+  state.staff.forEach(function(st){if(!st.branchId||!validB[st.branchId]){var sec=state.sections.find(function(x){return x.id===st.sectionId});st.branchId=sec?sec.branchId:defB}});
+  state.movements.forEach(function(m){if(!m.branchId||!validB[m.branchId]){var st=state.staff.find(function(x){return x.id===m.staffId});m.branchId=st?st.branchId:defB}});
+  state.approvals.forEach(function(a){if(a.payload&&(!a.payload.branchId||!validB[a.payload.branchId])){var st=state.staff.find(function(x){return x.id===a.payload.staffId});a.payload.branchId=st?st.branchId:defB}});
   var recs=[];
   if(Array.isArray(state.settings.recoveryEmails))recs=state.settings.recoveryEmails.slice();
   if(state.settings.recoveryEmail&&recs.indexOf(state.settings.recoveryEmail)<0)recs.unshift(state.settings.recoveryEmail);
@@ -416,7 +426,7 @@ async function load(){
     restoreSession();
     document.getElementById("mDate").value=todayInputVal();
     document.getElementById("rDate").value=todayInputVal();
-    refreshFilters();renderAll();updateAuthUI();
+    currentBranch();renderBranchSelector();refreshFilters();renderAll();updateAuthUI();
     if(recoveryHashError){openModal("<h2>🔑 Password link problem</h2><p class=\"note\">"+esc(recoveryHashError)+"</p><p class=\"note\">Ask Admin to send a new password change link to the recovery email.</p><div style=\"height:14px\"></div><button class=\"btn\" onclick=\"closeModal()\">OK</button>");clearRecoveryHash()}
     else if(recoveryAccessToken)openRecoveryPasswordForm();
     else if(me&&me.mustChange)openChangePassword(true);
@@ -475,7 +485,7 @@ setInterval(tickClock,1000);tickClock();
 function msg(id,text,cls){var el=document.getElementById(id);if(el)el.innerHTML=text?'<div class="'+(cls||"ok")+'">'+esc(text)+"</div>":""}
 function updateAuthUI(){
   var admin=isMain(),action=isAction();
-  document.getElementById("whoami").textContent=admin?("👤 "+me.username+" • Admin (full access)"):action?("👤 "+me.username+" • Staff Login (note time)"):"👀 Public view — view only, login to note time";
+  renderBranchSelector();document.getElementById("whoami").textContent=admin?("👤 "+me.username+" • Admin (full access) • "+branchName()):action?("👤 "+me.username+" • Staff Login (note time) • "+branchName()):"👀 Public view — view only, login to note time";
   document.getElementById("adminBtn").classList.toggle("hidden",!!me);
   document.getElementById("staffBtn").classList.toggle("hidden",!!me);
   document.getElementById("logoutBtn").classList.toggle("hidden",!me);
@@ -519,12 +529,12 @@ async function doLogin(){
   });
   if(!found){msg("loginMsg",pendingLoginKind==="admin"?"Wrong admin username or password.":"Wrong staff username or password. Ask Admin to create your Staff Login.","alert");return}
   if(found.role==="sub")found.role="action";
-  me=found;saveSession();closeModal();updateAuthUI();refreshFilters();renderAll();
+  me=found;saveSession();closeModal();currentBranch();rosterDraft=null;rosterExpanded=null;updateAuthUI();refreshFilters();renderAll();
   if(isMain()){showTab("admin");msg("appMsg","Admin mode on. Logout returns to public view.")}
   else{showTab("dashboard");msg("appMsg","Staff Login on — you can note break / prayer / other time.")}
   if(me.mustChange)openChangePassword(true);
 }
-function logout(){me=null;clearSession();updateAuthUI();renderAll();showTab("dashboard");msg("appMsg","Logged out. Public view.")}
+function logout(){me=null;clearSession();rosterDraft=null;rosterExpanded=null;updateAuthUI();refreshFilters();renderAll();showTab("dashboard");msg("appMsg","Logged out. Public view.")}
 function openModal(html){document.getElementById("modalBox").innerHTML=html;document.getElementById("modal").classList.add("open")}
 function closeModal(){document.getElementById("modal").classList.remove("open");document.getElementById("modalBox").innerHTML=""}
 function recoveryEmails(){
@@ -666,6 +676,46 @@ function isAction(){return !!(me&&(me.role==="action"||me.role==="sub"))}
 function canAct(){return isMain()||isAction()}
 function requireAdmin(){if(isMain())return true;if(me){alert("Admin login needed for this. Staff Login can only note time.");return false}adminButton();return false}
 function requireAction(){if(canAct())return true;staffButton();return false}
+/* ============ Branches ============ */
+var currentBranchId="";
+try{currentBranchId=localStorage.getItem("sbt_branch")||""}catch(e){}
+function branchesList(){return state&&Array.isArray(state.branches)&&state.branches.length?state.branches:[{id:"branch-main",name:"Main Branch"}]}
+function defaultBranchId(){return branchesList()[0].id}
+function branchById(id){return branchesList().find(function(b){return b.id===id})||branchesList()[0]}
+function branchName(id){return branchById(id||currentBranch()).name}
+function assignedBranchId(){return me&&(me.role==="action"||me.role==="sub")&&me.branchId?me.branchId:""}
+function currentBranch(){
+  var assigned=assignedBranchId();
+  if(assigned&&branchesList().some(function(b){return b.id===assigned})){currentBranchId=assigned;return assigned}
+  if(!branchesList().some(function(b){return b.id===currentBranchId}))currentBranchId=defaultBranchId();
+  return currentBranchId;
+}
+function renderBranchSelector(){
+  var el=document.getElementById("branchSelect");if(!el||!state)return;
+  var cur=currentBranch(),assigned=assignedBranchId();
+  el.innerHTML=branchesList().map(function(b){return '<option value="'+esc(b.id)+'"'+(b.id===cur?" selected":"")+">"+esc(b.name)+"</option>"}).join("");
+  el.disabled=!!assigned;
+  el.title=assigned?"Your Staff Login is assigned to this branch":"Select branch";
+}
+function switchBranch(id){
+  if(assignedBranchId()){renderBranchSelector();return}
+  if(!branchesList().some(function(b){return b.id===id}))return;
+  currentBranchId=id;try{localStorage.setItem("sbt_branch",id)}catch(e){}
+  rosterDraft=null;rosterExpanded=null;rosterExpandedDate="";aiResultHtml="";
+  renderBranchSelector();refreshFilters();renderAll();
+  msg("appMsg","Branch: "+branchName(id));
+}
+function branchSections(){var cur=currentBranch();return state.sections.filter(function(sec){return (sec.branchId||defaultBranchId())===cur})}
+function inCurrentBranch(st){return st&&(st.branchId||defaultBranchId())===currentBranch()}
+function branchOptionsHtml(selected,includeAll){
+  return (includeAll?'<option value=""'+(!selected?" selected":"")+">All branches</option>":"")+
+    branchesList().map(function(b){return '<option value="'+esc(b.id)+'"'+(b.id===selected?" selected":"")+">"+esc(b.name)+"</option>"}).join("");
+}
+function guardStaffBranch(staffId){
+  var st=staffById(staffId);
+  if(st&&!inCurrentBranch(st)){alert("This staff member is in "+branchName(st.branchId)+". Switch branch first.");return false}
+  return true;
+}
 /* ============ Tabs ============ */
 function showTab(t){
   ["dashboard","manual","reports","admin"].forEach(function(x){
@@ -683,12 +733,13 @@ function updatePendingBadge(){
   document.getElementById("pendingBadge").textContent=(isMain()&&n>0)?"("+n+" pending)":"";
 }
 function refreshFilters(){
-  var secOpts='<option value="">All sections</option>'+state.sections.map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+"</option>"}).join("");
+  renderBranchSelector();
+  var secOpts='<option value="">All sections</option>'+branchSections().map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+"</option>"}).join("");
   document.getElementById("sectionFilter").innerHTML=secOpts;
   document.getElementById("rSection").innerHTML=secOpts;
-  var staffOpts='<option value="">All staff</option>'+state.staff.filter(function(s){return s.active!==false}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(dispId(s))+")</option>"}).join("");
+  var staffOpts='<option value="">All staff</option>'+state.staff.filter(function(s){return s.active!==false&&inCurrentBranch(s)}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(dispId(s))+")</option>"}).join("");
   document.getElementById("rStaff").innerHTML=staffOpts;
-  document.getElementById("mStaff").innerHTML=state.staff.filter(function(s){return s.active!==false}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(dispId(s))+")</option>"}).join("")||'<option value="">No staff yet — add in Admin Panel</option>';
+  document.getElementById("mStaff").innerHTML=state.staff.filter(function(s){return s.active!==false&&inCurrentBranch(s)}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(dispId(s))+")</option>"}).join("")||'<option value="">No staff yet — add in Admin Panel</option>';
   var mgr=state.settings.managers;
   document.getElementById("waManager").innerHTML='<option value="">WhatsApp: choose chat</option>'+mgr.map(function(m,i){return '<option value="'+i+'">'+esc(m.name)+" ("+esc(m.phone)+")</option>"}).join("");
 }
@@ -734,7 +785,7 @@ function prayerAllowanceFor(staffId,day){
   return v>0?v:(state.settings.prayerLimitMins||15);
 }
 function editAllowance(staffId){
-  if(!requireAction())return;
+  if(!requireAction()||!guardStaffBranch(staffId))return;
   var s=staffById(staffId),today=todayInputVal(),meta=allowanceMetaFor(staffId,today),cur=meta.mins;
   openModal("<h2>⏱️ Break limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(state.settings.breakLimitMins)+". This change is only for this duty date.</p>"+
     '<div class="row" style="margin-top:12px">'+[30,45,60,90].map(function(m){return '<button class="btn '+(cur===m?"":"ghost")+' sm" onclick="setAllowance(\''+staffId+'\','+m+')">'+fmtDur(m)+"</button>"}).join("")+"</div>"+
@@ -764,7 +815,7 @@ function resetAllowance(staffId){
   save();closeModal();renderAll();
 }
 function editPrayerAllowance(staffId){
-  if(!requireAction())return;
+  if(!requireAction()||!guardStaffBranch(staffId))return;
   var s=staffById(staffId),today=todayInputVal(),cur=prayerAllowanceFor(staffId,today);
   openModal("<h2>🕌 Prayer limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(state.settings.prayerLimitMins||15)+". This change is only for this duty date.</p>"+
     '<div class="row" style="margin-top:12px">'+[10,15,20,30].map(function(m){return '<button class="btn '+(cur===m?"":"ghost")+' sm" onclick="setPrayerAllowance(\''+staffId+'\','+m+')">'+fmtDur(m)+"</button>"}).join("")+"</div>"+
@@ -795,7 +846,7 @@ function otherAllowanceFor(staffId,day){
   return v>0?v:(state.settings.otherLimitMins||30);
 }
 function editOtherAllowance(staffId){
-  if(!requireAction())return;
+  if(!requireAction()||!guardStaffBranch(staffId))return;
   var s=staffById(staffId),today=todayInputVal(),cur=otherAllowanceFor(staffId,today);
   openModal("<h2>📌 Other limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(state.settings.otherLimitMins||30)+". This change is only for this duty date.</p>"+
     '<div class="row" style="margin-top:12px">'+[15,30,45,60].map(function(m){return '<button class="btn '+(cur===m?"":"ghost")+' sm" onclick="setOtherAllowance(\''+staffId+'\','+m+')">'+fmtDur(m)+"</button>"}).join("")+"</div>"+
@@ -824,7 +875,7 @@ function activityLabel(t){return t==="prayer"?"Prayer":t==="other"?"Other":"Brea
 
 /* ============ Daily duty roster ============ */
 var rosterDraft=null,rosterDraftDate="",rosterExpanded=null,rosterExpandedDate="";
-function activeStaff(){return state.staff.filter(function(s){return s.active!==false})}
+function activeStaff(){return state.staff.filter(function(s){return s.active!==false&&inCurrentBranch(s)})}
 function rosterIdsFor(day){
   var key=typeof day==="string"?day:dutyTodayKey();
   if(state.dutyRoster&&Object.prototype.hasOwnProperty.call(state.dutyRoster,key)&&Array.isArray(state.dutyRoster[key]))return state.dutyRoster[key].slice();
@@ -844,7 +895,7 @@ function ensureRosterDraft(){
   }
 }
 function rosterCounts(list){
-  return state.sections.map(function(sec){
+  return branchSections().map(function(sec){
     var total=activeStaff().filter(function(s){return s.sectionId===sec.id}).length;
     var on=list.filter(function(s){return s.sectionId===sec.id}).length;
     return esc(sec.name)+" "+on+"/"+total+" on duty";
@@ -861,15 +912,15 @@ function sectionIcon(name){
 }
 function sectionChipsHtml(duty){
   var all=activeStaff(),chips=[];
-  state.sections.forEach(function(sec){
+  branchSections().forEach(function(sec){
     var total=all.filter(function(x){return x.sectionId===sec.id}).length;
     var on=duty.filter(function(x){return x.sectionId===sec.id}).length;
     var name=/packing/i.test(sec.name)?"Packing":sec.name;
     chips.push('<span class="chip">'+sectionIcon(sec.name)+" "+esc(name)+" "+on+"/"+total+"</span>");
   });
-  var noSecTotal=all.filter(function(x){return !state.sections.some(function(sec){return sec.id===x.sectionId})}).length;
+  var noSecTotal=all.filter(function(x){return !branchSections().some(function(sec){return sec.id===x.sectionId})}).length;
   if(noSecTotal){
-    var noSecOn=duty.filter(function(x){return !state.sections.some(function(sec){return sec.id===x.sectionId})}).length;
+    var noSecOn=duty.filter(function(x){return !branchSections().some(function(sec){return sec.id===x.sectionId})}).length;
     chips.push('<span class="chip">👥 Other '+noSecOn+"/"+noSecTotal+"</span>");
   }
   return chips.join("");
@@ -931,7 +982,7 @@ function renderRosterCard(){
     '<div class="row" style="margin-bottom:12px"><button class="btn ghost sm" onclick="rosterSelectAll(true)">Select All</button>'+
     '<button class="btn ghost sm" onclick="rosterSelectAll(false)">Select None</button>'+
     '<button class="btn green sm" onclick="saveRoster()">💾 Save Today\'s Duty Staff</button></div><div class="rostergrid">';
-  state.sections.forEach(function(sec){
+  branchSections().forEach(function(sec){
     var members=activeStaff().filter(function(s){return s.sectionId===sec.id});
     var on=members.filter(function(s){return rosterDraft[s.id]}).length;
     html+='<div class="rostersec"><div class="row" style="justify-content:space-between"><b>'+esc(sec.name)+' ('+on+'/'+members.length+')</b>'+
@@ -943,7 +994,7 @@ function renderRosterCard(){
     });
     html+='</div>';
   });
-  var noSec=activeStaff().filter(function(s){return !state.sections.some(function(sec){return sec.id===s.sectionId})});
+  var noSec=activeStaff().filter(function(s){return !branchSections().some(function(sec){return sec.id===s.sectionId})});
   if(noSec.length){
     html+='<div class="rostersec"><b>Other / No Section</b>';
     noSec.forEach(function(s){html+='<label class="rosteritem"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+esc(s.name)+'</label>'});
@@ -970,8 +1021,9 @@ function saveRoster(){
   var dk=dutyTodayKey();
   var ids=activeStaff().filter(function(s){return rosterDraft[s.id]}).map(function(s){return s.id});
   if(!state.dutyRoster)state.dutyRoster={};
-  state.dutyRoster[dk]=ids;
-  audit("Duty roster saved",ids.length+" staff on duty — "+dk);
+  var otherIds=(Array.isArray(state.dutyRoster[dk])?state.dutyRoster[dk]:[]).filter(function(id){var st=staffById(id);return st&&!inCurrentBranch(st)});
+  state.dutyRoster[dk]=otherIds.concat(ids);
+  audit("Duty roster saved",branchName()+" — "+ids.length+" staff on duty — "+dk);
   rosterExpanded=false;
   save();renderAll();
   msg("appMsg","Today's duty staff saved: "+ids.length+" staff.");
@@ -993,7 +1045,7 @@ function renderAiCard(){
       '<button class="btn violet sm" onclick="toggleAi()">▸ Open</button></div></div>';
     return;
   }
-  var secOpts='<option value="">All duty staff</option>'+state.sections.map(function(sec){return '<option value="'+sec.id+'"'+(aiPlanSection===sec.id?" selected":"")+'>'+esc(sec.name)+'</option>'}).join("");
+  var secOpts='<option value="">All duty staff</option>'+branchSections().map(function(sec){return '<option value="'+sec.id+'"'+(aiPlanSection===sec.id?" selected":"")+'>'+esc(sec.name)+'</option>'}).join("");
   el.innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">🤖 AI Assistant</h2>'+
     '<button class="btn ghost sm" onclick="toggleAi()">▾ Close</button></div>'+
     '<p class="note">Type a command in English, Arabic or Malayalam. It works from your website data — no outside AI key needed.</p>'+
@@ -1037,12 +1089,12 @@ function aiParseTime(t){
 }
 function aiSectionFromText(t){
   var found=null;
-  state.sections.forEach(function(sec){
+  branchSections().forEach(function(sec){
     var name=sec.name.toLowerCase(),singular=name.replace(/s$/,"");
     if(t.indexOf(name)>=0||t.indexOf(singular)>=0)found=sec;
   });
-  if(!found&&/(كاشير|كاشيرز)/.test(t))found=state.sections.find(function(s){return /cashier/i.test(s.name)});
-  if(!found&&/(تعبئة|باكينج)/.test(t))found=state.sections.find(function(s){return /packing/i.test(s.name)});
+  if(!found&&/(كاشير|كاشيرز)/.test(t))found=branchSections().find(function(s){return /cashier/i.test(s.name)});
+  if(!found&&/(تعبئة|باكينج)/.test(t))found=branchSections().find(function(s){return /packing/i.test(s.name)});
   return found||null;
 }
 function buildBreakPlan(startMins,entrances,sectionId,overrideMins){
@@ -1071,7 +1123,7 @@ function buildBreakPlan(startMins,entrances,sectionId,overrideMins){
   assigns.forEach(function(a){var k=a.start;if(!batches[k])batches[k]=[];batches[k].push(a)});
   var starts=Object.keys(batches).map(Number).sort(function(a,b){return a-b});
   var secName=sectionId?(state.sections.find(function(s){return s.id===sectionId})||{}).name:"All duty staff";
-  var html='<h3 style="margin-top:0">☕ Break Plan — '+esc(secName||"")+'</h3>'+
+  var html='<h3 style="margin-top:0">☕ Break Plan — '+esc(branchName())+' • '+esc(secName||"")+'</h3>'+
     '<p><b>'+list.length+'</b> duty staff • <b>'+entrances+'</b> entrance(s) • start <b>'+aiFmtMinsOfDay(startMins)+'</b>'+
     (assigns.length?' • finish <b>'+aiFmtMinsOfDay(Math.max.apply(null,assigns.map(function(a){return a.end})))+'</b> • <b>'+starts.length+'</b> batch(es)':"")+'</p>';
   if(done.length)html+='<p class="note">✅ Already completed break (skipped): '+done.map(function(s){return esc(s.name)}).join(", ")+'</p>';
@@ -1160,7 +1212,7 @@ function renderDashboard(){
   var secF=document.getElementById("sectionFilter").value;
   var active=dutyStaffList(dutyTodayKey());
   renderRosterCard();renderAiCard();
-  var bt=document.getElementById("boardTitle");if(bt)bt.textContent="Staff Board — Duty Date ("+active.length+" on duty)";
+  var bt=document.getElementById("boardTitle");if(bt)bt.textContent="Staff Board — "+branchName()+" — Duty Date ("+active.length+" on duty)";
   var out={break:0,prayer:0,other:0},overList=[],overPrayerList=[],overOtherList=[];
   active.forEach(function(s){
     var om=openMovement(s.id);if(om)out[om.type]++;
@@ -1172,7 +1224,7 @@ function renderDashboard(){
   });
   var sep='<span class="sumsep">•</span>';
   document.getElementById("summaryCard").innerHTML=
-    '<div class="sumline">👥 Total Staff: <b>'+activeStaff().length+"</b> "+sep+" On Duty Today: <b>"+active.length+"</b> "+sep+" Available: <b>"+Math.max(0,active.length-out.break-out.prayer-out.other)+"</b></div>"+
+    '<div class="sumline">🏬 '+esc(branchName())+' '+sep+' 👥 Total Staff: <b>'+activeStaff().length+"</b> "+sep+" On Duty Today: <b>"+active.length+"</b> "+sep+" Available: <b>"+Math.max(0,active.length-out.break-out.prayer-out.other)+"</b></div>"+
     '<div class="chips">'+sectionChipsHtml(active)+"</div>"+
     '<div class="pillrow"><button type="button" class="pillbtn onbtn-break" onclick="showOnList(\'break\')" title="Tap to see who is on break">☕ On Break: '+out.break+' <span class="chev">▸</span></button>'+
     '<button type="button" class="pillbtn onbtn-prayer" onclick="showOnList(\'prayer\')" title="Tap to see who is on prayer">🕌 On Prayer: '+out.prayer+' <span class="chev">▸</span></button>'+
@@ -1275,15 +1327,15 @@ setInterval(function(){updateTimers()},1000);
 setInterval(function(){var ae=document.activeElement;if(ae&&(ae.id==="aiCommand"||ae.id==="searchBox"))return;if(state&&!document.getElementById("view-dashboard").classList.contains("hidden"))renderDashboard()},60000);
 /* ============ One-click noting ============ */
 function goOut(staffId,type){
-  if(!requireAction())return;
+  if(!requireAction()||!guardStaffBranch(staffId))return;
   if(openMovement(staffId)){alert("This staff member is already out on "+activityLabel(openMovement(staffId).type)+". Note Came Back from "+activityLabel(openMovement(staffId).type)+" first.");return}
   var s=staffById(staffId);
-  state.movements.unshift({id:uid(),staffId:staffId,type:type,outAt:new Date().toISOString(),inAt:null,dutyDate:dutyTodayKey(),note:"",by:me?me.username:"Public",manual:false});
+  state.movements.unshift({id:uid(),staffId:staffId,branchId:staffById(staffId)?staffById(staffId).branchId:currentBranch(),type:type,outAt:new Date().toISOString(),inAt:null,dutyDate:dutyTodayKey(),note:"",by:me?me.username:"Public",manual:false});
   audit("Went out",s.name+" — "+type+" at "+fmtTime(new Date().toISOString()));
   save();renderDashboard();
 }
 function cameBack(staffId){
-  if(!requireAction())return;
+  if(!requireAction()||!guardStaffBranch(staffId))return;
   var om=openMovement(staffId);if(!om)return;
   om.inAt=new Date().toISOString();om.backBy=me?me.username:"Public";
   var s=staffById(staffId);
@@ -1309,7 +1361,8 @@ function submitManual(){
   var outAt=actualFromDuty(date,out),inAt=inn?actualFromDuty(date,inn):null;
   if(inAt&&inAt<=outAt){inAt.setDate(inAt.getDate()+1)}
   if(inAt&&inAt<=outAt){alert("Coming back time must be after going time.");return}
-  var mv={id:uid(),staffId:staffId,type:document.getElementById("mType").value,
+  if(!guardStaffBranch(staffId))return;
+  var mv={id:uid(),staffId:staffId,branchId:staffById(staffId).branchId||currentBranch(),type:document.getElementById("mType").value,
     outAt:outAt.toISOString(),inAt:inAt?inAt.toISOString():null,dutyDate:date,
     note:document.getElementById("mNote").value.trim(),by:me?me.username:"Public",manual:true};
   if(isMain()){
@@ -1348,6 +1401,7 @@ function reportRange(){
 function reportData(){
   var r=reportRange(),secF=document.getElementById("rSection").value,stF=document.getElementById("rStaff").value;
   var staffList=state.staff.filter(function(s){
+    if(!inCurrentBranch(s))return false;
     if(secF&&s.sectionId!==secF)return false;
     if(stF&&s.id!==stF)return false;
     return true;
@@ -1369,7 +1423,7 @@ function renderReport(){
   var rh=document.getElementById("reportLoginHint");if(rh)rh.classList.toggle("hidden",canAct());
   var d=reportData();
   var rn=document.getElementById("reportRosterNote");
-  if(rn){var rIds=rosterIdsFor(d.range.fromKey);rn.textContent=d.range.period==="daily"?("📋 Duty roster "+fmtDutyDateKey(d.range.fromKey)+": "+(rIds?rIds.length+" staff selected on duty":dutyStaffList(d.range.fromKey).length+" staff (no roster saved, all active)")):""}
+  if(rn){var rIds=rosterIdsFor(d.range.fromKey);rn.textContent=d.range.period==="daily"?("🏬 "+branchName()+" • 📋 Duty roster "+fmtDutyDateKey(d.range.fromKey)+": "+dutyStaffList(d.range.fromKey).length+" staff on duty"+(rIds?"":" (no roster saved, all active)")):"🏬 "+branchName()}
   var th="<tr><th>Staff</th><th>ID</th><th>Section</th><th>Duty</th><th>Break</th><th>Prayer</th><th>Other</th><th>Status</th></tr>";
   document.getElementById("totalsTable").innerHTML=th+(d.totals.length?d.totals.map(function(t){
     return '<tr class="'+((t.overBreak||t.overPrayer||t.overOther)?"overrow":"")+'"><td>'+esc(t.staff.name)+"</td><td>"+esc(dispId(t.staff))+"</td><td>"+esc(t.section)+
@@ -1434,8 +1488,8 @@ function downloadBlob(content,type,filename){
 }
 function reportRows(){
   var d=reportData();
-  var rows=[["Staff","Staff ID","Section","Duty Hours","Break","Prayer","Other","Over Limit"]];
-  if(d.range.period==="daily"){var rIds2=rosterIdsFor(d.range.fromKey);rows.unshift(["Duty roster "+fmtDutyDateKey(d.range.fromKey)+": "+(rIds2?rIds2.length+" staff on duty":"all active staff (no roster saved)")]);rows.unshift([])}
+  var rows=[["Branch: "+branchName()],[],["Staff","Staff ID","Section","Duty Hours","Break","Prayer","Other","Over Limit"]];
+  if(d.range.period==="daily"){var rIds2=rosterIdsFor(d.range.fromKey);rows.splice(2,0,["Duty roster "+fmtDutyDateKey(d.range.fromKey)+": "+dutyStaffList(d.range.fromKey).length+" staff on duty"+(rIds2?"":" (all active, no roster saved)")],[])}
   d.totals.forEach(function(t){rows.push([t.staff.name,dispId(t.staff),t.section,t.duty,fmtDur(t.breakMins),fmtDur(t.prayerMins),fmtDur(t.otherMins),(t.overBreak||t.overPrayer||t.overOther)?"YES":"No"])});
   rows.push([]);rows.push(["Date","Staff","Type","Went","Came Back","Duration","Note","Entered By"]);
   d.entries.forEach(function(m){var s=staffById(m.staffId)||{name:""};
@@ -1447,14 +1501,14 @@ function downloadCSV(){
   if(!requireAction())return;
   var r=reportRows();
   var csv=r.rows.map(function(row){return row.map(function(c){return '"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\r\n");
-  downloadBlob("﻿"+csv,"text/csv","staff-break-report-"+fileStamp()+".csv");
+  downloadBlob("﻿"+csv,"text/csv","staff-time-report-"+branchName().replace(/[^A-Za-z0-9]+/g,"-")+"-"+fileStamp()+".csv");
 }
 function downloadExcel(){
   if(!requireAction())return;
   var r=reportRows();
-  var html="<html><head><meta charset='UTF-8'></head><body><h2>Staff Time Management Report — Duty date "+esc(fmtDutyDateKey(dutyTodayKey()))+"</h2><table border='1'>"+
+  var html="<html><head><meta charset='UTF-8'></head><body><h2>Staff Time Management Report — "+esc(branchName())+" — Duty date "+esc(fmtDutyDateKey(dutyTodayKey()))+"</h2><table border='1'>"+
     r.rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table></body></html>";
-  downloadBlob(html,"application/vnd.ms-excel","staff-break-report-"+fileStamp()+".xls");
+  downloadBlob(html,"application/vnd.ms-excel","staff-time-report-"+branchName().replace(/[^A-Za-z0-9]+/g,"-")+"-"+fileStamp()+".xls");
 }
 function downloadPDF(){
   if(!requireAction())return;
@@ -1462,7 +1516,7 @@ function downloadPDF(){
   var w=window.open("","_blank");
   if(!w){alert("Please allow pop-ups to download PDF.");return}
   w.document.write("<html><head><title>Staff Time Management Report</title><style>body{font-family:Arial}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #999;padding:5px;text-align:left}h2{margin-bottom:4px}</style></head><body>"+
-    "<h2>Staff Time Management Report</h2><p>"+esc(r.data.range.period)+" • "+esc(fmtDutyDateKey(r.data.range.fromKey))+" to "+esc(fmtDutyDateKey(r.data.range.toKey))+"</p><table>"+
+    "<h2>Staff Time Management Report — "+esc(branchName())+"</h2><p>"+esc(r.data.range.period)+" • "+esc(fmtDutyDateKey(r.data.range.fromKey))+" to "+esc(fmtDutyDateKey(r.data.range.toKey))+"</p><table>"+
     r.rows.map(function(row,i){return "<tr>"+row.map(function(c){return (i===0?"<th>":"<td>")+esc(c)+(i===0?"</th>":"</td>")}).join("")+"</tr>"}).join("")+
     "</table><script>window.onload=function(){window.print()}<\/script></body></html>");
   w.document.close();
@@ -1470,9 +1524,9 @@ function downloadPDF(){
 function shareWhatsApp(){
   if(!requireAction())return;
   var d=reportData();
-  var lines=["*Staff Time Management Report*",
+  var lines=["*Staff Time Management Report — "+branchName()+"*",
     d.range.period+" • Duty date "+fmtDutyDateKey(d.range.fromKey)+" to "+fmtDutyDateKey(d.range.toKey),
-    "Duty roster: "+(rosterIdsFor(d.range.fromKey)?rosterIdsFor(d.range.fromKey).length+" staff on duty":dutyStaffList(d.range.fromKey).length+" staff (all active)"),""];
+    "Duty roster: "+dutyStaffList(d.range.fromKey).length+" staff on duty",""];
   d.totals.forEach(function(t){
     lines.push(((t.overBreak||t.overPrayer||t.overOther)?"🔴 ":"• ")+t.staff.name+" ("+dispId(t.staff)+") — Break "+fmtDur(t.breakMins)+", Prayer "+fmtDur(t.prayerMins)+", Other "+fmtDur(t.otherMins)+(t.overBreak?" — OVER BREAK":"")+(t.overPrayer?" — OVER PRAYER":"")+(t.overOther?" — OVER OTHER":""));
   });
@@ -1508,14 +1562,29 @@ function renderAdmin(){
       '<button class="btn red sm" onclick="decideApproval(\''+a.id+'\',false)">Reject</button></div></div>';
   });
   html+="</div>";
+  /* Branches */
+  html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🏬 Branches</h2>'+
+    '<button class="btn sm" onclick="branchForm()">+ Add Branch</button></div>'+
+    '<p class="note">Each branch has its own staff, sections, duty roster and reports. Use the Branch selector at the top to switch. Currently viewing: <b>'+esc(branchName())+'</b></p><div style="height:10px"></div><div class="tblwrap"><table>'+
+    "<tr><th>Branch</th><th>Staff</th><th>Sections</th><th></th></tr>";
+  branchesList().forEach(function(b){
+    var ns=state.staff.filter(function(x){return (x.branchId||defaultBranchId())===b.id}).length;
+    var nc=state.sections.filter(function(x){return (x.branchId||defaultBranchId())===b.id}).length;
+    html+="<tr><td><b>"+esc(b.name)+"</b>"+(b.id===currentBranch()?' <span class="badge">Viewing</span>':"")+"</td><td>"+ns+"</td><td>"+nc+"</td>"+
+      '<td><button class="btn ghost sm" onclick="switchBranch(\''+b.id+'\')">View</button> '+
+      '<button class="btn ghost sm" onclick="branchForm(\''+b.id+'\')">Rename</button> '+
+      '<button class="btn red sm" onclick="deleteBranch(\''+b.id+'\')">Delete</button></td></tr>';
+  });
+  html+="</table></div></div>";
   /* Staff */
   html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">👥 Staff</h2>'+
-    '<button class="btn sm" onclick="staffForm()">+ Add Staff</button></div><div style="height:10px"></div><div class="tblwrap"><table>'+
-    "<tr><th>Name</th><th>Staff ID</th><th>Section</th><th>Duty</th><th>Break Limit (Duty Date)</th><th>Prayer Limit (Duty Date)</th><th>Other Limit (Duty Date)</th><th>Phone</th><th>Joined</th><th>Status</th><th></th></tr>";
-  if(!state.staff.length)html+='<tr><td colspan="9" class="empty">No staff yet. Click Add Staff.</td></tr>';
-  state.staff.forEach(function(s){
+    '<button class="btn sm" onclick="staffForm()">+ Add Staff</button></div><p class="note">Showing staff of <b>'+esc(branchName())+'</b>. Switch branch at the top to manage another branch.</p><div style="height:10px"></div><div class="tblwrap"><table>'+
+    "<tr><th>Name</th><th>Staff ID</th><th>Branch</th><th>Section</th><th>Duty</th><th>Break Limit (Duty Date)</th><th>Prayer Limit (Duty Date)</th><th>Other Limit (Duty Date)</th><th>Phone</th><th>Joined</th><th>Status</th><th></th></tr>";
+  var branchStaffAll=state.staff.filter(function(x){return inCurrentBranch(x)});
+  if(!branchStaffAll.length)html+='<tr><td colspan="12" class="empty">No staff in this branch yet. Click Add Staff.</td></tr>';
+  branchStaffAll.forEach(function(s){
     var sec=sectionOf(s);
-    html+="<tr><td>"+esc(s.name)+"</td><td>"+esc(dispId(s))+"</td><td>"+esc(sec.name)+"</td><td>"+
+    html+="<tr><td>"+esc(s.name)+"</td><td>"+esc(dispId(s))+"</td><td>"+esc(branchName(s.branchId))+"</td><td>"+esc(sec.name)+"</td><td>"+
       (s.dutyOverride?Number(s.dutyOverride):sec.dutyHours)+'h</td><td>'+fmtDur(allowanceFor(s.id))+(allowanceMetaFor(s.id).split?" (Split)":"")+' <button class="btn ghost sm" onclick="editAllowance(\''+s.id+'\')">Edit</button></td><td>'+fmtDur(prayerAllowanceFor(s.id))+' <button class="btn ghost sm" onclick="editPrayerAllowance(\''+s.id+'\')">Edit</button></td><td>'+fmtDur(otherAllowanceFor(s.id))+' <button class="btn ghost sm" onclick="editOtherAllowance(\''+s.id+'\')">Edit</button></td><td>'+esc(s.phone||"")+"</td><td>"+esc(s.joiningDate||"")+
       "</td><td>"+(s.active===false?"Inactive":"Active")+"</td>"+
       '<td><button class="btn ghost sm" onclick="staffForm(\''+s.id+'\')">Edit</button> '+
@@ -1527,10 +1596,10 @@ function renderAdmin(){
   html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🏬 Sections &amp; Duty Hours</h2>'+
     '<button class="btn sm" onclick="sectionForm()">+ Add Section</button></div>'+
     '<p class="note">Duty hours set here apply to every staff member in that section.</p><div style="height:10px"></div><div class="tblwrap"><table>'+
-    "<tr><th>Section</th><th>Total Duty Hours</th><th>Staff Count</th><th></th></tr>";
-  state.sections.forEach(function(sec){
+    "<tr><th>Section</th><th>Branch</th><th>Total Duty Hours</th><th>Staff Count</th><th></th></tr>";
+  branchSections().forEach(function(sec){
     var n=state.staff.filter(function(s){return s.sectionId===sec.id}).length;
-    html+="<tr><td>"+esc(sec.name)+"</td><td>"+sec.dutyHours+"h</td><td>"+n+"</td>"+
+    html+="<tr><td>"+esc(sec.name)+"</td><td>"+esc(branchName(sec.branchId))+"</td><td>"+sec.dutyHours+"h</td><td>"+n+"</td>"+
       '<td><button class="btn ghost sm" onclick="sectionForm(\''+sec.id+'\')">Edit</button> '+
       '<button class="btn red sm" onclick="deleteSection(\''+sec.id+'\')">Delete</button></td></tr>';
   });
@@ -1553,10 +1622,11 @@ function renderAdmin(){
   var actionAccts=state.admins.filter(function(a){return a.role==="action"||a.role==="sub"});
   html+='<div class="card"><h2>👥 Staff Login Accounts</h2><p class="note">For Customer Service / Supervisor / Manager to note break, prayer and other time only. They cannot open Admin Panel management and cannot change any password — only Admin sets/changes Staff passwords here. Create one login, e.g. username <b>csd</b>, and give it to Customer Service.</p>'+
     '<p class="note" style="margin-top:6px">🔒 Password is hidden for security. Set a new password to view/share it.</p>'+
-    '<div style="height:10px"></div><div class="tblwrap"><table><tr><th>Username</th><th>Password</th><th>Actions</th></tr>'+
-    (actionAccts.length?actionAccts.map(function(a){return "<tr><td><b>"+esc(a.username)+"</b><br><span class=\"note\">Staff (note time)</span></td><td>••••••<br><span class=\"note\">Hidden</span></td><td><button class=\"btn teal sm\" onclick=\"openSetActionPassword('"+a.id+"')\">Set Password</button> <button class=\"btn red sm\" onclick=\"deleteActionAccount('"+a.id+"')\">Delete</button></td></tr>"}).join(""):'<tr><td colspan="3" class="empty">No Staff Login yet. Create one below.</td></tr>')+
+    '<div style="height:10px"></div><div class="tblwrap"><table><tr><th>Username</th><th>Branch</th><th>Password</th><th>Actions</th></tr>'+
+    (actionAccts.length?actionAccts.map(function(a){return "<tr><td><b>"+esc(a.username)+"</b><br><span class=\"note\">Staff (note time)</span></td><td><select onchange=\"setActionBranch('"+a.id+"',this.value)\" style=\"width:auto\">"+branchOptionsHtml(a.branchId||"",true)+"</select></td><td>••••••<br><span class=\"note\">Hidden</span></td><td><button class=\"btn teal sm\" onclick=\"openSetActionPassword('"+a.id+"')\">Set Password</button> <button class=\"btn red sm\" onclick=\"deleteActionAccount('"+a.id+"')\">Delete</button></td></tr>"}).join(""):'<tr><td colspan="4" class="empty">No Staff Login yet. Create one below.</td></tr>')+
     '</table></div><label>New username (e.g. csd)</label><input id="actUser" autocapitalize="none">'+
     '<label>Password (minimum 6 characters)</label><input id="actPass" type="text" autocomplete="off" autocapitalize="none">'+
+    '<label>Branch (assigned branch staff can only see/note that branch)</label><select id="actBranch">'+branchOptionsHtml(currentBranch(),true)+'</select>'+
     '<div style="height:12px"></div><button class="btn teal sm" onclick="createActionAccount()">+ Create Staff Login</button></div>';
   html+='<div class="card"><h2>⚙️ Settings</h2>'+
     '<label>Default break limit (minutes per day, editable per staff per day)</label><input id="setLimit" type="number" min="1" value="'+state.settings.breakLimitMins+'">'+
@@ -1584,13 +1654,61 @@ function renderAdmin(){
   html+="</table></div></div>";
   el.innerHTML=html;
 }
+function branchForm(id){
+  if(!requireAdmin())return;
+  var b=id?branchById(id):{name:""};
+  openModal("<h2>"+(id?"✏️ Rename Branch":"➕ Add Branch")+"</h2>"+
+    '<label>Branch name *</label><input id="fBranchName" value="'+esc(b.name)+'" placeholder="e.g. Baraka Branch">'+
+    '<p class="note" style="margin-top:8px">New branch starts empty — add its sections and staff, or edit existing staff to move them to this branch.</p>'+
+    '<div style="height:16px"></div><div class="row"><button class="btn" onclick="saveBranch(\''+(id||"")+'\')">Save Branch</button>'+
+    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+  var inp=document.getElementById("fBranchName");if(inp)inp.focus();
+}
+function saveBranch(id){
+  if(!requireAdmin())return;
+  var name=document.getElementById("fBranchName").value.trim();
+  if(!name){alert("Branch name is required.");return}
+  if(branchesList().some(function(b){return b.id!==id&&b.name.toLowerCase()===name.toLowerCase()})){alert("A branch with this name already exists.");return}
+  if(id){branchById(id).name=name;audit("Branch renamed",name)}
+  else{var nb={id:uid(),name:name};state.branches.push(nb);audit("Branch added",name);currentBranchId=nb.id;try{localStorage.setItem("sbt_branch",nb.id)}catch(e){}}
+  save();closeModal();renderBranchSelector();refreshFilters();renderAll();
+  msg("appMsg","Branch saved: "+name);
+}
+function deleteBranch(id){
+  if(!requireAdmin())return;
+  var b=branchById(id);
+  if(branchesList().length<=1){alert("Cannot delete the only branch.");return}
+  var ns=state.staff.filter(function(x){return (x.branchId||defaultBranchId())===id}).length;
+  if(ns>0){alert("Cannot delete: "+ns+" staff are in "+b.name+". Move or delete them first.");return}
+  if(!confirm("Delete branch "+b.name+"? Its sections will also be removed."))return;
+  state.branches=state.branches.filter(function(x){return x.id!==id});
+  state.sections=state.sections.filter(function(x){return (x.branchId||defaultBranchId())!==id});
+  state.admins.forEach(function(a){if(a.branchId===id)a.branchId=""});
+  if(currentBranchId===id)currentBranchId=defaultBranchId();
+  audit("Branch deleted",b.name);save();renderBranchSelector();refreshFilters();renderAll();
+}
+function setActionBranch(id,branchId){
+  if(!requireAdmin())return;
+  var a=state.admins.find(function(x){return x.id===id});if(!a)return;
+  a.branchId=branchId||"";
+  audit("Staff Login branch changed",a.username+" — "+(branchId?branchName(branchId):"All branches"));
+  save();renderAdmin();msg("appMsg",a.username+" branch: "+(branchId?branchName(branchId):"All branches"));
+}
+function staffFormBranchChanged(){
+  var br=document.getElementById("fBranch").value;
+  var secs=state.sections.filter(function(sec){return (sec.branchId||defaultBranchId())===br});
+  document.getElementById("fSection").innerHTML=secs.length?secs.map(function(sec){return '<option value="'+sec.id+'">'+esc(sec.name)+" ("+sec.dutyHours+"h duty)</option>"}).join(""):'<option value="">No sections in this branch — add in Admin Panel</option>';
+}
 function staffForm(id){
   if(!requireAdmin())return;
-  var s=id?staffById(id):{name:"",staffId:"",sectionId:state.sections[0]?state.sections[0].id:"",phone:"",joiningDate:"",notes:"",dutyOverride:""};
+  var s=id?staffById(id):{name:"",staffId:"",branchId:currentBranch(),sectionId:branchSections()[0]?branchSections()[0].id:"",phone:"",joiningDate:"",notes:"",dutyOverride:""};
+  var sBranch=s.branchId||currentBranch();
+  var sSecs=state.sections.filter(function(sec){return (sec.branchId||defaultBranchId())===sBranch});
   openModal("<h2>"+(id?"✏️ Edit Staff":"➕ Add Staff")+"</h2>"+
     '<label>Name *</label><input id="fName" value="'+esc(s.name)+'">'+
     '<label>Staff ID (unique, leave blank if no ID)</label><input id="fStaffId" value="'+esc(s.staffId||"")+'">'+
-    '<label>Section</label><select id="fSection">'+state.sections.map(function(sec){return '<option value="'+sec.id+'"'+(s.sectionId===sec.id?" selected":"")+">"+esc(sec.name)+" ("+sec.dutyHours+"h duty)</option>"}).join("")+"</select>"+
+    '<label>Branch</label><select id="fBranch" onchange="staffFormBranchChanged()">'+branchOptionsHtml(sBranch,false)+'</select>'+
+    '<label>Section</label><select id="fSection">'+sSecs.map(function(sec){return '<option value="'+sec.id+'"'+(s.sectionId===sec.id?" selected":"")+">"+esc(sec.name)+" ("+sec.dutyHours+"h duty)</option>"}).join("")+"</select>"+
     '<label>Phone</label><input id="fPhone" value="'+esc(s.phone||"")+'">'+
     '<label>Joining date</label><input id="fJoin" type="date" value="'+esc(s.joiningDate||"")+'">'+
     '<label>Duty hours override (optional, blank = section duty)</label><input id="fDuty" type="number" min="0" step="0.5" value="'+esc(s.dutyOverride||"")+'">'+
@@ -1602,9 +1720,10 @@ function saveStaff(id){
   if(!requireAdmin())return;
   var name=document.getElementById("fName").value.trim(),sid=document.getElementById("fStaffId").value.trim();
   if(!name){alert("Name is required.");return}
-  var dup=sid?state.staff.find(function(s){return s.id!==id&&String(s.staffId||"").trim().toLowerCase()===sid.toLowerCase()}):null;
+  var fBr=document.getElementById("fBranch").value;
+  var dup=sid?state.staff.find(function(s){return s.id!==id&&(s.branchId||defaultBranchId())===fBr&&String(s.staffId||"").trim().toLowerCase()===sid.toLowerCase()}):null;
   if(dup){alert("Staff ID already used by "+dup.name+". Staff ID must be unique.");return}
-  var data={name:name,staffId:sid,sectionId:document.getElementById("fSection").value,
+  var data={name:name,staffId:sid,branchId:fBr,sectionId:document.getElementById("fSection").value,
     phone:document.getElementById("fPhone").value.trim(),joiningDate:document.getElementById("fJoin").value,
     dutyOverride:document.getElementById("fDuty").value,notes:document.getElementById("fNotes").value.trim()};
   if(id){Object.assign(staffById(id),data);audit("Staff edited",name+" ("+(sid||"—")+")")}
@@ -1622,9 +1741,10 @@ function deleteStaff(id){
 }
 function sectionForm(id){
   if(!requireAdmin())return;
-  var sec=id?state.sections.find(function(x){return x.id===id}):{name:"",dutyHours:9};
+  var sec=id?state.sections.find(function(x){return x.id===id}):{name:"",dutyHours:9,branchId:currentBranch()};
   openModal("<h2>"+(id?"✏️ Edit Section":"➕ Add Section")+"</h2>"+
     '<label>Section name *</label><input id="fSecName" value="'+esc(sec.name)+'" placeholder="e.g. Cashiers">'+
+    '<label>Branch</label><select id="fSecBranch">'+branchOptionsHtml(sec.branchId||currentBranch(),false)+'</select>'+
     '<label>Total duty hours (applies to all staff in section)</label><input id="fSecDuty" type="number" min="0" step="0.5" value="'+sec.dutyHours+'">'+
     '<div style="height:16px"></div><div class="row"><button class="btn" onclick="saveSection(\''+(id||"")+'\')">Save Section</button>'+
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
@@ -1634,8 +1754,9 @@ function saveSection(id){
   var name=document.getElementById("fSecName").value.trim();
   var duty=Number(document.getElementById("fSecDuty").value);
   if(!name||!(duty>0)){alert("Enter section name and duty hours.");return}
-  if(id){var sec=state.sections.find(function(x){return x.id===id});sec.name=name;sec.dutyHours=duty;audit("Section edited",name+" "+duty+"h")}
-  else{state.sections.push({id:uid(),name:name,dutyHours:duty});audit("Section added",name+" "+duty+"h")}
+  var secBr=document.getElementById("fSecBranch").value;
+  if(id){var sec=state.sections.find(function(x){return x.id===id});sec.name=name;sec.dutyHours=duty;sec.branchId=secBr;audit("Section edited",name+" "+duty+"h — "+branchName(secBr))}
+  else{state.sections.push({id:uid(),name:name,dutyHours:duty,branchId:secBr});audit("Section added",name+" "+duty+"h — "+branchName(secBr))}
   save();closeModal();refreshFilters();renderAll();
 }
 function deleteSection(id){
@@ -1697,8 +1818,9 @@ async function createActionAccount(){
   if(!u){alert("Enter a username, e.g. csd.");return}
   if(pw.length<6){alert("Password must be at least 6 characters.");return}
   if(state.admins.some(function(a){return a.username.toLowerCase()===u})){alert("Username already exists. Choose another.");return}
-  state.admins.push({id:uid(),username:u,pass:await hashPw(pw),role:"action",mustChange:false});
-  audit("Staff Login created",u);save();renderAdmin();
+  var actBr=document.getElementById("actBranch")?document.getElementById("actBranch").value:currentBranch();
+  state.admins.push({id:uid(),username:u,pass:await hashPw(pw),role:"action",mustChange:false,branchId:actBr});
+  audit("Staff Login created",u+" — "+(actBr?branchName(actBr):"All branches"));save();renderAdmin();
   msg("appMsg","Staff Login created: "+u);
   showStaffLoginOnce(u,pw,"Staff Login created");
 }
