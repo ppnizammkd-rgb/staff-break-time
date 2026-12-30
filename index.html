@@ -857,7 +857,7 @@ function renderHome(){
     activityTypes().forEach(function(a){if((tt[a.id]||0)>allowanceForType(st.id,a.id,dk))over[a.id]++});
   });
   var now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
-  var idx=(today.getDay()+6)%7,col=idx+2,grid=(typeof scheduleGridForDate==="function")?scheduleGridForDate(today):null;
+  var idx=(today.getDay()+6)%7,col=idx+2,disp=(typeof scheduleDisplayGridForDate==="function")?scheduleDisplayGridForDate(today):null,grid=disp?disp.grid:null;
   var sc={duty:0,off:0,pending:0,sick:0,vacation:0,annual:0};
   if(grid)grid.slice(1).forEach(function(r){sc[schedStatus(r[col])]++});
   var todayKey=calDateKey(today);
@@ -873,7 +873,7 @@ function renderHome(){
   el.innerHTML='<div class="card homecard">'+
     '<div class="row" style="justify-content:space-between;align-items:center"><h2>🏠 Today — '+esc(SCHED_DAY_FULL[idx])+' '+esc(schedFmtDate(today))+'</h2><span class="meta">🏬 '+esc(branchName())+'</span></div>'+
     '<div style="margin-top:6px;font-weight:700">👥 On Duty Today: <b>'+active.length+'</b> • Available: <b>'+Math.max(0,active.length-outCount)+'</b></div>'+
-    (grid?"":'<div style="margin-top:10px;padding:12px;border:2px solid #d97706;background:#fffbeb;border-radius:10px"><b>⚠️ Schedule not updated for this week</b><div class="note" style="margin:4px 0 8px">Saved schedule is for week of '+esc(schedFmtDate(schedParseDate(scheduleWeekStart())||today))+'. This week starts '+esc(schedFmtDate(schedParseDate(currentScheduleWeekStart())))+'.</div><button class="btn amber" onclick="showSection(\'schedule\')">📅 Generate / Upload this week</button></div>')+
+
     (schedChips?'<div class="homechips">'+schedChips+'</div>':"")+
     '<div class="homechips">'+dutyChips+overChips+'</div>'+
     scheduleDayListHtml(today,null,null,{hideHeading:true,hideCounts:true})+
@@ -1050,7 +1050,7 @@ function scheduleWorkingIdsFor(day){
   if(typeof scheduleGridForDate!=="function"||typeof schedStatus!=="function")return null;
   var key=typeof day==="string"?day:dutyTodayKey();
   var d=new Date(key+"T12:00:00");if(isNaN(d))return null;
-  var grid=null;try{grid=scheduleGridForDate(d)}catch(e){return null}
+  var grid=null;try{var _disp=scheduleDisplayGridForDate(d);grid=_disp?_disp.grid:null}catch(e){return null}
   if(!grid||grid.length<2)return null;
   var col=((d.getDay()+6)%7)+2,ids=[];
   activeStaff().forEach(function(s){
@@ -1104,9 +1104,13 @@ function syncDutyRosterFromSchedule(weekStart){
 function setScheduleCellForStaffToday(s,value){
   var dk=dutyTodayKey(),d=new Date(dk+"T12:00:00");
   if(typeof scheduleEntryForDate!=="function")return false;
-  var entry=scheduleEntryForDate(d);
-  if(!entry)return false;
   var key=schedWeekKeyForDate(d),col=((d.getDay()+6)%7)+2;
+  var entry=scheduleEntryForDate(d);
+  if(!entry){
+    var latest=latestScheduleEntry();if(!latest)return false;
+    entry=JSON.parse(JSON.stringify(latest.entry));
+    entry.weekStart=key;entry.rows=normalizeScheduleRows(entry.rows,key);
+  }
   var grid=normalizeScheduleRows(entry.rows,key);
   var row=scheduleRowForStaff(grid,s);
   if(!row){
@@ -1139,7 +1143,7 @@ function addDutyStaffMatch(v){
 function todayScheduleStatusForStaff(s){
   try{
     if(typeof scheduleGridForDate!=="function")return "No schedule updated for today";
-    var d=new Date(dutyTodayKey()+"T12:00:00"),grid=scheduleGridForDate(d);
+    var d=new Date(dutyTodayKey()+"T12:00:00"),_disp=scheduleDisplayGridForDate(d),grid=_disp?_disp.grid:null;
     if(!grid||grid.length<2)return "No schedule updated for today";
     var row=scheduleRowForStaff(grid,s);
     if(!row)return "Not in today's schedule";
@@ -2303,6 +2307,141 @@ function loginChoice(){
 /* ---- Inline AI (inside each section): Generate -> verify big -> Save ---- */
 var aiDraft={notice:null,cash:null,cashUpload:null,schedule:null};
 var aiCmdText={notice:"",cash:"",schedule:""};
+/* ---- AI validation: read first, show errors, block Save until fixed ---- */
+function aiValList(items){return items.slice(0,20).map(function(x){return '<li>'+esc(x)+'</li>'}).join("")+(items.length>20?'<li>…and '+(items.length-20)+' more</li>':"")}
+function validationHtml(v){
+  if(!v)return "";
+  var h='<div style="margin:12px 0;padding:12px;border-radius:10px;border:2px solid '+(v.errors.length?"#c62828":v.warnings.length?"#d97706":"#2e7d32")+';background:'+(v.errors.length?"#fff1f1":v.warnings.length?"#fffbeb":"#eefaf0")+'">';
+  h+='<b>🤖 AI check: '+(v.errors.length?('❌ '+v.errors.length+' error(s) — fix these before Save'):v.warnings.length?('⚠️ '+v.warnings.length+' warning(s) — check, then Save'): '✅ No errors found')+'</b>';
+  if(v.errors.length)h+='<div style="color:#b71c1c;margin-top:6px"><b>Errors (Save blocked):</b><ul style="margin:4px 0 4px 20px;line-height:1.55">'+aiValList(v.errors)+'</ul></div>';
+  if(v.warnings.length)h+='<div style="color:#8a5a00;margin-top:6px"><b>Warnings:</b><ul style="margin:4px 0 4px 20px;line-height:1.55">'+aiValList(v.warnings)+'</ul></div>';
+  if(v.fixHtml)h+='<div class="row" style="margin-top:8px">'+v.fixHtml+'</div>';
+  return h+'</div>';
+}
+function aiMonthYear(label){
+  var t=String(label||"").toLowerCase(),months=["january","february","march","april","may","june","july","august","september","october","november","december"],mi=-1;
+  months.forEach(function(m,i){if(t.indexOf(m)>=0||t.indexOf(m.slice(0,3))>=0)mi=i});
+  var y=t.match(/20\d{2}/);return (mi>=0&&y)?{m:mi,y:+y[0]}:null;
+}
+function aiValidateCashRows(rows,month,parseIssues){
+  var errors=[],warnings=[];
+  rows=rows||[];
+  if(!rows.length)errors.push("No cash rows found.");
+  if(!String(month||"").trim())warnings.push("Month label is empty — type the month, e.g. December 2026.");
+  (parseIssues||[]).forEach(function(x){errors.push(x)});
+  var seen={},ids={},my=aiMonthYear(month);
+  var masterIds={};
+  (state.staff||[]).forEach(function(st){if(st.staffId){masterIds[String(st.staffId)]=(masterIds[String(st.staffId)]||0)+1}});
+  Object.keys(masterIds).forEach(function(id){if(masterIds[id]>1)errors.push("Duplicate Staff ID in staff list: "+id+" ("+masterIds[id]+" staff). Fix in Admin Panel.")});
+  rows.forEach(function(r,i){
+    var id=String(r.staffId==null?"":r.staffId).trim(),rowNo="Row "+(i+1);
+    if(!id)errors.push(rowNo+": Staff ID is empty.");
+    else{
+      ids[id]=true;
+      var st=(state.staff||[]).find(function(x){return String(x.staffId)===id});
+      if(!st)errors.push(rowNo+": Staff ID "+id+" not found in staff list (unknown staff).");
+      else if(!inCurrentBranch(st))errors.push(rowNo+": Staff ID "+id+" ("+st.name+") is in another branch ("+branchName(st.branchId)+").");
+      else if(st.active===false)warnings.push(rowNo+": "+st.name+" is inactive staff.");
+    }
+    var d=schedParseDate(r.date||"");
+    if(!String(r.date||"").trim())errors.push(rowNo+": Date is empty.");
+    else if(!d)errors.push(rowNo+": Date \""+r.date+"\" is not a correct date.");
+    else if(my&&(d.getMonth()!==my.m||d.getFullYear()!==my.y))errors.push(rowNo+": Date "+schedFmtDate(d)+" is outside month \""+month+"\". Check month label / file.");
+    if(r.amount===null||r.amount===undefined||isNaN(Number(r.amount)))errors.push(rowNo+": Difference amount is empty / not a number.");
+    else if(Number(r.amount)===0)warnings.push(rowNo+": Difference amount is 0.");
+    else if(Math.abs(Number(r.amount))>10000)warnings.push(rowNo+": Difference amount "+r.amount+" is very big — check decimal point.");
+    var key=id+"|"+String(r.date||"");
+    if(id&&r.date){if(seen[key])errors.push("Duplicate entry: Staff ID "+id+" on "+r.date+" appears more than once. Delete the extra row below.");seen[key]=true}
+  });
+  var cashiers=activeStaff().filter(function(st){return /cashier/i.test(sectionOf(st).name)});
+  var missing=cashiers.filter(function(st){return st.staffId&&!ids[String(st.staffId)]});
+  if(cashiers.length&&missing.length)warnings.push(missing.length+" cashier(s) have no cash rows: "+missing.slice(0,12).map(function(st){return st.name}).join(", ")+(missing.length>12?"…":""));
+  return {errors:errors,warnings:warnings};
+}
+function aiKnownScheduleCell(v){
+  var t=String(v==null?"":v).trim();
+  if(!t)return false;
+  if(/^(duty|present|work|working|on|off|week\s*off|day\s*off|wo|holiday|rest|pending(\s*off)?|vacation|sick(\s*leave)?|absent|leave|annual(\s*off|\s*leave)?)$/i.test(t))return true;
+  if(/\d{1,2}(:\d{2})?\s*(am|pm)?\s*(to|-|–)\s*\d{1,2}(:\d{2})?\s*(am|pm)?/i.test(t))return true;
+  if(/^\d{1,2}:\d{2}\s*(am|pm)?$/i.test(t))return true;
+  return false;
+}
+function aiNormSecName(v){return String(v||"").toLowerCase().replace(/s$/,"").trim()}
+function aiValidateScheduleRows(rows,weekStart,rawRows,opts){
+  opts=opts||{};var errors=[],warnings=[];
+  var wsDate=schedParseDate(weekStart||"");
+  if(!wsDate)errors.push("Week start date is missing / not correct.");
+  else{
+    if(calDateKey(schedMonday(wsDate))!==calDateKey(wsDate))warnings.push("Week start "+schedFmtDate(wsDate)+" is not Monday — it will be taken as week of "+schedFmtDate(schedMonday(wsDate))+".");
+    if(calDateKey(schedMonday(wsDate))!==currentScheduleWeekStart())warnings.push("This schedule is for week of "+schedFmtDate(schedMonday(wsDate))+", NOT current week ("+schedFmtDate(schedParseDate(currentScheduleWeekStart()))+"). Check the date before Save.");
+  }
+  if(opts.photoOnly){
+    warnings.push("Photo schedule: AI cannot read dates / staff / status inside the photo. Verify the photo and week date yourself before Save.");
+    if(rows&&rows.length>1)warnings.push("Old timetable rows are also attached ("+(rows.length-1)+" staff) — they may belong to an old week. Use photo only or upload Excel.");
+    return {errors:errors,warnings:warnings};
+  }
+  var grid=normalizeScheduleRows(rows||[],weekStart);
+  if(grid.length<2)errors.push("No staff rows found in schedule.");
+  /* raw file checks: dates, day columns, empty cells, unknown status */
+  if(rawRows&&rawRows.length){
+    var raw=stripScheduleIdCols(rawRows).filter(function(r){return r&&r.some(function(c){return String(c==null?"":c).trim()!==""})});
+    if(raw.length){
+      var head=raw[0].map(function(c){return String(c==null?"":c).trim()});
+      var dayCols={},datesSeen={};
+      head.forEach(function(c,i){
+        var dt=schedParseDate(c),di=schedDayIndex(c);
+        if(dt){
+          var key=calDateKey(dt);
+          if(datesSeen[key])errors.push("Duplicate date column: "+schedFmtDate(dt)+".");
+          datesSeen[key]=true;
+          if(di>=0&&di!==(dt.getDay()+6)%7)errors.push("Date/day mismatch: \""+c+"\" — "+schedFmtDate(dt)+" is "+SCHED_DAY_FULL[(dt.getDay()+6)%7]+", not "+SCHED_DAY_FULL[di]+".");
+          if(wsDate){var mon=schedMonday(wsDate),sun=new Date(mon);sun.setDate(mon.getDate()+6);
+            if(dt<mon||dt>sun)errors.push("Date "+schedFmtDate(dt)+" is outside selected week "+schedFmtDate(mon)+" – "+schedFmtDate(sun)+". Check week start / file dates.");}
+          dayCols[(dt.getDay()+6)%7]=i;
+        }else if(di>=0&&/monday|tuesday|wednesday|thursday|friday|saturday|sunday|\bmon\b|\btue\b|\bwed\b|\bthu\b|\bfri\b|\bsat\b|\bsun\b/i.test(c))dayCols[di]=i;
+      });
+      var nDays=Object.keys(dayCols).length;
+      if(nDays&&nDays<7)errors.push("Only "+nDays+" day column(s) found — missing: "+SCHED_DAY_FULL.filter(function(d,i){return !(i in dayCols)}).join(", ")+".");
+      if(!nDays&&raw.length>1&&raw[1].length<8)warnings.push("No day/date columns found in header — check file format (Staff, Section, Monday…Sunday).");
+      if(nDays){
+        raw.slice(1).forEach(function(r,ri){
+          var nm=String(r[0]==null?"":r[0]).trim();if(!nm)return;
+          Object.keys(dayCols).forEach(function(d){
+            var v=String(r[dayCols[d]]==null?"":r[dayCols[d]]).trim();
+            if(!v)errors.push("Empty cell: "+nm+" — "+SCHED_DAY_FULL[d]+" is blank.");
+            else if(!aiKnownScheduleCell(v))errors.push("Unknown status: "+nm+" — "+SCHED_DAY_FULL[d]+" = \""+v+"\". Use shift time / OFF / PENDING OFF / VACATION / SICK LEAVE / ABSENT / ANNUAL OFF.");
+          });
+        });
+      }
+    }
+  }
+  /* normalized grid checks */
+  var seen={},nameCount={},present={};
+  grid.slice(1).forEach(function(r){
+    var name=String(r[0]||"").trim(),sec=String(r[1]||"").trim(),key=name.toLowerCase()+"|"+aiNormSecName(sec);
+    if(!name){errors.push("A schedule row has empty staff name.");return}
+    if(seen[key])errors.push("Duplicate staff row: "+name+(sec?" ("+sec+")":"")+" appears more than once.");
+    seen[key]=true;nameCount[name.toLowerCase()]=(nameCount[name.toLowerCase()]||0)+1;
+    present[key]=true;present[name.toLowerCase()]=true;
+    for(var d=0;d<7;d++){
+      var v=String(r[d+2]==null?"":r[d+2]).trim();
+      if(!v)errors.push("Empty cell: "+name+" — "+SCHED_DAY_FULL[d]+" is blank.");
+      else if(!rawRows&&!aiKnownScheduleCell(v))errors.push("Unknown status: "+name+" — "+SCHED_DAY_FULL[d]+" = \""+v+"\".");
+    }
+    var matches=activeStaff().filter(function(st){return String(st.name).toLowerCase()===name.toLowerCase()});
+    if(!matches.length)errors.push("Unknown staff: \""+name+"\" is not in "+branchName()+" staff list. Check spelling or add staff in Admin Panel.");
+    else if(sec&&!matches.some(function(st){return aiNormSecName(sectionOf(st).name)===aiNormSecName(sec)}))
+      warnings.push("Section mismatch: "+name+" is in "+matches.map(function(st){return sectionOf(st).name}).join("/")+", schedule says "+sec+".");
+    if(!sec)warnings.push("No section for "+name+".");
+  });
+  Object.keys(nameCount).forEach(function(n){if(nameCount[n]>1)warnings.push("Duplicate name \""+n+"\" in different sections — check section is correct for each row.")});
+  var expected=activeStaff().filter(function(st){return !opts.sectionName||aiNormSecName(sectionOf(st).name)===aiNormSecName(opts.sectionName)});
+  var missing=expected.filter(function(st){return !present[String(st.name).toLowerCase()+"|"+aiNormSecName(sectionOf(st).name)]&&!present[String(st.name).toLowerCase()]});
+  if(expected.length&&missing.length)warnings.push(missing.length+" staff missing from schedule: "+missing.slice(0,15).map(function(st){return st.name}).join(", ")+(missing.length>15?"…":""));
+  return {errors:errors,warnings:warnings};
+}
+function aiDraftBlocked(d){return !!(d&&d.validation&&d.validation.errors&&d.validation.errors.length)}
+
 function inlineAiHtml(kind,placeholder){
   if(!canSupervisor())return "";
   var draft=aiDraft[kind];
@@ -2312,9 +2451,9 @@ function inlineAiHtml(kind,placeholder){
     '<button class="btn violet" onclick="generateInlineAi(\''+kind+'\')">Generate</button></div>';
   if(draft){
     h+='<div class="aiout" style="font-size:16px">'+draft.previewHtml+'</div>'+
-      '<div class="row" style="margin-top:10px"><button class="btn green" onclick="saveInlineAi(\''+kind+'\')">💾 Save</button>'+
+      '<div class="row" style="margin-top:10px"><button class="btn green" '+(aiDraftBlocked(draft)?'disabled style="opacity:.45" title="Fix AI errors first"':"")+' onclick="saveInlineAi(\''+kind+'\')">💾 Save</button>'+
       '<button class="btn ghost" onclick="discardInlineAi(\''+kind+'\')">Discard</button>'+
-      '<span class="note">Not saved yet — verify above, then Save.</span></div>';
+      '<span class="note">'+(aiDraftBlocked(draft)?'❌ Fix the AI errors above — Save is blocked.':'Not saved yet — verify above, then Save.')+'</span></div>';
   }
   return h+'</div>';
 }
@@ -2349,11 +2488,12 @@ function generateInlineAi(kind){
       return [id,st?st.name:"—",totals[id]];
     }).filter(function(r){return (!onlyShort||r[2]<0)&&(!onlyExcess||r[2]>0)});
     var grand=rows.reduce(function(a,r){return a+r[2]},0);
-    aiDraft.cash={month:cd.month,command:raw,rows:rows,grand:grand,
+    var cashVal=aiValidateCashRows(cd.rows,cd.month,[]);
+    aiDraft.cash={month:cd.month,command:raw,rows:rows,grand:grand,validation:cashVal,
       previewHtml:'<h3 style="margin-top:0">💵 Cash Difference Summary — '+esc(cd.month||"")+(onlyShort?" (Short only)":onlyExcess?" (Excess only)":"")+'</h3>'+
       '<div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Month Total</th><th>Type</th></tr>'+
       rows.map(function(r){return '<tr>'+(isMain()?'<td>'+esc(r[0])+'</td>':'')+'<td>'+esc(r[1])+'</td><td><b>'+fmtMoney(r[2])+'</b></td><td>'+(r[2]>0?"Excess":r[2]<0?"Short":"—")+'</td></tr>'}).join("")+
-      '</table></div><p style="margin-top:8px">Grand total: <b>'+fmtMoney(grand)+'</b> • '+rows.length+' staff</p>'};
+      '</table></div><p style="margin-top:8px">Grand total: <b>'+fmtMoney(grand)+'</b> • '+rows.length+' staff</p>'+validationHtml(cashVal)};
     renderCash();return;
   }
   if(kind==="schedule"){generateScheduleDraft(raw);return}
@@ -2361,6 +2501,9 @@ function generateInlineAi(kind){
 function saveInlineAi(kind){
   if(!requireSupervisor())return;
   var d=aiDraft[kind];if(!d)return;
+  if(kind==="cash")d.validation=aiValidateCashRows(cashData().rows,cashData().month,[]);
+  if(kind==="schedule")d.validation=aiValidateScheduleRows(d.rows||[],d.weekStart||"",d.rawRows||null,{photoOnly:!!d.photoOnly,sectionName:d.sectionName||""});
+  if(aiDraftBlocked(d)){alert("AI found "+d.validation.errors.length+" error(s). Fix them first — Save is blocked.\n\n"+d.validation.errors.slice(0,8).join("\n"));if(kind==="cash")renderCash();else if(kind==="schedule")renderSchedule();return}
   if(kind==="notice"){
     if(!Array.isArray(state.notices))state.notices=[];
     state.notices.unshift({id:uid(),title:d.title,text:d.text,date:d.date,by:me.username,createdAt:new Date().toISOString()});
@@ -2536,13 +2679,16 @@ function renderCash(){
     }
     if(aiDraft.cashUpload){
       var up=aiDraft.cashUpload;
+      if(!up.validation)up.validation=aiValidateCashRows(up.rows,up.month,up.parseIssues||[]);
       html+='<div class="aiout" style="font-size:16px"><h3 style="margin-top:0">Verify uploaded data — '+esc(up.month)+' ('+up.rows.length+' rows'+(up.skipped?", "+up.skipped+" skipped":"")+')</h3>'+
-        '<div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Date</th><th>Difference</th></tr>'+
-        up.rows.slice(0,200).map(function(r){var st3=state.staff.find(function(s){return String(s.staffId)===String(r.staffId)});return '<tr>'+(isMain()?'<td>'+esc(r.staffId)+'</td>':'')+'<td>'+esc(st3?st3.name:"—")+'</td><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td><b>'+fmtMoney(r.amount)+'</b></td></tr>'}).join("")+
+        validationHtml(up.validation)+
+        '<div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Date</th><th>Difference</th><th>Fix</th></tr>'+
+        up.rows.slice(0,200).map(function(r,ri){var st3=state.staff.find(function(s){return String(s.staffId)===String(r.staffId)});return '<tr>'+(isMain()?'<td>'+esc(r.staffId)+'</td>':'')+'<td>'+esc(st3?st3.name:"—")+'</td><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td><b>'+fmtMoney(r.amount)+'</b></td><td><button class="btn red sm" onclick="deleteCashDraftRow('+ri+')">Delete row</button></td></tr>'}).join("")+
         '</table></div>'+(up.rows.length>200?'<p class="note">Showing first 200 rows.</p>':"")+'</div>'+
-        '<div class="row" style="margin-top:10px"><button class="btn green" onclick="saveCashUpload()">💾 Save</button>'+
+        '<div class="row" style="margin-top:10px"><button class="btn green" '+(aiDraftBlocked(up)?'disabled style="opacity:.45" title="Fix AI errors first"':"")+' onclick="saveCashUpload()">💾 Save</button>'+
         '<button class="btn ghost" onclick="aiDraft.cashUpload=null;renderCash()">Discard</button>'+
-        '<span class="note">Not saved yet — verify above, then Save.</span></div>';
+        ((up.parseIssues&&up.parseIssues.length)?'<button class="btn amber" onclick="aiDraft.cashUpload.parseIssues=[];aiDraft.cashUpload.skipped=0;aiDraft.cashUpload.validation=null;renderCash()">Remove skipped rows &amp; re-check</button>':"")+
+        '<span class="note">'+(aiDraftBlocked(up)?'❌ Fix the AI errors above — Save is blocked. Delete wrong rows or fix the file and upload again.':'Not saved yet — verify above, then Save.')+'</span></div>';
     }
     if(cd.summary&&Array.isArray(cd.summary.rows)){
       html+='<h3>Saved AI Summary — '+esc(cd.summary.month||"")+'</h3><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Month Total</th></tr>'+
@@ -2554,9 +2700,15 @@ function renderCash(){
   }
   el.innerHTML=html;
 }
+function deleteCashDraftRow(i){
+  if(!aiDraft.cashUpload)return;
+  aiDraft.cashUpload.rows.splice(i,1);aiDraft.cashUpload.validation=null;renderCash();
+}
 function saveCashUpload(){
   if(!requireSupervisor())return;
   var up=aiDraft.cashUpload;if(!up)return;
+  up.validation=aiValidateCashRows(up.rows,up.month,up.parseIssues||[]);
+  if(aiDraftBlocked(up)){alert("AI found "+up.validation.errors.length+" error(s). Fix them first — Save is blocked.\n\n"+up.validation.errors.slice(0,8).join("\n"));renderCash();return}
   state.cashDiff={month:up.month,rows:up.rows,uploadedAt:new Date().toISOString(),by:me.username};
   cashLookupResult=null;aiDraft.cashUpload=null;aiDraft.cash=null;
   audit("Cash difference uploaded",up.month+" — "+up.rows.length+" rows");
@@ -2586,7 +2738,7 @@ function uploadCashDiff(){
   msg("cashAdminMsg","Reading file...");
   readSpreadsheetFile(f,function(err,sheets){
     if(err){msg("cashAdminMsg",err.message,"alert");return}
-    var rows=[],skipped=0;
+    var rows=[],skipped=0,parseIssues=[];
     sheets.forEach(function(sh){
       var data=sh.rows||[];if(!data.length)return;
       var hi=-1,idC=-1,dateC=-1,amtC=-1;
@@ -2602,14 +2754,20 @@ function uploadCashDiff(){
       for(var r=start;r<data.length;r++){
         var sid=String(data[r][idC]==null?"":data[r][idC]).trim().replace(/\.0$/,"");
         var amt=cellAmount(data[r][amtC]);
-        if(!sid||amt===null){if(sid||data[r][amtC])skipped++;continue}
-        rows.push({staffId:sid,date:dateC>=0?cellDateKey(data[r][dateC]):"",amount:amt});
+        var rawDate=dateC>=0?data[r][dateC]:"";
+        if(!sid&&amt===null&&!String(rawDate==null?"":rawDate).trim())continue;
+        if(!sid||amt===null||(dateC>=0&&!String(rawDate==null?"":rawDate).trim())){
+          skipped++;
+          parseIssues.push("Skipped file row "+(r+1)+" ("+sh.sheet+"): "+(!sid?"Staff ID empty":amt===null?"Difference amount empty / not a number":"Date empty")+". Fix the file, or remove skipped rows in preview.");
+          continue;
+        }
+        rows.push({staffId:sid,date:dateC>=0?cellDateKey(rawDate):"",amount:amt});
       }
     });
     if(!rows.length){msg("cashAdminMsg","No rows found. Check columns: Staff ID, Date, Difference amount.","alert");return}
-    aiDraft.cashUpload={month:month||"Current month",rows:rows,skipped:skipped};
+    aiDraft.cashUpload={month:month||"Current month",rows:rows,skipped:skipped,parseIssues:parseIssues,validation:aiValidateCashRows(rows,month||"Current month",parseIssues)};
     renderCash();
-    msg("appMsg","Preview generated: "+rows.length+" rows. Verify the table, then click Save.");
+    msg("appMsg","Preview generated: "+rows.length+" rows. AI check: "+aiDraft.cashUpload.validation.errors.length+" error(s), "+aiDraft.cashUpload.validation.warnings.length+" warning(s). Fix errors, then Save.");
   });
 }
 function deleteCashDiff(){
@@ -2694,6 +2852,26 @@ function scheduleGridForDate(d){
   var e=scheduleEntryForDate(d);
   return e?normalizeScheduleRows(e.rows,schedWeekKeyForDate(d)):null;
 }
+function latestScheduleEntry(){
+  var map=schedulesMap(),keys=Object.keys(map).filter(function(k){return map[k]&&Array.isArray(map[k].rows)&&map[k].rows.length}).sort();
+  if(keys.length)return {weekStart:keys[keys.length-1],entry:map[keys[keys.length-1]]};
+  var sd=scheduleData();
+  if(sd.rows&&sd.rows.length)return {weekStart:scheduleWeekStart(),entry:sd};
+  return null;
+}
+/* Schedule must always show: exact week, else latest saved pattern by weekday. */
+function scheduleDisplayGridForDate(d){
+  var exact=scheduleGridForDate(d);
+  if(exact)return {grid:exact,weekStart:schedWeekKeyForDate(d),fallback:false};
+  var latest=latestScheduleEntry();
+  if(!latest)return null;
+  return {grid:normalizeScheduleRows(latest.entry.rows,latest.weekStart),weekStart:latest.weekStart,fallback:true};
+}
+function scheduleFallbackBanner(weekStart){
+  return '<div style="margin:10px 0;padding:12px;border:2px solid #d97706;background:#fffbeb;border-radius:10px;text-align:center"><b>⚠️ Latest saved schedule (week of '+esc(schedFmtDate(schedParseDate(weekStart)))+') — this week not updated</b>'+
+    '<div class="note" style="margin:4px 0 8px">Showing the latest saved pattern for this day. It is not blank — update this week when ready.</div>'+
+    (canSupervisor()?'<button class="btn amber sm" onclick="showSection(\'schedule\')">📅 Generate / Upload this week</button>':"")+'</div>';
+}
 var schedRangeFrom="",schedRangeTo="",schedRangeActive=false,schedRangeZoom=1;
 var schedViewDate=""; /* empty = today (default view) */
 function schedViewDateObj(){
@@ -2730,8 +2908,8 @@ function scheduleDayListHtml(dateObj,rangeFrom,rangeTo,opts){opts=opts||{};
   var vd=dateObj?new Date(dateObj.getFullYear(),dateObj.getMonth(),dateObj.getDate()):schedViewDateObj();
   var idx=(vd.getDay()+6)%7,col=idx+2,lastSec=null;
   var heading=SCHED_DAY_FULL[idx]+" "+schedFmtDate(vd);
-  var grid=scheduleGridForDate(vd);
-  if(!grid)return '<div class="schedday">'+(opts.hideHeading?"":'<div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(heading)+'</div>')+'<p class="note" style="text-align:center">Schedule not updated for this date.</p></div>';
+  var disp=scheduleDisplayGridForDate(vd),grid=disp?disp.grid:null;
+  if(!grid)return '<div class="schedday">'+(opts.hideHeading?"":'<div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(heading)+'</div>')+'<p class="note" style="text-align:center">No schedule saved yet.'+(canSupervisor()?" Generate or upload a schedule — after that it will always show here.":"")+'</p>'+(canSupervisor()?'<div class="row" style="justify-content:center"><button class="btn amber sm" onclick="showSection(\'schedule\')">📅 Generate / Upload schedule</button></div>':"")+'</div>';
   var counts={duty:0,off:0,pending:0,sick:0,vacation:0,annual:0};
   grid.slice(1).forEach(function(r){counts[schedStatus(r[col])]++});
   var fromKey=rangeFrom||calDateKey(vd),toKey=rangeTo||calDateKey(vd);
@@ -2742,16 +2920,16 @@ function scheduleDayListHtml(dateObj,rangeFrom,rangeTo,opts){opts=opts||{};
     if(r[1]&&r[1]!==lastSec){lastSec=r[1];band='<tr class="secband"><td colspan="2" style="background:#123a7a;color:#fff;font-weight:800">'+esc(r[1].toUpperCase())+'</td></tr>'}
     return band+'<tr><td><b>'+esc(r[0])+'</b></td><td class="st-'+schedStatus(r[col])+'" style="text-align:center;font-weight:700">'+esc(r[col])+'</td></tr>';
   }).join("");
-  return '<div class="schedday">'+(opts.hideHeading?"":'<div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(heading)+'</div>')+(opts.hideCounts?"":'<div class="schedcounts">'+chips+'</div>')+
+  return '<div class="schedday">'+(opts.hideHeading?"":'<div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(heading)+'</div>')+(disp.fallback?scheduleFallbackBanner(disp.weekStart):"")+(opts.hideCounts?"":'<div class="schedcounts">'+chips+'</div>')+
     '<div class="tblwrap"><table><tr><th>Staff</th><th style="text-align:center">'+esc(SCHED_DAY_FULL[idx])+'</th></tr>'+rows+'</table></div></div>';
 }
 function showScheduleStatusList(status,fromKey,toKey){
   var from=schedParseDate(fromKey||"")||schedViewDateObj(),to=schedParseDate(toKey||"")||from;
   if(to<from){var t=from;from=to;to=t}
-  var found=[],gridCache={};
+  var found=[],gridCache={},fallbackWeek="";
   for(var d=new Date(from);d<=to;d.setDate(d.getDate()+1)){
     var key=schedWeekKeyForDate(d);
-    if(!(key in gridCache))gridCache[key]=scheduleGridForDate(d);
+    if(!(key in gridCache)){var _disp=scheduleDisplayGridForDate(d);gridCache[key]=_disp?_disp.grid:null;if(_disp&&_disp.fallback)fallbackWeek=_disp.weekStart}
     var grid=gridCache[key];if(!grid)continue;
     var col=((d.getDay()+6)%7)+2,ds=new Date(d);
     grid.slice(1).forEach(function(r){
@@ -2762,7 +2940,7 @@ function showScheduleStatusList(status,fromKey,toKey){
   var body=found.length?'<div class="tblwrap"><table><tr><th>Staff</th><th>Section</th><th>Date</th><th>Status</th></tr>'+
     found.map(function(x){return '<tr><td><b>'+esc(x.name)+'</b></td><td>'+esc(x.sec)+'</td><td>'+esc(SCHED_DAY_FULL[(x.date.getDay()+6)%7]+" "+schedFmtDate(x.date))+'</td><td class="st-'+status+'" style="text-align:center;font-weight:700">'+esc(x.value)+'</td></tr>'}).join("")+'</table></div>'
     :'<p class="note">No staff in this category for the selected date(s).</p>';
-  openModal('<h2>'+esc(SCHED_STATUS_LABEL[status]||status)+' — '+found.length+'</h2><p class="note">'+esc(rangeLabel)+'</p>'+body+
+  openModal('<h2>'+esc(SCHED_STATUS_LABEL[status]||status)+' — '+found.length+'</h2><p class="note">'+esc(rangeLabel)+'</p>'+(fallbackWeek?scheduleFallbackBanner(fallbackWeek):"")+body+
     '<div class="row" style="margin-top:12px;justify-content:center"><button class="btn ghost" onclick="closeModal()">Close</button></div>');
 }
 function scheduleRangeHtml(){
@@ -2783,10 +2961,10 @@ function scheduleRangeHtml(){
 function scheduleRangeData(fromKey,toKey){
   var from=schedParseDate(fromKey),to=schedParseDate(toKey),dates=[],staff=[],byKey={},counts={duty:0,off:0,pending:0,sick:0,vacation:0,annual:0};
   for(var d=new Date(from);d<=to;d.setDate(d.getDate()+1))dates.push(new Date(d));
-  var gridCache={};
+  var gridCache={},fallbackWeeks={};
   dates.forEach(function(dt,di){
     var wk=schedWeekKeyForDate(dt);
-    if(!(wk in gridCache))gridCache[wk]=scheduleGridForDate(dt);
+    if(!(wk in gridCache)){var _d=scheduleDisplayGridForDate(dt);gridCache[wk]=_d?_d.grid:null;if(_d&&_d.fallback)fallbackWeeks[_d.weekStart]=true}
     var grid=gridCache[wk];if(!grid)return;
     var col=((dt.getDay()+6)%7)+2;
     grid.slice(1).forEach(function(r){
@@ -2795,7 +2973,7 @@ function scheduleRangeData(fromKey,toKey){
       byKey[key].cells[di]=r[col];counts[schedStatus(r[col])]++;
     });
   });
-  return{from:from,to:to,dates:dates,staff:staff,counts:counts};
+  return{from:from,to:to,dates:dates,staff:staff,counts:counts,fallbackWeeks:Object.keys(fallbackWeeks).sort()};
 }
 function scheduleRangeWideTableHtml(fromKey,toKey,zoom){
   var data=scheduleRangeData(fromKey,toKey),lastSec=null;
@@ -2817,6 +2995,7 @@ function scheduleRangeWideHtml(fromKey,toKey){
   var chips=[["duty","🟢 Working"],["off","🟡 Week Off"],["pending","🟠 Pending Off"],["sick","🔴 Sick/Absent"],["vacation","🔵 Vacation"],["annual","🟢 Annual Off"]]
     .map(function(c){return '<button type="button" title="Click to see who" onclick="showScheduleStatusList(\''+c[0]+'\',\''+fromKey+'\',\''+toKey+'\')">'+c[1]+': '+data.counts[c[0]]+'</button>'}).join("");
   return '<div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(schedFmtDate(data.from))+' – '+esc(schedFmtDate(data.to))+'</div>'+
+    (data.fallbackWeeks&&data.fallbackWeeks.length?scheduleFallbackBanner(data.fallbackWeeks[data.fallbackWeeks.length-1]):"")+
     '<div class="schedcounts">'+chips+'</div>'+
     '<div class="schedzoom"><button class="btn ghost sm" onclick="schedRangeZoom=Math.max(0.6,schedRangeZoom-0.15);renderSchedule()">− Zoom</button>'+
     '<span class="note">'+Math.round(schedRangeZoom*100)+'%</span>'+
@@ -2894,13 +3073,9 @@ function showScheduleRange(){
   if(!f||!t){alert("Select from date and to date.");return}
   if(t<f){alert("To date must be after from date.");return}
   if(Math.round((t-f)/86400000)>30){alert("Please select maximum 31 days.");return}
-  var missing=[];
-  for(var d=new Date(f);d<=t;d.setDate(d.getDate()+1)){
-    if(!scheduleEntryForDate(d))missing.push(SCHED_DAY_FULL[(d.getDay()+6)%7]+" "+schedFmtDate(d));
-  }
-  if(missing.length){
+  if(!latestScheduleEntry()){
     schedRangeActive=false;
-    alert("Schedule not updated for: "+missing.join(", "));
+    alert("No schedule saved yet. Generate or upload a schedule first.");
     renderSchedule();return;
   }
   schedRangeFrom=calDateKey(f);schedRangeTo=calDateKey(t);schedRangeActive=true;
@@ -3071,9 +3246,14 @@ function renderSchedule(){
   }
   el.innerHTML=html;
 }
-function scheduleDraftPreview(title,imageDataUrl,rows){
-  var grid=normalizeScheduleRows(rows||[]);
-  var h='<h3 style="margin-top:0">📅 Verify Schedule — '+esc(title)+'</h3>';
+function scheduleDraftPreview(title,imageDataUrl,rows,weekStart,rawRows,opts){
+  opts=opts||{};
+  var grid=normalizeScheduleRows(rows||[],weekStart);
+  var val=aiValidateScheduleRows(rows||[],weekStart||"",rawRows||null,opts);
+  if(aiDraft.schedule&&aiDraft.schedule.title===title)aiDraft.schedule.validation=val;
+  var h='<h3 style="margin-top:0">📅 Verify Schedule — '+esc(title)+'</h3>'+validationHtml(val)+
+    '<div class="row" style="margin:8px 0"><button class="btn amber sm" onclick="openScheduleDraftCellEdit()">✏️ Fix cells in preview</button>'+
+    (opts.photoOnly&&rows&&rows.length?'<button class="btn ghost sm" onclick="fixScheduleDraftPhotoOnly()">Use photo only (clear old rows)</button>':"")+'</div>';
   if(rows&&rows.length){
     h+='<img src="'+scheduleTimetableDataUrl(rows,title)+'" alt="Schedule timetable preview" style="display:block;max-width:100%;width:auto;height:auto;margin:0 auto 10px;border:1px solid var(--line);border-radius:8px">';
     h+='<p class="note">Day timetable image — '+(grid.length-1)+' staff. After Save, tap ✏️ Edit Cells to change any day (shift time / OFF / PENDING OFF / VACATION / SICK LEAVE / ANNUAL OFF).</p>';
@@ -3097,23 +3277,40 @@ function scheduleEditGridHtml(grid){
   }).join("")+'</table></div>'+
   '<p class="note" style="margin-top:8px">Tap a day cell to choose OFF / PENDING OFF / VACATION / SICK LEAVE / ANNUAL OFF or type shift time. Then Save.</p>';
 }
-var schedEditWeekStart="";
+var schedEditWeekStart="",schedEditDraft=false;
+function openScheduleDraftCellEdit(){
+  if(!requireSupervisor())return;
+  var d=aiDraft.schedule;if(!d)return;
+  schedEditDraft=true;
+  schedEditWeekStart=d.weekStart||currentScheduleWeekStart();
+  schedEditGrid=normalizeScheduleRows(d.rows||[],schedEditWeekStart);
+  renderScheduleCellEdit();
+}
+function fixScheduleDraftPhotoOnly(){
+  var d=aiDraft.schedule;if(!d)return;
+  d.rows=[];d.rawRows=null;
+  d.previewHtml=scheduleDraftPreview(d.title,d.imageDataUrl,[],d.weekStart,null,{photoOnly:true});
+  renderSchedule();
+}
 function openScheduleCellEdit(){
   if(!requireSupervisor())return;
   if(!scheduleHasGrid()){alert("No timetable schedule yet. Generate or upload Excel first.");return}
+  schedEditDraft=false;
   schedEditWeekStart=scheduleWeekStart();
   schedEditGrid=normalizeScheduleRows(scheduleRows(),schedEditWeekStart);
   renderScheduleCellEdit();
 }
 function renderScheduleCellEdit(){
   var sd=scheduleData();
+  var val=aiValidateScheduleRows(schedEditGrid||[],schedEditWeekStart||"",null,{});
   openModal('<h2>✏️ Edit Schedule'+(sd.title?" — "+esc(sd.title):"")+'</h2>'+
     '<label>Week start (Monday)</label><input type="date" value="'+esc(schedEditWeekStart||scheduleWeekStart())+'" onchange="schedEditWeekStart=calDateKey(schedMonday(schedParseDate(this.value)||new Date()));schedEditGrid[0]=schedHeader(schedEditWeekStart);renderScheduleCellEdit()">'+
+    validationHtml(val)+
     scheduleEditGridHtml(schedEditGrid)+
     '<div class="row" style="margin-top:12px;justify-content:center">'+
-    '<button class="btn green" onclick="saveScheduleCellEdit()">💾 Save Schedule</button>'+
-    '<button class="btn red" onclick="deleteSchedule()">🗑 Remove Schedule</button>'+
-    '<button class="btn ghost" onclick="schedEditGrid=null;closeModal()">Cancel</button></div>');
+    '<button class="btn green" '+(val.errors.length?'disabled style="opacity:.45" title="Fix AI errors first"':"")+' onclick="saveScheduleCellEdit()">💾 '+(schedEditDraft?"Save to Preview":"Save Schedule")+'</button>'+
+    (schedEditDraft?"":'<button class="btn red" onclick="deleteSchedule()">🗑 Remove Schedule</button>')+
+    '<button class="btn ghost" onclick="schedEditGrid=null;schedEditDraft=false;closeModal()">Cancel</button></div>');
   document.getElementById("modalBox").classList.add("wide");
 }
 var schedCellPos=null;
@@ -3150,6 +3347,17 @@ function updateScheduleWeekStart(v){
 }
 function saveScheduleCellEdit(){
   if(!requireSupervisor()||!schedEditGrid)return;
+  var val=aiValidateScheduleRows(schedEditGrid,schedEditWeekStart||"",null,{});
+  if(val.errors.length){alert("AI found "+val.errors.length+" error(s). Fix them first — Save is blocked.\n\n"+val.errors.slice(0,8).join("\n"));renderScheduleCellEdit();return}
+  if(schedEditDraft){
+    var d=aiDraft.schedule;
+    if(d){d.rows=schedEditGrid;d.weekStart=schedEditWeekStart;d.rawRows=null;d.photoOnly=false;
+      d.previewHtml=scheduleDraftPreview(d.title,d.imageDataUrl,d.rows,d.weekStart,null,{sectionName:d.sectionName||""});}
+    schedEditGrid=null;schedEditDraft=false;schedImgCache={key:"",url:""};
+    closeModal();renderSchedule();
+    msg("appMsg","Preview fixed. AI check again above, then click Save.");
+    return;
+  }
   state.schedule.rows=schedEditGrid;state.schedule.weekStart=schedEditWeekStart||scheduleWeekStart();
   state.schedule.updatedAt=new Date().toISOString();state.schedule.by=me.username;syncScheduleEntry(state.schedule);syncDutyRosterFromSchedule(state.schedule.weekStart);
   schedEditGrid=null;schedImgCache={key:"",url:""};
@@ -3168,9 +3376,11 @@ function uploadSchedule(){
       if(err){msg("schedMsg",err.message,"alert");return}
       var rows=scheduleRows();
       var wsEl=document.getElementById("schedWeekStart");
-      aiDraft.schedule={title:title,imageDataUrl:dataUrl,rows:rows,weekStart:(wsEl&&wsEl.value?calDateKey(schedMonday(schedParseDate(wsEl.value)||new Date())):currentScheduleWeekStart()),previewHtml:scheduleDraftPreview(title,dataUrl,rows)};
+      var pws=(wsEl&&wsEl.value?calDateKey(schedMonday(schedParseDate(wsEl.value)||new Date())):currentScheduleWeekStart());
+      aiDraft.schedule={title:title,imageDataUrl:dataUrl,rows:rows,weekStart:pws,photoOnly:true,previewHtml:""};
+      aiDraft.schedule.previewHtml=scheduleDraftPreview(title,dataUrl,rows,pws,null,{photoOnly:true});
       renderSchedule();
-      msg("appMsg","Schedule photo preview generated. Verify it, then click Save.");
+      msg("appMsg","Schedule photo preview generated. AI cannot read the photo — verify week date and photo, then Save.");
     });
     return;
   }
@@ -3183,10 +3393,14 @@ function uploadSchedule(){
       if(cells.some(function(c){return c!==""}))rows.push(cells);
     })});
     if(!rows.length){msg("schedMsg","No schedule rows found in file.","alert");return}
-    var ws=schedWeekStartFromRows(rows)||(document.getElementById("schedWeekStart")?document.getElementById("schedWeekStart").value:"");rows=normalizeScheduleRows(rows,ws);
-    aiDraft.schedule={title:title,imageDataUrl:"",rows:rows,weekStart:ws,previewHtml:scheduleDraftPreview(title,"",rows)};
+    var rawRows=rows;
+    var ws=schedWeekStartFromRows(rows)||(document.getElementById("schedWeekStart")?document.getElementById("schedWeekStart").value:"");
+    ws=calDateKey(schedMonday(schedParseDate(ws)||new Date()));
+    rows=normalizeScheduleRows(rows,ws);
+    aiDraft.schedule={title:title,imageDataUrl:"",rows:rows,weekStart:ws,rawRows:rawRows,previewHtml:""};
+    aiDraft.schedule.previewHtml=scheduleDraftPreview(title,"",rows,ws,rawRows,{});
     renderSchedule();
-    msg("appMsg","Schedule preview generated: "+rows.length+" rows. Verify the table, then click Save.");
+    msg("appMsg","Schedule preview generated. AI check: "+aiDraft.schedule.validation.errors.length+" error(s), "+aiDraft.schedule.validation.warnings.length+" warning(s). Fix errors, then Save.");
   });
 }
 function deleteSchedule(){
@@ -3215,9 +3429,10 @@ function generateScheduleDraft(raw){
     rows.push([s.name,sectionOf(s).name].concat(cells));
   });
   var title=(sec?sec.name+" ":"")+"Weekly Schedule";
-  aiDraft.schedule={title:title,imageDataUrl:"",rows:rows,weekStart:ws,previewHtml:scheduleDraftPreview(title,"",rows)};
+  aiDraft.schedule={title:title,imageDataUrl:"",rows:rows,weekStart:ws,sectionName:sec?sec.name:"",previewHtml:""};
+  aiDraft.schedule.previewHtml=scheduleDraftPreview(title,"",rows,ws,null,{sectionName:sec?sec.name:""});
   renderSchedule();
-  msg("appMsg","Schedule generated for "+(rows.length-1)+" staff. Verify the table, then click Save.");
+  msg("appMsg","Schedule generated for "+(rows.length-1)+" staff. AI check: "+aiDraft.schedule.validation.errors.length+" error(s), "+aiDraft.schedule.validation.warnings.length+" warning(s). Fix errors, then Save.");
 }
 function runScheduleAi(){generateInlineAi("schedule")}
 function scheduleText(){
