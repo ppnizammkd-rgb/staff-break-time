@@ -1067,7 +1067,7 @@ async function doLogin(){
 }
 function logout(){
   me=null;clearSession();pendingLoginKind="admin";
-  try{cashLookupResult=null}catch(e){}
+  try{cashLookupResult=null;myCashDateFrom="";myCashDateTo="";myCashSingleDate=""}catch(e){}
   rosterDraft=null;rosterExpanded=null;currentTimeTab="dashboard";currentSection="home";
   document.body.classList.remove("csmode","menuopen");
   ["searchBox","rStaffSearch","mStaffSearch"].forEach(function(id){var el=document.getElementById(id);if(el)el.value=""});
@@ -1387,24 +1387,72 @@ function myMonthRange(){
   var now=new Date(),first=new Date(now.getFullYear(),now.getMonth(),1),last=new Date(now.getFullYear(),now.getMonth()+1,0);
   return {from:calDateKey(first),to:calDateKey(last),label:first.toLocaleDateString("en-GB",{month:"long",year:"numeric"})};
 }
+var myCashDateFrom="",myCashDateTo="",myCashSingleDate="";
 function myCashRows(){
   var my=myStaff();if(!my)return [];
-  return cashData().rows.filter(function(r){return cashNormId(r.staffId)===cashNormId(my.staffId)})
-    .slice().sort(function(a,b){return String(a.date).localeCompare(String(b.date))});
+  /* Saved rows are keyed by Staff ID; also accept the internal staff
+     record id / login username so older saved rows still match. */
+  var keys={};
+  [my.staffId,my.id,(typeof me!=="undefined"&&me)?me.username:""].forEach(function(v){
+    var k=cashNormId(v);if(k)keys[k]=true;
+  });
+  return cashData().rows.filter(function(r){return !!keys[cashNormId(r.staffId)]})
+    .map(function(r){
+      var d=cashParseDateCell(r.date||"")||String(r.date||"").slice(0,10);
+      var amt=(r.amount===null||r.amount===undefined||r.amount===""||isNaN(Number(r.amount)))
+        ?((cashComp(r.cash)||0)+(cashComp(r.visa)||0)):Number(r.amount);
+      return {staffId:r.staffId,date:d,amount:amt,cash:r.cash,visa:r.visa};
+    })
+    .sort(function(a,b){return String(a.date).localeCompare(String(b.date))});
 }
+function setMyCashDateFilter(){
+  var f=document.getElementById("myCashFrom"),t=document.getElementById("myCashTo"),one=document.getElementById("myCashOneDate");
+  myCashDateFrom=f?f.value:"";myCashDateTo=t?t.value:"";myCashSingleDate=one?one.value:"";
+  if(myCashDateFrom&&myCashDateTo&&myCashDateFrom>myCashDateTo){var x=myCashDateFrom;myCashDateFrom=myCashDateTo;myCashDateTo=x}
+  renderCash();
+}
+function clearMyCashDateFilter(){myCashDateFrom="";myCashDateTo="";myCashSingleDate="";renderCash()}
 function myCashHtml(){
   var my=myStaff();if(!my)return '<div class="card"><p class="note">Staff record not found. Ask Admin.</p></div>';
-  var rows=myCashRows(),t=cashRowTotals(rows),cd=cashData();
+  var allRows=myCashRows(),monthT=cashRowTotals(allRows),cd=cashData();
+  var dates=[];allRows.forEach(function(r){if(/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&dates.indexOf(r.date)<0)dates.push(r.date)});
+  dates.sort();
+  var rows=allRows.filter(function(r){
+    if(myCashSingleDate)return r.date===myCashSingleDate;
+    if(myCashDateFrom&&r.date<myCashDateFrom)return false;
+    if(myCashDateTo&&r.date>myCashDateTo)return false;
+    return true;
+  });
+  var t=cashRowTotals(rows);
   var label=t.net>0?"Excess":t.net<0?"Short":"No difference";
+  var filtered=!!(myCashSingleDate||myCashDateFrom||myCashDateTo);
+  var rangeLabel=myCashSingleDate?fmtDutyDateKey(myCashSingleDate)
+    :(myCashDateFrom||myCashDateTo)?((myCashDateFrom?fmtDutyDateKey(myCashDateFrom):"Start")+" to "+(myCashDateTo?fmtDutyDateKey(myCashDateTo):"End"))
+    :"All days";
+  var filterHtml='<div style="background:#eef4ff;border:1px solid #c9dcff;border-radius:12px;padding:12px;margin:12px 0">'+
+    '<b>📅 Select date</b>'+
+    '<div class="row" style="align-items:end;margin-top:8px">'+
+      '<div style="flex:1 1 160px"><label>One day</label><select id="myCashOneDate" onchange="setMyCashDateFilter()">'+
+        '<option value="">All days</option>'+
+        dates.map(function(d){return '<option value="'+esc(d)+'"'+(d===myCashSingleDate?" selected":"")+'>'+esc(fmtDutyDateKey(d))+'</option>'}).join("")+
+      '</select></div>'+
+      '<div style="flex:1 1 140px"><label>From date</label><input id="myCashFrom" type="date" value="'+esc(myCashDateFrom)+'"'+(dates.length?' min="'+esc(dates[0])+'" max="'+esc(dates[dates.length-1])+'"':"")+' onchange="document.getElementById(\'myCashOneDate\').value=\'\';setMyCashDateFilter()"></div>'+
+      '<div style="flex:1 1 140px"><label>To date</label><input id="myCashTo" type="date" value="'+esc(myCashDateTo)+'"'+(dates.length?' min="'+esc(dates[0])+'" max="'+esc(dates[dates.length-1])+'"':"")+' onchange="document.getElementById(\'myCashOneDate\').value=\'\';setMyCashDateFilter()"></div>'+
+      (filtered?'<button class="btn ghost" onclick="clearMyCashDateFilter()">Show All Days</button>':"")+
+    '</div><p class="note" style="margin:8px 0 0">Showing: <b>'+esc(rangeLabel)+'</b> • '+rows.length+' day(s)</p></div>';
   return '<div class="card"><h2>💵 My Cash Card Difference'+(cd.month?" — "+esc(cd.month):"")+'</h2>'+
     '<p class="note"><b>'+esc(my.name)+'</b> — only your own difference is shown.</p>'+
+    (allRows.length?filterHtml:"")+
     (rows.length?
-      '<div class="ok" style="text-align:center;font-size:18px">Total Net Difference<br><b style="font-size:34px">'+fmtMoney(t.net)+'</b> '+label+
-      '<br><span class="note">Cash Difference: <b>'+(t.hasCash?fmtMoney(t.cash):"—")+'</b> • Visa/Card Difference: <b>'+(t.hasVisa?fmtMoney(t.visa):"—")+'</b></span></div>'+
+      '<div class="ok" style="text-align:center;font-size:18px">'+(filtered?"Selected Total Net Difference":"Total Net Difference")+'<br><b style="font-size:34px">'+fmtMoney(t.net)+'</b> '+label+
+      '<br><span class="note">Cash Difference: <b>'+(t.hasCash?fmtMoney(t.cash):"—")+'</b> • Visa/Card Difference: <b>'+(t.hasVisa?fmtMoney(t.visa):"—")+'</b></span>'+
+      (filtered?'<br><span class="note">Month Total Net: <b>'+fmtMoney(monthT.net)+'</b> • Cash: <b>'+(monthT.hasCash?fmtMoney(monthT.cash):"—")+'</b> • Visa/Card: <b>'+(monthT.hasVisa?fmtMoney(monthT.visa):"—")+'</b></span>':"")+'</div>'+
       '<div style="height:12px"></div><div class="tblwrap"><table><tr><th>Date</th><th>Cash Difference</th><th>Visa/Card Difference</th><th>Net Difference</th></tr>'+
       rows.map(function(r){return '<tr><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td>'+fmtCashComp(r.cash)+'</td><td>'+fmtCashComp(r.visa)+'</td><td><b>'+fmtMoney(r.amount)+'</b> '+(Number(r.amount)>0?"Excess":Number(r.amount)<0?"Short":"")+'</td></tr>'}).join("")+
-      '<tr><td><b>Month Total</b></td><td><b>'+(t.hasCash?fmtMoney(t.cash):"—")+'</b></td><td><b>'+(t.hasVisa?fmtMoney(t.visa):"—")+'</b></td><td><b>'+fmtMoney(t.net)+'</b></td></tr></table></div>'
-      :'<p class="note">No cash card difference found for you in '+(esc(cd.month||"this month"))+'.</p>')+'</div>';
+      '<tr><td><b>'+(filtered?"Selected Total":"Month Total")+'</b></td><td><b>'+(t.hasCash?fmtMoney(t.cash):"—")+'</b></td><td><b>'+(t.hasVisa?fmtMoney(t.visa):"—")+'</b></td><td><b>'+fmtMoney(t.net)+'</b></td></tr>'+
+      (filtered?'<tr><td><b>Month Total</b></td><td><b>'+(monthT.hasCash?fmtMoney(monthT.cash):"—")+'</b></td><td><b>'+(monthT.hasVisa?fmtMoney(monthT.visa):"—")+'</b></td><td><b>'+fmtMoney(monthT.net)+'</b></td></tr>':"")+
+      '</table></div>'
+      :'<p class="note">'+(allRows.length?"No cash card difference for the selected date. Tap <b>Show All Days</b>.":"No cash card difference found for you in "+esc(cd.month||"this month")+".")+'</p>')+'</div>';
 }
 function myTimeEntriesHtml(){
   var my=myStaff();if(!my)return '<div class="empty">Staff record not found.</div>';
