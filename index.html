@@ -7894,5 +7894,200 @@ window.STAFFHUB_V2_AUTH = { enabled: true, url: "https://kfdwzatuomojmhajyfvp.su
   applyAccessUI();
 })();
 </script>
+<style>
+/* HOME_TODAY_FULL_V1 */
+.home-clock{font-size:20px;font-weight:800;color:#123a7a;font-variant-numeric:tabular-nums;white-space:nowrap}
+.home-clock small{display:block;font-size:12px;font-weight:600;color:#475467;text-align:right}
+.spec-count small{display:block;font-size:12px;color:#667085;margin-top:2px}
+.home-break-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:start}
+.home-break-grid h3{margin:14px 0 8px}
+tr.home-secband td{background:#123a7a;color:#fff;font-weight:800;letter-spacing:.4px}
+.home-statusline{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.home-statusline span{border:1px solid #e4e7ec;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:700;background:#f6f7f9}
+</style>
+<script>
+/* HOME_TODAY_FULL_V1 — Home (Public + Admin): today's FULL schedule,
+   section counts (Packing / Cashier / Customer Service / Security + any
+   other section), who is on break now, who has finished break, and a
+   live current-time clock updating every second. Staff IDs are never
+   rendered here. Staff Login keeps its own-details Home. */
+(function(){
+  var prevRenderHome=renderHome;
+  function clockText(){
+    var n=new Date(),h=n.getHours(),ap=h>=12?"PM":"AM",h12=h%12||12;
+    var p=function(v){return String(v).padStart(2,"0")};
+    return {time:h12+":"+p(n.getMinutes())+":"+p(n.getSeconds())+" "+ap,
+      date:n.toLocaleDateString("en-GB",{weekday:"short",day:"2-digit",month:"short",year:"numeric"})};
+  }
+  function tickClock(){
+    var c=clockText();
+    document.querySelectorAll("[data-home-clock]").forEach(function(el){
+      el.innerHTML=esc(c.time)+"<small>"+esc(c.date)+"</small>";
+    });
+  }
+  setInterval(tickClock,1000);
+
+  function canonSection(name){
+    var t=String(name||"").toLowerCase();
+    if(/packing/.test(t))return{key:"packing",label:"Packing Staff",order:1};
+    if(/cashier|cash/.test(t))return{key:"cashier",label:"Cashier",order:2};
+    if(/customer|csd/.test(t))return{key:"customer",label:"Customer Service",order:3};
+    if(/security/.test(t))return{key:"security",label:"Security",order:4};
+    if(/supervisor|manager/.test(t))return{key:"supervisor",label:"Supervisor",order:5};
+    return{key:"other:"+t,label:String(name||"Other"),order:6};
+  }
+  function statusKeyForLabel(label){
+    return {"Duty":"duty","Week Off":"off","Pending Off":"pending","Sick Leave":"sick",
+      "Absent":"absent","Annual Leave":"extra","Vacation":"extra"}[label]||"extra";
+  }
+
+  renderHome=function(){
+    var el=document.getElementById("homeSummary");if(!el||!state)return;
+    if(isStaff()){prevRenderHome();return}
+    var dk=dutyTodayKey(),dateObj=new Date(dk+"T12:00:00");
+    var idx=(dateObj.getDay()+6)%7,col=idx+2;
+    var disp=null,grid=null;
+    try{disp=scheduleDisplayGridForDate(dateObj);grid=disp?disp.grid:null}catch(e){}
+    var dutyIds={};
+    try{dutyStaffList(dk).forEach(function(s){dutyIds[s.id]=true})}catch(e){}
+
+    var staff=activeStaff().slice();
+    var rows=staff.map(function(st){
+      var sec=sectionOf(st),canon=canonSection(sec.name),cell="",status=null;
+      if(grid){var row=scheduleRowForStaff(grid,st);if(row)cell=String(row[col]==null?"":row[col])}
+      var mark=null;try{mark=dutyStatusMarkFor(st.id,dk)}catch(e){}
+      if(mark&&mark.status){
+        var label=dutyStatusLabel(mark.status);
+        status={key:statusKeyForLabel(label),label:label};
+      }else if(cell){
+        var sk=schedStatus(cell);
+        status={key:sk==="annual"||sk==="vacation"?"extra":sk,
+          label:sk==="duty"?"Duty":sk==="off"?"Week Off":sk==="pending"?"Pending Off":
+            sk==="vacation"?"Vacation":sk==="annual"?"Annual Leave":
+            /absent/i.test(cell)?"Absent":"Sick Leave"};
+      }else{
+        status=dutyIds[st.id]?{key:"duty",label:"Duty"}:{key:"off",label:"Week Off"};
+      }
+      var sessions=movementSessionsFor(st.id,"break",dk,dk);
+      var open=sessions.filter(function(m){return !m.inAt})[0]||null;
+      var done=sessions.filter(function(m){return m.inAt});
+      var total=sessions.reduce(function(sum,m){
+        var end=m.inAt?new Date(m.inAt):new Date();
+        return sum+Math.max(0,(end-new Date(m.outAt))/60000);
+      },0);
+      var allow=allowanceForType(st.id,"break",dk);
+      return {staff:st,section:sec.name,canon:canon,cell:cell,status:status,
+        sessions:sessions,open:open,done:done,total:total,allow:allow,
+        over:total>allow,extra:Math.max(0,total-allow)};
+    });
+    rows.sort(function(a,b){
+      return a.canon.order-b.canon.order||
+        String(a.section).localeCompare(String(b.section))||
+        String(a.staff.name).localeCompare(String(b.staff.name));
+    });
+
+    /* Section counts: the four named sections always show (even at 0),
+       plus any other section present. Big number = on duty today. */
+    var groups={},order=[];
+    [["packing","Packing Staff",1],["cashier","Cashier",2],
+     ["customer","Customer Service",3],["security","Security",4]
+    ].forEach(function(g){groups[g[0]]={label:g[1],order:g[2],total:0,onDuty:0,onBreak:0,done:0};order.push(g[0])});
+    rows.forEach(function(r){
+      if(!groups[r.canon.key]){
+        groups[r.canon.key]={label:r.canon.label,order:r.canon.order,total:0,onDuty:0,onBreak:0,done:0};
+        order.push(r.canon.key);
+      }
+      var g=groups[r.canon.key];g.total++;
+      if(r.status.key==="duty")g.onDuty++;
+      if(r.open)g.onBreak++;
+      if(r.done.length)g.done++;
+    });
+    order.sort(function(a,b){return groups[a].order-groups[b].order||groups[a].label.localeCompare(groups[b].label)});
+    var countCards=order.map(function(k){var g=groups[k];
+      return '<div class="spec-count"><b>'+g.onDuty+'</b><span>'+esc(g.label)+' on duty</span>'+
+        '<small>of '+g.total+' staff • ☕ '+g.onBreak+' on break • ✅ '+g.done+' break done</small></div>';
+    }).join("");
+
+    var sc={duty:0,off:0,pending:0,sick:0,absent:0,extra:0};
+    rows.forEach(function(r){sc[r.status.key]=(sc[r.status.key]||0)+1});
+    var statusLine=[["🟢 On Duty",sc.duty],["🟡 Week Off",sc.off],["🟠 Pending Off",sc.pending],
+      ["🔴 Sick Leave",sc.sick],["🔴 Absent",sc.absent],["🔵 Extra Offs / Leaves",sc.extra]]
+      .filter(function(c){return c[1]>0})
+      .map(function(c){return '<span>'+c[0]+': <b>'+c[1]+'</b></span>'}).join("");
+
+    function breakCell(r){
+      if(r.open)return '<span class="breakstatus now">☕ On Break</span> Out '+fmtTime(r.open.outAt)+
+        (r.over?' <span class="breakstatus over">🔴 Over +'+fmtDur(r.extra)+'</span>':"");
+      if(r.done.length){
+        var last=r.done[r.done.length-1];
+        return '<span class="breakstatus done">✅ Break Done</span> '+fmtTime(last.outAt)+" – "+fmtTime(last.inAt)+
+          (r.over?' <span class="breakstatus over">🔴 Over +'+fmtDur(r.extra)+'</span>':"");
+      }
+      return r.status.key==="duty"?"Not yet":"—";
+    }
+    var lastGroup="",schedRows="";
+    rows.forEach(function(r){
+      if(r.canon.key!==lastGroup){
+        lastGroup=r.canon.key;var g=groups[lastGroup];
+        schedRows+='<tr class="home-secband"><td colspan="5">'+esc(g.label.toUpperCase())+
+          " — "+g.onDuty+" on duty / "+g.total+" staff</td></tr>";
+      }
+      var sched=r.cell?schedDisplayLabel(r.cell):r.status.label;
+      schedRows+='<tr><td><b>'+esc(r.staff.name)+'</b></td><td>'+esc(r.section)+'</td>'+
+        '<td>'+esc(sched)+'</td>'+
+        '<td><span class="spec-label spec-'+r.status.key+'">'+esc(r.status.label)+'</span></td>'+
+        '<td>'+breakCell(r)+'</td></tr>';
+    });
+    if(!rows.length)schedRows='<tr><td colspan="5" class="empty">No staff found for this branch.</td></tr>';
+
+    var onRows=rows.filter(function(r){return r.open})
+      .sort(function(a,b){return new Date(a.open.outAt)-new Date(b.open.outAt)});
+    var onTable='<div class="tblwrap"><table><tr><th>Name</th><th>Section</th><th>Out</th><th>Running</th></tr>'+
+      (onRows.length?onRows.map(function(r){
+        return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td>'+esc(r.section)+'</td>'+
+          '<td>'+fmtTime(r.open.outAt)+'</td>'+
+          '<td><b class="timer'+(r.over?" over":"")+'" data-timer="'+esc(r.open.outAt)+'">'+
+            fmtDur((Date.now()-new Date(r.open.outAt))/60000)+'</b> / '+fmtDur(r.allow)+
+            (r.over?' <span class="breakstatus over">🔴 Over +'+fmtDur(r.extra)+'</span>':"")+'</td></tr>';
+      }).join(""):'<tr><td colspan="4" class="empty">No one is on break now.</td></tr>')+'</table></div>';
+
+    var doneRows=[];
+    rows.forEach(function(r){r.done.forEach(function(m){doneRows.push({r:r,m:m})})});
+    doneRows.sort(function(a,b){return new Date(a.m.outAt)-new Date(b.m.outAt)});
+    var doneStaff={};doneRows.forEach(function(x){doneStaff[x.r.staff.id]=true});
+    var doneTable='<div class="tblwrap"><table><tr><th>Name</th><th>Section</th><th>Out</th><th>In (Came Back)</th><th>Total</th></tr>'+
+      (doneRows.length?doneRows.map(function(x){
+        var mins=Math.max(0,(new Date(x.m.inAt)-new Date(x.m.outAt))/60000);
+        return '<tr><td><b>'+esc(x.r.staff.name)+'</b></td><td>'+esc(x.r.section)+'</td>'+
+          '<td>'+fmtTime(x.m.outAt)+'</td><td>'+fmtTime(x.m.inAt)+'</td>'+
+          '<td><b>'+fmtDur(mins)+'</b>'+(x.r.over?' <span class="breakstatus over">🔴 Over +'+fmtDur(x.r.extra)+'</span>':"")+'</td></tr>';
+      }).join(""):'<tr><td colspan="5" class="empty">No one has finished break yet today.</td></tr>')+'</table></div>';
+
+    var c=clockText();
+    var dutyStart=(state.settings&&state.settings.dutyStart)||"08:00";
+    var dutyCutoff=(state.settings&&state.settings.dutyCutoff)||"02:00";
+    el.innerHTML='<div class="card homecard">'+
+      '<div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">'+
+        '<div><h2>🏠 Today — '+esc(SCHED_DAY_FULL[idx])+" "+esc(schedFmtDate(dateObj))+'</h2>'+
+        '<p class="note" style="margin:4px 0 0">🏬 '+esc(branchName())+
+        " • Duty timing: <b>"+esc(fmtHM(dutyStart))+" – "+esc(fmtHM(dutyCutoff))+" (next day)</b></p></div>"+
+        '<div class="home-clock" data-home-clock aria-label="Current time">'+esc(c.time)+
+          "<small>"+esc(c.date)+"</small></div>"+
+      "</div>"+
+      '<div class="spec-counts">'+countCards+"</div>"+
+      (statusLine?'<div class="home-statusline">'+statusLine+"</div>":"")+
+      (disp&&disp.fallback?'<p class="note">⚠️ Latest saved schedule pattern — this week not updated yet.</p>':"")+
+      "<h3>📅 Today's Full Schedule ("+rows.length+" staff)</h3>"+
+      '<div class="tblwrap"><table><tr><th>Staff Name</th><th>Section</th><th>Today\'s Schedule</th><th>Status</th><th>Break</th></tr>'+
+        schedRows+"</table></div>"+
+      '<div class="home-break-grid">'+
+        "<div><h3>☕ On Break Now ("+onRows.length+")</h3>"+onTable+"</div>"+
+        "<div><h3>✅ Break Done ("+Object.keys(doneStaff).length+" staff)</h3>"+doneTable+"</div>"+
+      "</div>"+
+    "</div>";
+    tickClock();
+  };
+})();
+</script>
 </body>
 </html>
