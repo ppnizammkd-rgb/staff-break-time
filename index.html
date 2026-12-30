@@ -295,13 +295,15 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
  header.top #loginIconBtn{max-width:96px;overflow:hidden;text-overflow:ellipsis}
  header.top #installBtn{max-width:48px;overflow:hidden;text-overflow:ellipsis}
  header.top #changePwBtn{display:none!important}
- header.top #logoutBtn{display:inline-flex!important}
+ header.top #logoutBtn:not(.hidden){display:inline-flex!important}
  header.top #menuBtn{width:38px;height:38px;flex-basis:38px}
 }
 @media(max-width:420px){
  header.top .branchsel select{max-width:82px}
  header.top #changePwBtn{display:none!important}
 }
+#authStatus{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:8px 12px;border-radius:11px;font-size:13.5px;font-weight:800;background:#eef4fc;color:#123a7a;border:1.5px solid #c9d6e8}
+#authStatus.loggedin{background:#e7f6ec;color:#146c2e;border-color:#9fd3ae}
 .toast{position:fixed;top:14px;left:50%;transform:translate(-50%,-80px);z-index:9999;background:#15803d;color:#fff;font-weight:800;font-size:16px;padding:13px 22px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.28);opacity:0;transition:all .25s ease;pointer-events:none;white-space:nowrap}
 .toast.show{transform:translate(-50%,0);opacity:1}
 .perfgraph{min-width:110px}.perfgraph .track{height:16px;background:#eef1f4;border-radius:999px;overflow:hidden}.perfgraph .fill{height:100%;background:#123a7a;border-radius:999px}.perfgraph .fill.neg{background:#c62828}.perfgraph .fill.gold{background:#d99a00}
@@ -377,9 +379,10 @@ body.csmode .rostersec{padding:14px}
       <button class="btn ghost sm hidden" id="installBtn" onclick="installApp()">📲 Install App</button>
       <button id="menuBtn" onclick="openMenu()" aria-label="Open menu" aria-haspopup="true" title="Menu">☰</button>
     </div>
-    <div id="whoami">👀 Public view — view only</div>
+    <div id="whoami">👀 Public view — Logged out</div>
   </div>
 </header>
+<div id="authStatus" role="status">👀 Public view — Logged out</div>
 
 <div id="offlineNotice" class="hidden" style="background:#fff;color:#c62828;border:1px solid #e3b7b7;border-radius:10px;padding:11px 13px;margin-bottom:10px;font-weight:600">⚠️ Offline / local only — cloud database could not be reached. Showing this browser's saved copy. Changes will try to sync when you save.</div>
 
@@ -512,7 +515,7 @@ body.csmode .rostersec{padding:14px}
 
 <footer>
   Staff Hub • Retail &amp; Wholesale<br>
-  ☁️ Data is stored in a <b>cloud database</b> — same data in every browser/device. Public view is view only. Staff Login (username = Staff ID) shows only that staff member's own Performance, Time, Schedule and Cash Card Difference. Action Login is for Customer Service (Time Management noting only) and Supervisor / Manager (also edits Cash Card Difference, Schedule, Notice Board and Reports); Admin login is for corrections and management. Staff Performance ranking / best performer / loyalty &amp; behaviour leaderboard are public; adding, editing, entry details and evidence are only for Supervisor / Manager and Admin.
+  ☁️ Data is stored in a <b>cloud database</b> — same data in every browser/device. Public view is view only.
 </footer>
 </div>
 
@@ -522,7 +525,7 @@ body.csmode .rostersec{padding:14px}
   <div class="menugrab"></div>
   <div class="menuhead"><span class="menulabel">MENU</span>
     <button class="menuclose" onclick="closeMenu()" aria-label="Close menu">✕</button></div>
-  <div class="menuwho" id="menuWho">👀 Public view — view only</div>
+  <div class="menuwho" id="menuWho">👀 Public view — Logged out</div>
   <button class="menuitem" id="menu-home" onclick="menuGo('home')">Home <span class="dot"></span><span class="arrow">↗</span></button>
   <button class="menuitem" id="menu-time" onclick="menuGo('time')">Time Management <span class="dot"></span><span class="arrow">↗</span></button>
   <div class="menusub">
@@ -984,7 +987,7 @@ var toastTimer=null;
 function showToast(text){var el=document.getElementById("toast");if(!el)return;el.textContent=text||"✅ Data Saved";el.classList.add("show");if(toastTimer)clearTimeout(toastTimer);toastTimer=setTimeout(function(){el.classList.remove("show")},2600)}
 function updateAuthUI(){
   var admin=isMain(),action=isAction(),staff=isStaff(),my=myStaff();
-  renderBranchSelector();document.getElementById("whoami").textContent=admin?("👤 "+me.username+" • Admin (full access) • "+branchName()):action?("👤 "+me.username+" • Action Login — "+(isSupervisor()?"Supervisor / Manager":"Customer Service (Time only)")+" • "+branchName()):staff?("👤 "+(my?my.name:me.username)+" • Staff Login • "+branchName()):"👀 Public view — view only, login to note time";
+  renderBranchSelector();document.getElementById("whoami").textContent=admin?("👤 "+me.username+" • Admin (full access) • "+branchName()):action?("👤 "+me.username+" • Action Login — "+(isSupervisor()?"Supervisor / Manager":"Customer Service (Time only)")+" • "+branchName()):staff?("👤 "+(my?my.name:me.username)+" • Staff Login • "+branchName()):"👀 Public view — Logged out";
   var rt=document.getElementById("tab-reports");if(rt)rt.classList.toggle("hidden",!canReports());
   var at=document.getElementById("tab-admin");if(at)at.classList.toggle("hidden",!admin);
   var lib=document.getElementById("loginIconBtn");
@@ -994,6 +997,9 @@ function updateAuthUI(){
   document.body.classList.toggle("csmode",cs);
   ["sec-home","bnav-home","menu-home"].forEach(function(id){var b=document.getElementById(id);if(b)b.classList.toggle("hidden",cs)});
   document.getElementById("logoutBtn").classList.toggle("hidden",!me);
+  var mlb2=document.getElementById("menuLogoutBtn");if(mlb2)mlb2.classList.toggle("hidden",!me);
+  var as=document.getElementById("authStatus");
+  if(as){as.textContent=me?("👤 Logged in: "+(staff&&my?my.name:me.username)+" • "+(admin?"Admin Login":staff?"Staff Login":"Action Login")+" • "+branchName()):"👀 Public view — Logged out";as.classList.toggle("loggedin",!!me)}
   document.getElementById("changePwBtn").classList.toggle("hidden",!admin);
   updatePendingBadge();
   if(typeof renderMenu==="function")renderMenu();
@@ -1015,9 +1021,9 @@ function staffButton(){
 function loginModal(kind){
   pendingLoginKind=kind;
   var isAdminKind=kind==="admin",isStaffKind=kind==="staff";
-  openModal("<h2>"+(isAdminKind?"🛠️ Admin Login":isStaffKind?"👥 Staff Login":"⚡ Action Login")+"</h2><p class=\"note\">"+(isAdminKind?"Admin login is for corrections and management: staff, sections, settings and approvals.":isStaffKind?"For each staff member: username is your <b>Staff ID</b> and password is your <b>Staff ID</b> (until Admin changes it). You will see only your own Performance, Time, Schedule and Cash Card Difference.":"Action Login is for Customer Service / Supervisor / Manager to note break, prayer and other time. Public view needs no login.")+"</p>"+
+  openModal("<h2>"+(isAdminKind?"🛠️ Admin Login":isStaffKind?"👥 Staff Login":"⚡ Action Login")+"</h2>"+
     '<div id="loginMsg" style="margin-top:10px"></div>'+
-    '<label>'+(isStaffKind?"Staff ID (username)":"Username")+'</label><input id="liUser" autocomplete="username" placeholder="'+(isAdminKind?"admin":isStaffKind?"Enter your Staff ID":"e.g. csd")+'">'+
+    '<label>Username</label><input id="liUser" autocomplete="username" placeholder="Username">'+
     '<label>Password</label><input id="liPass" type="password" autocomplete="current-password" placeholder="Password">'+
     '<div style="height:16px"></div><div class="row"><button class="btn" id="loginBtn" onclick="doLogin()"'+(cloudReady?"":" disabled")+">"+(cloudReady?"Login":"Loading cloud data...")+"</button>"+
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>'+
@@ -1034,12 +1040,12 @@ async function doLogin(){
   var h=await hashPw(p);
   if(pendingLoginKind==="staff"){
     var matches=(state.staff||[]).filter(function(st){return st.active!==false&&String(st.staffId||"").trim()&&cashNormId(st.staffId)===cashNormId(uRaw)});
-    if(matches.length>1){msg("loginMsg","More than one staff has this Staff ID. Ask Admin to fix the duplicate Staff ID in Admin Panel.","alert");return}
+    if(matches.length>1){msg("loginMsg","Wrong username or password.","alert");return}
     var st=matches[0]||null;
-    if(!st){msg("loginMsg","Wrong Staff ID or password. Username and first password are both your Staff ID.","alert");return}
+    if(!st){msg("loginMsg","Wrong username or password.","alert");return}
     var rec=staffLoginRecord(st);
     var ok=rec?(rec.pass===h):(cashNormId(p)===cashNormId(st.staffId));
-    if(!ok){msg("loginMsg","Wrong Staff ID or password. Username and first password are both your Staff ID, unless Admin changed your password.","alert");return}
+    if(!ok){msg("loginMsg","Wrong username or password.","alert");return}
     me={id:"stafflogin:"+st.id,username:String(st.staffId).trim(),role:"staff",staffRefId:st.id,branchId:st.branchId||"",pass:h,defaultPassword:!rec};
     saveSession();closeModal();currentBranch();rosterDraft=null;rosterExpanded=null;cashLookupResult=null;updateAuthUI();refreshFilters();renderAll();
     showSection("home");
@@ -1060,15 +1066,20 @@ async function doLogin(){
   if(me.mustChange)openChangePassword(true);
 }
 function logout(){
-  me=null;clearSession();try{cashLookupResult=null}catch(e){}rosterDraft=null;rosterExpanded=null;currentTimeTab="dashboard";
+  me=null;clearSession();pendingLoginKind="admin";
+  try{cashLookupResult=null}catch(e){}
+  rosterDraft=null;rosterExpanded=null;currentTimeTab="dashboard";currentSection="home";
+  document.body.classList.remove("csmode","menuopen");
+  ["searchBox","rStaffSearch","mStaffSearch"].forEach(function(id){var el=document.getElementById(id);if(el)el.value=""});
   try{closeModal()}catch(e){}
   try{closeMenu()}catch(e){}
   try{updateAuthUI()}catch(e){}
   try{refreshFilters()}catch(e){}
   try{renderAll()}catch(e){}
   try{showSection("home")}catch(e){}
+  try{updateAuthUI()}catch(e){}
   window.scrollTo({top:0,behavior:"smooth"});
-  msg("appMsg","Logged out. Public view.");showToast("✅ Logged out");
+  msg("appMsg","✅ Logged out. Public view.");showToast("✅ Logged out");
 }
 function openModal(html){document.getElementById("modalBox").innerHTML=html;document.getElementById("modal").classList.add("open")}
 function closeModal(){document.getElementById("modal").classList.remove("open");var b=document.getElementById("modalBox");b.classList.remove("wide");b.innerHTML=""}
@@ -4439,7 +4450,7 @@ function renderMenu(){
   var cs=isCustomerService();
   ["menu-home","menusub-schedule","menusub-performance"].forEach(function(id){var b=document.getElementById(id);if(b)b.classList.toggle("hidden",cs)});
   var who=document.getElementById("menuWho"),my=myStaff();
-  if(who)who.textContent=isMain()?("👤 "+me.username+" • Admin (full access) • "+branchName()):isAction()?("👤 "+me.username+" • Action Login — "+(isSupervisor()?"Supervisor / Manager":"Customer Service (Time only)")+" • "+branchName()):isStaff()?("👤 "+(my?my.name:me.username)+" • Staff Login • "+branchName()):"👀 Public view — view only, login to note time";
+  if(who)who.textContent=isMain()?("👤 "+me.username+" • Admin (full access) • "+branchName()):isAction()?("👤 "+me.username+" • Action Login — "+(isSupervisor()?"Supervisor / Manager":"Customer Service (Time only)")+" • "+branchName()):isStaff()?("👤 "+(my?my.name:me.username)+" • Staff Login • "+branchName()):"👀 Public view — Logged out";
   var lb=document.getElementById("menuLoginBtn");
   if(lb)lb.textContent=me?("👤 "+me.username+" — account"):"🔐 Login";var mlb=document.getElementById("menuLogoutBtn");if(mlb)mlb.classList.toggle("hidden",!me);
 }
@@ -4481,15 +4492,15 @@ function showSection(sec){
 function loginChoice(){
   if(me){
     var my=myStaff();
-    openModal("<h2>👤 "+esc(isStaff()&&my?my.name:me.username)+"</h2><p class=\"note\">"+(isMain()?"Admin login — full access.":isStaff()?"Staff Login — only your own Performance, Time, Schedule and Cash Card Difference.":isSupervisor()?"Action Login (Supervisor / Manager) — Time, Cash Card, Schedule, Notice, Reports.":"Action Login (Customer Service) — Time Management noting only.")+" Branch: "+esc(branchName())+"</p>"+
+    openModal("<h2>👤 "+esc(isStaff()&&my?my.name:me.username)+"</h2>"+
       '<div style="height:14px"></div><div class="row"><button class="btn red" onclick="closeModal();logout()">Logout</button>'+
       '<button class="btn ghost" onclick="closeModal()">Close</button></div>');
     return;
   }
-  openModal("<h2>🔐 Login</h2><p class=\"note\">Choose login type. Public view needs no login.</p>"+
+  openModal("<h2>🔐 Login</h2>"+
     '<div style="display:grid;gap:10px;margin-top:14px">'+
-    '<button class="btn teal" style="padding:16px;font-size:16px" onclick="staffButton()">👥 Staff Login<br><span style="font-size:13px;font-weight:600">Username &amp; password = Staff ID</span></button>'+
-    '<button class="btn amber" style="padding:16px;font-size:16px" onclick="actionButton()">⚡ Action Login<br><span style="font-size:13px;font-weight:600">Customer Service / Supervisor / Manager</span></button>'+
+    '<button class="btn teal" style="padding:16px;font-size:16px" onclick="staffButton()">👥 Staff Login</button>'+
+    '<button class="btn amber" style="padding:16px;font-size:16px" onclick="actionButton()">⚡ Action Login</button>'+
     '<button class="btn" style="padding:16px;font-size:16px" onclick="adminButton()">🛠️ Admin Login</button>'+
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
 }
@@ -7143,7 +7154,7 @@ load();
 </script>
 <script>
 /* PWA: installable app */
-var APP_VERSION='v93';
+var APP_VERSION='v97';
 if('serviceWorker' in navigator){
   var hadController=!!navigator.serviceWorker.controller;
   var reloadedForUpdate=false;
