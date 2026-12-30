@@ -100,6 +100,7 @@ tr.overrow td{color:var(--red);font-weight:600}
 .schedhint{font-size:12px;color:var(--muted);font-weight:700;margin-top:6px}
 footer{color:var(--muted);font-size:12px;text-align:center;line-height:1.6;margin-top:8px}
 .hidden{display:none!important}
+.homecard{padding:12px 13px}.homecard h2{margin:0;font-size:19px}.homechips{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0}.homechips button{border:1px solid var(--line);border-radius:999px;padding:5px 11px;font:inherit;font-size:13.5px;font-weight:700;background:#fff;cursor:pointer;white-space:nowrap}.homechips button b{font-size:15px}.homechips .overchip{background:#fdecec;border-color:#e57373;color:#b71c1c}.homecard .schedday{margin:4px 0}.homecard .schedday .tblwrap{max-height:62vh}.homecard .schedday table{font-size:15px}.homecard .schedday th,.homecard .schedday td{padding:8px 11px}.homenotice{border-top:1px solid var(--line);margin-top:9px;padding-top:8px;font-size:14px}
 nav.sections{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 nav.sections button{flex:1 1 150px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:800;font-size:15px;padding:12px 10px;border-radius:10px;cursor:pointer}
 nav.sections button.on{background:#123a7a;color:#fff;border-color:#123a7a}
@@ -147,8 +148,6 @@ nav.sections button.on{background:#123a7a;color:#fff;border-color:#123a7a}
   <!-- HOME: today only, simple -->
   <section id="view-home">
     <div id="homeSummary"></div>
-    <div id="scheduleCard"></div>
-    <div id="noticeBoard"></div>
   </section>
 
   <!-- TIME MANAGEMENT (detailed dashboard) -->
@@ -532,7 +531,7 @@ async function load(){
     restoreSession();
     document.getElementById("mDate").value=todayInputVal();
     document.getElementById("rDate").value=todayInputVal();
-    currentBranch();renderBranchSelector();refreshFilters();renderAll();updateAuthUI();
+    currentBranch();renderBranchSelector();refreshFilters();renderAll();updateAuthUI();showSection("home");
     if(recoveryHashError){openModal("<h2>🔑 Password link problem</h2><p class=\"note\">"+esc(recoveryHashError)+"</p><p class=\"note\">Ask Admin to send a new password change link to the recovery email.</p><div style=\"height:14px\"></div><button class=\"btn\" onclick=\"closeModal()\">OK</button>");clearRecoveryHash()}
     else if(recoveryAccessToken)openRecoveryPasswordForm();
     else if(me&&me.mustChange)openChangePassword(true);
@@ -638,8 +637,8 @@ async function doLogin(){
   if(!found){msg("loginMsg",pendingLoginKind==="admin"?"Wrong admin username or password.":"Wrong staff username or password. Ask Admin to create your Staff Login.","alert");return}
   if(found.role==="sub")found.role="action";
   me=found;saveSession();closeModal();currentBranch();rosterDraft=null;rosterExpanded=null;updateAuthUI();refreshFilters();renderAll();
-  if(isMain()){showTab("admin");msg("appMsg","Admin mode on. Logout returns to public view.")}
-  else{showTab("dashboard");msg("appMsg",isSupervisor()?"Supervisor / Manager login on — Time, Cash Difference, Schedule, Notice Board and Reports.":"Customer Service login on — Time Management noting only.")}
+  showSection("home");
+  msg("appMsg",isMain()?"Admin mode on. Home first — Admin Panel is in Time Management.":isSupervisor()?"Supervisor / Manager login on — Time, Cash Difference, Schedule, Notice Board and Reports.":"Customer Service login on — Time Management noting only.");
   if(me.mustChange)openChangePassword(true);
 }
 function logout(){me=null;clearSession();rosterDraft=null;rosterExpanded=null;updateAuthUI();refreshFilters();renderAll();showSection("home");msg("appMsg","Logged out. Public view.")}
@@ -857,15 +856,31 @@ function renderHome(){
     var tt=totalsForDuty(st.id,dk,dk);
     activityTypes().forEach(function(a){if((tt[a.id]||0)>allowanceForType(st.id,a.id,dk))over[a.id]++});
   });
-  var sep='<span class="sumsep">•</span>';
-  el.innerHTML='<div class="summarycard"><div class="sumline">🏬 '+esc(branchName())+' '+sep+' 👥 On Duty Today: <b>'+active.length+'</b> '+sep+' Available: <b>'+Math.max(0,active.length-outCount)+'</b></div>'+
-    '<div class="chips" style="margin-top:8px">'+activityTypes().map(function(a){return '<button type="button" class="overbtn" style="background:#eef4ff;border-color:#c7d7f5;color:var(--ink)" onclick="showOnList(\''+a.id+'\')">'+esc(a.icon||"")+" On "+esc(a.name)+": <b>"+(out[a.id]||0)+"</b></button>"}).join(" ")+'</div>'+
-    '<div class="overline">🔴 OVER: '+activityTypes().map(function(a){return '<button type="button" class="overbtn" onclick="showOverList(\''+a.id+'\')">'+esc(a.icon||"")+" Over "+esc(a.name)+": <b>"+(over[a.id]||0)+"</b></button>"}).join(" ")+'</div>'+
-    '<div class="row" style="margin-top:10px;justify-content:center"><button class="btn ghost sm" onclick="showSection(\'time\')">⏰ Time Management — full details</button></div></div>';
-  if(typeof renderScheduleCard==="function")renderScheduleCard();
-  renderNotices();
+  var now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  var idx=(today.getDay()+6)%7,col=idx+2,grid=(typeof scheduleGridForDate==="function")?scheduleGridForDate(today):null;
+  var sc={duty:0,off:0,pending:0,sick:0,vacation:0,annual:0};
+  if(grid)grid.slice(1).forEach(function(r){sc[schedStatus(r[col])]++});
+  var todayKey=calDateKey(today);
+  var schedChips=grid?[["duty","🟢 Working"],["off","🟡 Week Off"],["pending","🟠 Pending Off"],["sick","🔴 Sick/Absent"],["vacation","🔵 Vacation"],["annual","🟢 Annual Off"]]
+    .map(function(c){return '<button type="button" title="Click to see who" onclick="showScheduleStatusList(\''+c[0]+'\',\''+todayKey+'\',\''+todayKey+'\')">'+c[1]+': <b>'+sc[c[0]]+'</b></button>'}).join(""):"";
+  var dutyChips=activityTypes().map(function(a){return '<button type="button" onclick="showOnList(\''+a.id+'\')">'+esc(a.icon||"")+" On "+esc(a.name)+": <b>"+(out[a.id]||0)+"</b></button>"}).join("");
+  var overChips=activityTypes().map(function(a){return '<button type="button" class="overchip" onclick="showOverList(\''+a.id+'\')">🔴 Over '+esc(a.name)+": <b>"+(over[a.id]||0)+"</b></button>"}).join("");
+  var notices=noticesList().slice().sort(function(a,b){return String(b.date||"").localeCompare(String(a.date||""))||String(b.createdAt||"").localeCompare(String(a.createdAt||""))});
+  var noticeHtml='<div class="homenotice"><b>📌 Notice Board</b>'+(canSupervisor()?' <button class="btn amber sm" onclick="editNotice()">+ Add Notice</button>':"")+
+    (notices.length?notices.slice(0,3).map(function(n){return '<div style="margin-top:6px"><b>'+esc(n.title)+'</b> <span class="meta">'+esc(n.date?fmtDutyDateKey(n.date):"")+'</span><div style="white-space:pre-wrap;line-height:1.5">'+esc(n.text)+'</div>'+(canSupervisor()?'<div class="row" style="margin-top:4px"><button class="btn ghost sm" onclick="editNotice(\''+n.id+'\')">✏️ Edit</button><button class="btn red sm" onclick="deleteNotice(\''+n.id+'\')">Delete</button></div>':"")+'</div>'}).join(""):'<div class="note" style="margin-top:4px">No notices yet.</div>')+
+    (notices.length>3?'<div class="note">+ '+(notices.length-3)+' older notice(s)</div>':"")+
+    inlineAiHtml("notice","e.g. Tomorrow break starts 6pm, 2 entrances")+'</div>';
+  el.innerHTML='<div class="card homecard">'+
+    '<div class="row" style="justify-content:space-between;align-items:center"><h2>🏠 Today — '+esc(SCHED_DAY_FULL[idx])+' '+esc(schedFmtDate(today))+'</h2><span class="meta">🏬 '+esc(branchName())+'</span></div>'+
+    '<div style="margin-top:6px;font-weight:700">👥 On Duty Today: <b>'+active.length+'</b> • Available: <b>'+Math.max(0,active.length-outCount)+'</b></div>'+
+    (schedChips?'<div class="homechips">'+schedChips+'</div>':"")+
+    '<div class="homechips">'+dutyChips+overChips+'</div>'+
+    scheduleDayListHtml(today,null,null,{hideHeading:true,hideCounts:true})+
+    noticeHtml+
+    '<div class="row" style="margin-top:10px;justify-content:center"><button class="btn ghost sm" onclick="showSection(\'time\')">⏰ Time Management — full details</button>'+
+    '<button class="btn ghost sm" onclick="showSection(\'schedule\')">📅 Schedule — select dates</button></div></div>';
 }
-function renderAll(){renderHome();renderDashboard();renderReport();renderAdmin();renderManual();renderNotices();renderCash();renderSchedule();updatePendingBadge()}
+function renderAll(){renderHome();renderDashboard();renderReport();renderAdmin();renderManual();renderCash();renderSchedule();updatePendingBadge()}
 function updatePendingBadge(){
   var n=state.approvals.filter(function(a){return a.status==="pending"}).length;
   document.getElementById("pendingBadge").textContent=(isMain()&&n>0)?"("+n+" pending)":"";
@@ -2353,7 +2368,8 @@ function compressImageFile(file,cb){
 /* ---- Notice Board ---- */
 function noticesList(){return (state&&Array.isArray(state.notices))?state.notices:[]}
 function renderNotices(){
-  var el=document.getElementById("noticeBoard");if(!el||!state)return;
+  var el=document.getElementById("noticeBoard");if(!state)return;
+  if(!el){renderHome();return}
   var list=noticesList().slice().sort(function(a,b){return String(b.date||"").localeCompare(String(a.date||""))||String(b.createdAt||"").localeCompare(String(a.createdAt||""))});
   var html='<div class="card" style="border-left:5px solid #d96c00"><div class="row" style="justify-content:space-between"><h2 style="margin:0">📌 Notice Board</h2>'+
     (canSupervisor()?'<button class="btn amber sm" onclick="editNotice()">+ Add Notice</button>':"")+'</div>';
@@ -2669,12 +2685,12 @@ function scheduleNavHtml(){
     '</div><div style="text-align:center;font-weight:800;font-size:21px;margin:8px 0">'+esc(label)+'</div>';
 }
 var SCHED_STATUS_LABEL={duty:"Working",off:"Week Off / OFF",pending:"Pending Off",sick:"Sick Leave / Absent",vacation:"Vacation",annual:"Annual Off"};
-function scheduleDayListHtml(dateObj,rangeFrom,rangeTo){
+function scheduleDayListHtml(dateObj,rangeFrom,rangeTo,opts){opts=opts||{};
   var vd=dateObj?new Date(dateObj.getFullYear(),dateObj.getMonth(),dateObj.getDate()):schedViewDateObj();
   var idx=(vd.getDay()+6)%7,col=idx+2,lastSec=null;
   var heading=SCHED_DAY_FULL[idx]+" "+schedFmtDate(vd);
   var grid=scheduleGridForDate(vd);
-  if(!grid)return '<div class="schedday"><div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(heading)+'</div><p class="note" style="text-align:center">Schedule not updated for this date.</p></div>';
+  if(!grid)return '<div class="schedday">'+(opts.hideHeading?"":'<div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(heading)+'</div>')+'<p class="note" style="text-align:center">Schedule not updated for this date.</p></div>';
   var counts={duty:0,off:0,pending:0,sick:0,vacation:0,annual:0};
   grid.slice(1).forEach(function(r){counts[schedStatus(r[col])]++});
   var fromKey=rangeFrom||calDateKey(vd),toKey=rangeTo||calDateKey(vd);
@@ -2685,7 +2701,7 @@ function scheduleDayListHtml(dateObj,rangeFrom,rangeTo){
     if(r[1]&&r[1]!==lastSec){lastSec=r[1];band='<tr class="secband"><td colspan="2" style="background:#123a7a;color:#fff;font-weight:800">'+esc(r[1].toUpperCase())+'</td></tr>'}
     return band+'<tr><td><b>'+esc(r[0])+'</b></td><td class="st-'+schedStatus(r[col])+'" style="text-align:center;font-weight:700">'+esc(r[col])+'</td></tr>';
   }).join("");
-  return '<div class="schedday"><div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(heading)+'</div><div class="schedcounts">'+chips+'</div>'+
+  return '<div class="schedday">'+(opts.hideHeading?"":'<div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(heading)+'</div>')+(opts.hideCounts?"":'<div class="schedcounts">'+chips+'</div>')+
     '<div class="tblwrap"><table><tr><th>Staff</th><th style="text-align:center">'+esc(SCHED_DAY_FULL[idx])+'</th></tr>'+rows+'</table></div></div>';
 }
 function showScheduleStatusList(status,fromKey,toKey){
@@ -2968,7 +2984,8 @@ function scheduleActionButtonsHtml(){
     '<button class="btn red sm" onclick="deleteSchedule()">🗑 Remove Schedule</button></div>';
 }
 function renderScheduleCard(){
-  var el=document.getElementById("scheduleCard");if(!el||!state)return;
+  var el=document.getElementById("scheduleCard");if(!state)return;
+  if(!el){renderHome();return}
   var now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
   el.innerHTML='<div class="card"><h2>📅 Today Schedule</h2>'+scheduleDayListHtml(today)+
     '<div class="row" style="margin-top:10px;justify-content:center"><button class="btn ghost sm" onclick="showSection(\'schedule\')">📅 Schedule — select dates</button></div></div>';
