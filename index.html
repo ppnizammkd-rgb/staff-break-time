@@ -198,10 +198,10 @@ body.menuopen{overflow:hidden}
  nav.sections{display:none!important}
  #timeTabs{display:none!important}
  body{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
- .bottomnav{position:fixed;left:6px;right:6px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:60;display:flex;gap:2px;padding:5px;border-radius:20px;background:rgba(255,255,255,.96);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);box-shadow:0 16px 40px rgba(13,47,102,.3);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+ .bottomnav{position:fixed;left:6px;right:6px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:60;display:flex;gap:2px;padding:5px;border-radius:20px;background:rgba(255,255,255,.96);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);box-shadow:0 16px 40px rgba(13,47,102,.3);overflow:hidden}
  .bottomnav::-webkit-scrollbar{display:none}
- .bottomnav button{flex:1 0 auto;min-width:60px;min-height:56px;border:0;background:transparent;border-radius:15px;color:#42566c;font:inherit;font-size:10.5px;font-weight:750;line-height:1.25;cursor:pointer;padding:5px 3px;white-space:nowrap}
- .bottomnav button#bnav-performance{min-width:78px}
+ .bottomnav button{flex:1 1 0;min-width:0;min-height:56px;border:0;background:transparent;border-radius:15px;color:#42566c;font:inherit;font-size:10.5px;font-weight:750;line-height:1.25;cursor:pointer;padding:5px 3px;white-space:nowrap}
+ .bottomnav button#bnav-performance{min-width:0}
  .bottomnav button .bic{display:block;font-size:20px;line-height:1.15}
  .bottomnav button.on{background:linear-gradient(135deg,#123a7a,#1d5bbf);color:#fff;box-shadow:0 8px 20px rgba(18,58,122,.3)}
  .menudrawer{top:auto;bottom:0;left:0;right:0;width:auto;height:auto;max-height:94dvh;border-radius:28px 28px 0 0;transform:translateY(105%);box-shadow:0 -24px 60px rgba(4,15,32,.5);padding-top:12px}
@@ -248,6 +248,14 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
 .toast.show{transform:translate(-50%,0);opacity:1}
 .perfgraph{min-width:110px}.perfgraph .track{height:16px;background:#eef1f4;border-radius:999px;overflow:hidden}.perfgraph .fill{height:100%;background:#123a7a;border-radius:999px}.perfgraph .fill.neg{background:#c62828}.perfgraph .fill.gold{background:#d99a00}
 .pendbadge{display:inline-block;background:#fff3cd;color:#92400e;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:800;margin-left:5px}
+
+/* ===== Force-update v68: bottom nav all 6 visible, no scroll ===== */
+@media(max-width:760px){
+ .bottomnav{overflow:hidden!important;gap:1px;padding:4px}
+ .bottomnav button{flex:1 1 0!important;min-width:0!important;max-width:none;padding:5px 1px;font-size:clamp(8.5px,2.6vw,10.5px);letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis}
+ .bottomnav button#bnav-performance{flex:1.25 1 0!important;min-width:0!important;font-size:clamp(8px,2.4vw,9.5px)}
+ .bottomnav button .bic{font-size:18px}
+}
 </style>
 </head>
 <body>
@@ -2505,7 +2513,7 @@ function closeMenu(){
   document.body.classList.remove("menuopen");
 }
 function menuGo(sec){closeMenu();showSection(sec);window.scrollTo({top:0,behavior:"smooth"})}
-function bnavGo(sec){showSection(sec);window.scrollTo({top:0,behavior:"smooth"});var b=document.getElementById("bnav-"+sec);if(b&&b.scrollIntoView)b.scrollIntoView({behavior:"smooth",inline:"nearest",block:"nearest"})}
+function bnavGo(sec){showSection(sec);window.scrollTo({top:0,behavior:"smooth"});}
 function menuTab(t){closeMenu();showTab(t);window.scrollTo({top:0,behavior:"smooth"})}
 document.addEventListener("keydown",function(e){if(e.key==="Escape")closeMenu()});
 function showSection(sec){
@@ -4647,7 +4655,37 @@ load();
 </script>
 <script>
 /* PWA: installable app */
-if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
+var APP_VERSION='v68';
+if('serviceWorker' in navigator){
+  var hadController=!!navigator.serviceWorker.controller;
+  var reloadedForUpdate=false;
+  function reloadOnceForUpdate(){
+    if(reloadedForUpdate||!hadController)return;
+    try{
+      if(sessionStorage.getItem('staffhub-reloaded-'+APP_VERSION))return;
+      sessionStorage.setItem('staffhub-reloaded-'+APP_VERSION,'1');
+    }catch(e){}
+    reloadedForUpdate=true;
+    window.location.reload();
+  }
+  navigator.serviceWorker.addEventListener('controllerchange',reloadOnceForUpdate);
+  window.addEventListener('load',function(){
+    navigator.serviceWorker.register('sw.js?v='+APP_VERSION,{updateViaCache:'none'}).then(function(reg){
+      function watch(worker){
+        if(!worker)return;
+        worker.addEventListener('statechange',function(){
+          if(worker.state==='activated')reloadOnceForUpdate();
+        });
+      }
+      watch(reg.installing);watch(reg.waiting);
+      reg.addEventListener('updatefound',function(){watch(reg.installing);});
+      if(reg.waiting&&hadController)reg.waiting.postMessage({type:'SKIP_WAITING'});
+      reg.update().catch(function(){});
+      setInterval(function(){reg.update().catch(function(){});},60000);
+      document.addEventListener('visibilitychange',function(){if(!document.hidden)reg.update().catch(function(){});});
+    }).catch(function(){});
+  });
+}
 var deferredInstall=null;
 function isIOS(){return /iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);}
 function isStandalone(){return window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;}
