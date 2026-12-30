@@ -261,16 +261,12 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
  .bottomnav button .bic{font-size:18px}
 }
 
-/* ===== Card tools: close / minimize / scroll-to-top on every section, card and modal ===== */
-.cardtools{display:flex;align-items:center;gap:6px;justify-content:flex-end;margin:-6px -6px 8px 0}
-.cardtools .ct-title{display:none;flex:1;min-width:0;font-weight:800;font-size:15px;color:#123a7a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
-.cardtools button{flex:0 0 auto;width:34px;height:34px;border-radius:50%;border:1.5px solid #c9d6e8;background:#eef4fc;color:#123a7a;font-size:16px;font-weight:800;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0}
+/* ===== Card tools: Save + Close only, at the top of every section, card and modal ===== */
+.cardtools{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin:-6px -6px 8px 0}
+.cardtools button{flex:0 0 auto;height:36px;border-radius:99px;border:1.5px solid #c9d6e8;background:#eef4fc;color:#123a7a;font-size:14px;font-weight:800;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0 14px}
 .cardtools button:active{transform:scale(.94)}
-.cardtools .ct-close{background:#fdecec;border-color:#f0b4b4;color:#b71c1c}
-.has-cardtools.minimized{padding-top:12px;padding-bottom:12px}
-.has-cardtools.minimized>.cardtools{margin-bottom:0}
-.has-cardtools.minimized>.cardtools .ct-title{display:block}
-.has-cardtools.minimized>*:not(.cardtools){display:none!important}
+.cardtools .ct-save{background:#e7f6ec;border-color:#9fd3ae;color:#146c2e}
+.cardtools .ct-close{width:36px;padding:0;border-radius:50%;background:#fdecec;border-color:#f0b4b4;color:#b71c1c;font-size:16px}
 #modalBox>.cardtools{position:sticky;top:-22px;background:#fff;padding:8px 0 6px;z-index:5;margin-top:-14px}
 @media(max-width:760px){#modalBox>.cardtools{top:-20px}}
 /* ===== Fast load v73: boot progress bar + skeleton ===== */
@@ -5166,57 +5162,68 @@ function installApp(){
 }
 </script>
 <script>
-/* Card tools: every section/card/modal gets scroll-to-top, minimize and close icons.
-   Cards are re-rendered often, so a MutationObserver re-adds the toolbar to new cards. */
+/* Card tools: every section/card/modal gets only Save and Close at the top.
+   Save clicks that card's own Save button where it has one (roster, schedule,
+   cash, notice, manual entry, modal forms...); otherwise it does a global
+   save() with the green Data Saved toast. Cards are re-rendered often, so a
+   MutationObserver re-adds the toolbar to new cards. */
 (function(){
-  var minimizedKeys={};
-  function cardKey(el){
-    var sec=el.closest("section");
-    var h=el.querySelector("h2,h3,.panelhead,b");
-    return (sec?sec.id:"modal")+"|"+(h?h.textContent.trim().slice(0,60):el.id||"card");
-  }
-  function cardTitle(el){
-    var h=el.querySelector("h2,h3,.panelhead");
-    return h?h.textContent.trim():"";
-  }
   function isHomeVisible(){
     var home=document.getElementById("view-home");
     return home&&!home.classList.contains("hidden");
   }
-  function setMinimized(el,on){
-    el.classList.toggle("minimized",on);
-    var btn=el.querySelector(".ct-min");
-    if(btn){btn.textContent=on?"+":"\u2212";btn.title=on?"Expand":"Minimize";btn.setAttribute("aria-label",on?"Expand":"Minimize");btn.setAttribute("aria-expanded",on?"false":"true");}
-    if(on)minimizedKeys[cardKey(el)]=1;else delete minimizedKeys[cardKey(el)];
+  function visibleBtn(b){
+    if(b.closest(".cardtools"))return false;
+    var r=b.getClientRects();
+    if(!r.length)return false;
+    var cs=window.getComputedStyle(b);
+    return cs.display!=="none"&&cs.visibility!=="hidden";
+  }
+  function saveCard(el){
+    var cands=Array.prototype.filter.call(el.querySelectorAll("button"),function(b){
+      if(!visibleBtn(b))return false;
+      var oc=b.getAttribute("onclick")||"";
+      var tx=(b.textContent||"").trim();
+      return /save/i.test(oc)||/^💾/.test(tx)||/\bsave\b/i.test(tx);
+    });
+    if(cands.length){
+      /* Prefer a primary/green Save over ghost/secondary ones. */
+      var pick=cands.filter(function(b){return /\bgreen\b/.test(b.className)})[0]
+        ||cands.filter(function(b){return /\bbtn\b/.test(b.className)&&!/\bghost\b/.test(b.className)})[0]
+        ||cands[0];
+      if(pick.disabled){
+        if(typeof showToast==="function")showToast("⚠️ Fix the errors first, then Save");
+        return;
+      }
+      pick.click();
+      return;
+    }
+    if(typeof canAct==="function"&&!canAct()){
+      if(typeof showToast==="function")showToast("🔒 Login to save changes");
+      return;
+    }
+    if(typeof save==="function")save();
+    if(typeof showToast==="function")showToast("✅ Data Saved");
   }
   function decorate(el){
     if(el.querySelector(":scope > .cardtools"))return;
+    el.classList.remove("minimized");
     el.classList.add("has-cardtools");
     var bar=document.createElement("div");
     bar.className="cardtools";
-    var title=document.createElement("span");
-    title.className="ct-title";
-    title.textContent=cardTitle(el);
-    bar.appendChild(title);
-    function mkBtn(cls,icon,label,fn){
+    function mkBtn(cls,label,aria,fn){
       var b=document.createElement("button");
-      b.type="button";b.className=cls;b.textContent=icon;b.title=label;b.setAttribute("aria-label",label);
+      b.type="button";b.className=cls;b.textContent=label;b.title=aria;b.setAttribute("aria-label",aria);
       b.addEventListener("click",function(ev){ev.preventDefault();ev.stopPropagation();fn();});
       bar.appendChild(b);return b;
     }
-    mkBtn("ct-top","\u2191","Scroll to top",function(){
-      if(el.id==="modalBox")el.scrollTo({top:0,behavior:"smooth"});
-      else window.scrollTo({top:0,behavior:"smooth"});
-    });
-    mkBtn("ct-min","\u2212","Minimize",function(){setMinimized(el,!el.classList.contains("minimized"));});
-    mkBtn("ct-close","\u2715","Close",function(){
+    mkBtn("ct-save","💾 Save","Save",function(){saveCard(el);});
+    mkBtn("ct-close","✕","Close",function(){
       if(el.id==="modalBox"||el.closest("#modal")){if(typeof closeModal==="function")closeModal();return;}
-      if(isHomeVisible()){setMinimized(el,true);return;}
-      if(typeof showSection==="function")showSection("home");
+      if(!isHomeVisible()&&typeof showSection==="function")showSection("home");
       window.scrollTo({top:0,behavior:"smooth"});
     });
     el.insertBefore(bar,el.firstChild);
-    if(minimizedKeys[cardKey(el)])setMinimized(el,true);
   }
   var queued=false;
   function decorateAll(){
