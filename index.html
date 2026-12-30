@@ -155,7 +155,8 @@ footer{color:var(--muted);font-size:12px;text-align:center;line-height:1.6;margi
 .homesummary tr.overrow:hover td{background:#fbdede}
 .homesummary td b{font-size:15px}
 .oversessions{margin-top:6px;font-size:13px;line-height:1.55;color:#3c4a57}
-.oversessions .sess{white-space:nowrap}
+.oversessions .sess{white-space:normal;overflow-wrap:anywhere}
+.overdetail{margin-top:6px;padding:8px 10px;background:#fff5f5;border:1px solid #f3c2c2;border-radius:8px;font-size:13px;line-height:1.6;color:#3c4a57;overflow-wrap:anywhere}.overdetail b{color:#1c2733}.overdetail .extra{color:#b71c1c;font-weight:800}
 .overextra{display:inline-block;background:#fdecec;color:#b71c1c;border:1px solid #f3c2c2;border-radius:999px;padding:2px 9px;font-weight:800;font-size:12.5px;white-space:nowrap}
 
 nav.sections{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
@@ -1317,8 +1318,9 @@ function homeBreakGroupHtml(title,rows,packing){
   var nowCount=rows.filter(function(r){return r.now}).length;
   var body=rows.length?rows.map(function(r){
     var status=r.over?'<span class="breakstatus over">🔴 Over</span>':r.now?'<span class="breakstatus now">☕ On Break</span>':'<span class="breakstatus done">✅ Completed</span>';
-    var time=r.now?('Went '+fmtTime(r.om.outAt)+' • <b class="timer'+(r.over?" over":"")+'" data-timer="'+r.om.outAt+'">'+fmtDur((Date.now()-new Date(r.om.outAt))/60000)+'</b>')
-      :(fmtDur(r.total)+' / '+fmtDur(r.allow)+(r.lastBack?' • Back '+fmtTime(r.lastBack):""));
+    var time=r.over?overDetailHtml(r.s.id,"break",dutyTodayKey(),dutyTodayKey())
+      :r.now?('<b>Out:</b> '+fmtTime(r.om.outAt)+' • <b>In (Came back):</b> Still out • <b>Total:</b> <b class="timer" data-timer="'+r.om.outAt+'">'+fmtDur((Date.now()-new Date(r.om.outAt))/60000)+'</b> / Limit: '+fmtDur(r.allow))
+      :movementSessionsFor(r.s.id,"break",dutyTodayKey(),dutyTodayKey()).map(function(m){return esc(overSessionText(m,false))}).join("<br>")+'<br><b>Total:</b> '+fmtDur(r.total)+' / <b>Limit:</b> '+fmtDur(r.allow)+' • <b>Extra:</b> 0m';
     return '<tr'+(r.over?' class="overrow"':"")+'><td><b>'+esc(r.s.name)+'</b></td><td>'+esc(sectionOf(r.s).name)+'</td><td>'+status+'</td><td>'+time+'</td></tr>';
   }).join(""):'<tr><td colspan="4" class="empty">No '+(packing?"Packing Staff":"other staff")+' break yet today.</td></tr>';
   return '<div class="breakgroup'+(packing?" packing":"")+'"><div class="breakgrouphead"><span>'+title+'</span><span class="meta">'+nowCount+' on break • '+(rows.length-nowCount)+' completed</span></div>'+
@@ -1368,7 +1370,7 @@ function renderHome(){
   var overTypes=activityTypes().filter(function(a){return (over[a.id]||0)>0});
   if(overTypes.length){
     sumRows+='<tr class="grouprow"><td colspan="2">🔴 Over Limit</td></tr>';
-    sumRows+=overTypes.map(function(a){return '<tr class="clickrow overrow" title="Tap to see who, went / came back / extra" onclick="showOverList(\''+a.id+'\')"><td>🔴 Over '+esc(a.name)+'</td><td><b>'+over[a.id]+'</b></td></tr>'}).join("");
+    sumRows+=overTypes.map(function(a){return '<tr class="clickrow overrow" title="Tap to see who — Out / In (Came back) / Total / Extra" onclick="showOverList(\''+a.id+'\')"><td>🔴 Over '+esc(a.name)+'</td><td><b>'+over[a.id]+'</b></td></tr>'}).join("");
   }
   if(!sumRows)sumRows='<tr><td colspan="2" class="empty">No active status today.</td></tr>';
   var homeSummaryTable='<div class="homesummary"><div class="tblwrap"><table><thead><tr><th>Status</th><th>Count</th></tr></thead><tbody>'+sumRows+'</tbody></table></div></div>';
@@ -1455,7 +1457,7 @@ function myTimeEntriesHtml(){
   var list=state.movements.filter(function(m){return m.staffId===my.id})
     .slice().sort(function(a,b){return new Date(b.outAt)-new Date(a.outAt)}).slice(0,50);
   if(!list.length)return '<div class="empty">No time entries yet.</div>';
-  return '<div class="tblwrap"><table><tr><th>Duty Date</th><th>Activity</th><th>Went</th><th>Came Back</th><th>Total</th></tr>'+
+  return '<div class="tblwrap"><table><tr><th>Duty Date</th><th>Activity</th><th>Out</th><th>In (Came Back)</th><th>Total</th></tr>'+
     list.map(function(m){
       var end=m.inAt?new Date(m.inAt):new Date();
       return '<tr><td>'+esc(fmtDutyDateKey(movementDutyDate(m)))+'</td><td>'+esc(activityIcon(m.type)+" "+activityLabel(m.type))+'</td><td>'+fmtTime(m.outAt)+'</td><td>'+(m.inAt?fmtTime(m.inAt):"Still out")+'</td><td><b>'+fmtDur(Math.max(0,(end-new Date(m.outAt))/60000))+'</b></td></tr>';
@@ -1464,7 +1466,7 @@ function myTimeEntriesHtml(){
 function myTodayTimeText(){
   var my=myStaff();if(!my)return "—";
   var dk=dutyTodayKey(),t=totalsForDuty(my.id,dk,dk);
-  return activityTypes().map(function(a){return a.name+": "+fmtDur(t[a.id]||0)+" / "+fmtDur(allowanceForType(my.id,a.id,dk))}).join(" • ");
+  return activityTypes().map(function(a){var lim=allowanceForType(my.id,a.id,dk),used=t[a.id]||0;return a.name+": Total "+fmtDur(used)+" / Limit "+fmtDur(lim)+(used>lim?" • Extra: "+fmtDur(used-lim)+" ("+movementSessionsFor(my.id,a.id,dk,dk).map(function(m){return overSessionText(m,false)}).join("; ")+")":"")}).join(" • ");
 }
 function myScheduleHtml(){
   var my=myStaff();if(!my)return '<div class="card"><p class="note">Staff record not found. Ask Admin.</p></div>';
@@ -1647,6 +1649,71 @@ function totalsForDuty(staffId,fromKey,toKey){
   });
   return t;
 }
+/* Every Over display must explain itself: Out time, In (Came back)
+   time or Still out, each session total, overall Total vs Limit, Extra. */
+function movementSessionsFor(staffId,type,fromKey,toKey){
+  return state.movements.filter(function(m){
+    if(m.staffId!==staffId||m.type!==type)return false;
+    var dk=movementDutyDate(m);
+    return (!fromKey||dk>=fromKey)&&(!toKey||dk<=toKey);
+  }).slice().sort(function(a,b){return new Date(a.outAt)-new Date(b.outAt)});
+}
+function allowanceForRange(staffId,type,fromKey,toKey){
+  if(!fromKey||!toKey||fromKey===toKey)return allowanceForType(staffId,type,fromKey||toKey);
+  var total=0,d=new Date(fromKey+"T12:00:00"),end=new Date(toKey+"T12:00:00");
+  while(d<=end){total+=allowanceForType(staffId,type,calDateKey(d));d.setDate(d.getDate()+1)}
+  return total;
+}
+function overDetailFor(staffId,type,fromKey,toKey){
+  var sessions=movementSessionsFor(staffId,type,fromKey,toKey);
+  var total=sessions.reduce(function(sum,m){
+    var end=m.inAt?new Date(m.inAt):new Date();
+    return sum+Math.max(0,(end-new Date(m.outAt))/60000);
+  },0);
+  var allow=allowanceForRange(staffId,type,fromKey,toKey);
+  return{sessions:sessions,total:total,allow:allow,extra:Math.max(0,total-allow),over:total>allow};
+}
+function overSessionText(m,showDate){
+  var end=m.inAt?new Date(m.inAt):new Date();
+  var dur=Math.max(0,(end-new Date(m.outAt))/60000);
+  return (showDate?fmtDutyDateKey(movementDutyDate(m))+" — ":"")+
+    "Out: "+fmtTime(m.outAt)+" • In (Came back): "+(m.inAt?fmtTime(m.inAt):"Still out")+
+    " • Session total: "+fmtDur(dur);
+}
+function overDetailText(staffId,type,fromKey,toKey){
+  var d=overDetailFor(staffId,type,fromKey,toKey),showDate=!!(fromKey&&toKey&&fromKey!==toKey);
+  var sess=d.sessions.length?d.sessions.map(function(m,i){
+    return (d.sessions.length>1?("Session "+(i+1)+": "):"")+overSessionText(m,showDate);
+  }).join("; "):"Out: — • In (Came back): —";
+  return activityLabel(type)+" — "+sess+" • Total: "+fmtDur(d.total)+" / Limit: "+fmtDur(d.allow)+
+    " • Extra: "+fmtDur(d.extra);
+}
+function overDetailHtml(staffId,type,fromKey,toKey){
+  var d=overDetailFor(staffId,type,fromKey,toKey),showDate=!!(fromKey&&toKey&&fromKey!==toKey);
+  var sess=d.sessions.length?d.sessions.map(function(m,i){
+    var end=m.inAt?new Date(m.inAt):new Date();
+    var dur=Math.max(0,(end-new Date(m.outAt))/60000);
+    return '<div class="sess">'+(d.sessions.length>1?("<b>Session "+(i+1)+":</b> "):"")+
+      (showDate?esc(fmtDutyDateKey(movementDutyDate(m)))+" — ":"")+
+      '<b>Out:</b> '+fmtTime(m.outAt)+' • <b>In (Came back):</b> '+
+      (m.inAt?fmtTime(m.inAt):'<span style="color:var(--red);font-weight:800">Still out</span>')+
+      ' • <b>Session total:</b> '+fmtDur(dur)+'</div>';
+  }).join(""):'<div class="sess"><b>Out:</b> — • <b>In (Came back):</b> —</div>';
+  return '<div class="overdetail"><b>🔴 Over '+esc(activityLabel(type))+'</b>'+sess+
+    '<div><b>Total:</b> '+fmtDur(d.total)+' / <b>Limit:</b> '+fmtDur(d.allow)+
+    ' • <span class="extra">Extra: '+fmtDur(d.extra)+'</span></div></div>';
+}
+function reportOverTypes(t){return activityTypes().filter(function(a){return t.overs[a.id]})}
+function reportOverDetailText(t,d){
+  return reportOverTypes(t).map(function(a){
+    return overDetailText(t.staff.id,a.id,d.range.fromKey,d.range.toKey);
+  }).join(" | ");
+}
+function reportOverDetailHtml(t,d){
+  return reportOverTypes(t).map(function(a){
+    return overDetailHtml(t.staff.id,a.id,d.range.fromKey,d.range.toKey);
+  }).join("");
+}
 function allowanceMetaFor(staffId,day){
   var key=typeof day==="string"?day:dateKey(day||new Date());
   var v=state.allowances&&state.allowances[key]?state.allowances[key][staffId]:null;
@@ -1673,18 +1740,19 @@ function breakProgress(staffId,day){
 }
 function breakProgressText(staffId,day){
   var bp=breakProgress(staffId,day);
+  var overSessions=bp.over>0?" • "+bp.sessions.map(function(m){return overSessionText(m,false)}).join("; ")+" • Extra: "+fmtDur(bp.over):"";
   if(bp.open){
     var head=bp.part>1?("☕ "+breakPartLabel(bp.part)+" running — continuity: "+fmtDur(bp.doneMins)+" already taken")
       :(bp.meta.split?"☕ First Half running":"☕ Break running (continuous)");
-    return head+" • Used "+fmtDur(bp.used)+" / "+fmtDur(bp.limit)+(bp.over>0?" • 🔴 Over by "+fmtDur(bp.over):" • Remaining "+fmtDur(bp.remaining));
+    return head+" • Used "+fmtDur(bp.used)+" / "+fmtDur(bp.limit)+(bp.over>0?" • 🔴 Over by "+fmtDur(bp.over):" • Remaining "+fmtDur(bp.remaining))+overSessions;
   }
   if(bp.done.length===1&&bp.remaining>0&&(bp.meta.split||bp.doneMins<bp.limit)){
     return "☕ First Half taken: "+fmtDur(bp.doneMins)+" • Used "+fmtDur(bp.used)+" / "+fmtDur(bp.limit)+" • Remaining "+fmtDur(bp.remaining)+" (Second Half)";
   }
   if(bp.done.length>1){
-    return "☕ "+bp.done.length+" break parts taken • Used "+fmtDur(bp.used)+" / "+fmtDur(bp.limit)+(bp.over>0?" • 🔴 Over by "+fmtDur(bp.over):bp.remaining>0?" • Remaining "+fmtDur(bp.remaining):" • Completed");
+    return "☕ "+bp.done.length+" break parts taken • Used "+fmtDur(bp.used)+" / "+fmtDur(bp.limit)+(bp.over>0?" • 🔴 Over by "+fmtDur(bp.over):bp.remaining>0?" • Remaining "+fmtDur(bp.remaining):" • Completed")+overSessions;
   }
-  if(bp.used>0)return "☕ Break used "+fmtDur(bp.used)+" / "+fmtDur(bp.limit)+(bp.over>0?" • 🔴 Over by "+fmtDur(bp.over):bp.remaining>0?" • Remaining "+fmtDur(bp.remaining):" • Completed");
+  if(bp.used>0)return "☕ Break used "+fmtDur(bp.used)+" / "+fmtDur(bp.limit)+(bp.over>0?" • 🔴 Over by "+fmtDur(bp.over):bp.remaining>0?" • Remaining "+fmtDur(bp.remaining):" • Completed")+overSessions;
   return "☕ Break total "+fmtDur(bp.limit)+" • Used 0m • Remaining "+fmtDur(bp.limit)+(bp.meta.split?" (split"+(bp.meta.note?": "+bp.meta.note:"")+")":"");
 }
 function breakProgressHtml(staffId,day){
@@ -2216,17 +2284,8 @@ function showOverList(type){
   });
   rows.sort(function(a,b){return (b.mins-b.allow)-(a.mins-a.allow)});
   var overRow=function(r){
-    var sessHtml=r.sessions.length?'<div class="oversessions">'+r.sessions.map(function(m,i){
-      var end=m.inAt?new Date(m.inAt):new Date();
-      var dur=Math.max(0,(end-new Date(m.outAt))/60000);
-      return '<div class="sess">'+(r.sessions.length>1?((i+1)+". "):"")+
-        'Went: <b>'+fmtTime(m.outAt)+'</b> • Came back: '+
-        (m.inAt?'<b>'+fmtTime(m.inAt)+'</b>':'<b style="color:var(--red)">Still out</b>')+
-        ' • '+fmtDur(dur)+'</div>';
-    }).join("")+'</div>':"";
-    return '<div class="panelrow overrow2"><div style="flex:1;min-width:0"><b>'+esc(r.s.name)+'</b><div class="meta">'+esc(sectionOf(r.s).name)+"</div>"+sessHtml+"</div>"+
-      '<div style="text-align:right"><b style="color:var(--red)">'+fmtDur(r.mins)+" / "+fmtDur(r.allow)+'</b>'+
-      '<div style="margin-top:4px"><span class="overextra">Total extra: '+fmtDur(r.mins-r.allow)+'</span></div></div></div>';
+    return '<div class="panelrow overrow2"><div style="flex:1;min-width:0"><b>'+esc(r.s.name)+'</b><div class="meta">'+esc(sectionOf(r.s).name)+"</div>"+
+      overDetailHtml(r.s.id,type,dk,dk)+"</div></div>";
   };
   var body;
   if(type==="break"&&rows.length){
@@ -2236,7 +2295,7 @@ function showOverList(type){
   }else{
     body=rows.length?rows.map(overRow).join(""):'<p class="note" style="font-size:14px">No one over '+label.toLowerCase()+'.</p>';
   }
-  openModal("<h2>🔴 Over "+label+" ("+rows.length+')</h2><p class="note" style="margin-bottom:10px">'+icon+" "+label+" used today vs limit — duty date "+fmtDutyDateKey(dk)+". Went time, came-back time and total extra are shown for each staff.</p>"+body+
+  openModal("<h2>🔴 Over "+label+" ("+rows.length+')</h2><p class="note" style="margin-bottom:10px">'+icon+" "+label+" used today vs limit — duty date "+fmtDutyDateKey(dk)+". Out time, In (Came back) time, Total and Extra are shown clearly for each staff.</p>"+body+
     '<div style="height:8px"></div><button class="btn ghost" onclick="closeModal()">Close</button>');
 }
 function showOnList(type){
@@ -2248,13 +2307,15 @@ function showOnList(type){
     if(om&&om.type===type){
       var allow=allowanceForType(st.id,type,dk);
       var t=totalsForDuty(st.id,dk,dk);
-      rows.push({s:st,om:om,allow:allow,over:t[type]>allow,elapsed:(Date.now()-new Date(om.outAt))/60000});
+      rows.push({s:st,om:om,allow:allow,total:t[type]||0,over:t[type]>allow,elapsed:(Date.now()-new Date(om.outAt))/60000});
     }
   });
   rows.sort(function(a,b){return b.elapsed-a.elapsed});
   var onRow=function(r){
-    return '<div class="panelrow"><div><b>'+esc(r.s.name)+'</b><div class="meta">'+esc(sectionOf(r.s).name)+" • Went "+fmtTime(r.om.outAt)+"</div></div>"+
-      '<div style="text-align:right"><b class="timer'+(r.over?" over":"")+'" data-timer="'+r.om.outAt+'">'+fmtDur(r.elapsed)+'</b><div class="meta">limit '+fmtDur(r.allow)+(r.over?' • <span style="color:var(--red);font-weight:700">OVER</span>':"")+"</div></div></div>";
+    var detail=r.over?overDetailHtml(r.s.id,type,dk,dk)
+      :'<div class="meta"><b>Out:</b> '+fmtTime(r.om.outAt)+' • <b>In (Came back):</b> Still out • <b>Total:</b> '+fmtDur(r.total)+' / <b>Limit:</b> '+fmtDur(r.allow)+' • <b>Extra:</b> 0m</div>';
+    return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div style="flex:1;min-width:0"><b>'+esc(r.s.name)+'</b><div class="meta">'+esc(sectionOf(r.s).name)+"</div>"+detail+"</div>"+
+      '<div style="text-align:right"><b class="timer'+(r.over?" over":"")+'" data-timer="'+r.om.outAt+'">'+fmtDur(r.elapsed)+'</b><div class="meta">running</div></div></div>';
   };
   var body;
   if(type==="break"&&rows.length){
@@ -2504,11 +2565,11 @@ function runAiCommand(){
       var tt=totalsForDuty(s.id,dk,dk);
       activityTypes().forEach(function(a){
         var lim=allowanceForType(s.id,a.id,dk);
-        if((tt[a.id]||0)>lim)overBy[a.id].push(s.name+" ("+fmtDur(tt[a.id])+"/"+fmtDur(lim)+")");
+        if((tt[a.id]||0)>lim)overBy[a.id].push(s.name+" — "+overDetailText(s.id,a.id,dk,dk));
       });
     });
     aiResultHtml='<h3 style="margin-top:0">🔴 Over Limit Today</h3>'+activityTypes().map(function(a){
-      return '<p><b>'+esc(a.icon||"")+" "+esc(a.name)+':</b> '+(overBy[a.id].length?esc(overBy[a.id].join(", ")):"Nobody.")+'</p>';
+      return '<p><b>'+esc(a.icon||"")+" "+esc(a.name)+':</b> '+(overBy[a.id].length?overBy[a.id].map(esc).join('<br>'):"Nobody.")+'</p>';
     }).join("");
   }else if(/(completed|finished|done|kazhinju|انتهى|خلص)/.test(t)){
     var type=/prayer|صلاة/.test(t)?"prayer":/other|أخرى/.test(t)?"other":"break";
@@ -2518,7 +2579,7 @@ function runAiCommand(){
     var type2=/prayer|صلاة/.test(t)?"prayer":/other|أخرى/.test(t)?"other":/break|استراحة|بريك/.test(t)?"break":null;
     var outList=duty.filter(function(s){var om=openMovement(s.id);return om&&(!type2||om.type===type2)});
     aiResultHtml='<h3 style="margin-top:0">'+(type2?"Now on "+activityLabel(type2):"Out Now")+'</h3><p><b>'+outList.length+'</b> staff: '+
-      (outList.length?outList.map(function(s){var om=openMovement(s.id);return esc(s.name)+" ("+activityLabel(om.type)+", went "+fmtTime(om.outAt)+")"}).join(", "):"Nobody.")+'</p>';
+      (outList.length?outList.map(function(s){var om=openMovement(s.id);return esc(s.name)+" ("+activityLabel(om.type)+", Out: "+fmtTime(om.outAt)+" • In (Came back): Still out)"}).join(", "):"Nobody.")+'</p>';
   }else if(sec){
     var secDuty=duty.filter(function(s){return s.sectionId===sec.id});
     aiResultHtml='<h3 style="margin-top:0">'+esc(sec.name)+'</h3><p><b>'+secDuty.length+'</b> on duty today: '+aiNames(secDuty)+'</p>';
@@ -2617,12 +2678,13 @@ function renderDashboard(){
       '<span class="badge '+status+'">'+statusLabel+"</span></div>";
     var mid="";
     if(om){
-      mid='<div style="margin-top:7px"><span class="note">Went at '+fmtTime(om.outAt)+' • </span>'+
+      mid='<div style="margin-top:7px"><span class="note"><b>Out:</b> '+fmtTime(om.outAt)+' • <b>In (Came back):</b> Still out • <b>Total:</b> </span>'+
         '<span class="timer'+(over?" over":"")+'" data-timer="'+om.outAt+'">--</span></div>';
     }
     var explainHtml=(mark&&!onDuty)?'<div class="explaincol"><b>Explanation:</b> '+(mark.explanation?esc(mark.explanation):'<span class="note">— (optional)</span>')+(mark.by?' <span class="note">• marked by '+esc(mark.by)+'</span>':"")+"</div>":"";
     var totals='<div class="totals">Today — '+activityTypes().map(function(a){return esc(a.name)+": <b>"+fmtDur(t[a.id]||0)+"</b> / "+fmtDur(allowanceForType(s.id,a.id))}).join(" • ")+
-      breakProgressHtml(s.id,dutyTodayKey())+"</div>";
+      breakProgressHtml(s.id,dutyTodayKey())+"</div>"+
+      overTypes.map(function(a){return overDetailHtml(s.id,a.id,dutyTodayKey(),dutyTodayKey())}).join("");
     var acts=(mark&&!onDuty)?(canAct()?'<div class="actions"><button class="btn green full" onclick="openDutyStatusModal(\''+s.id+'\',\'DUTY\')">✅ Back to Duty</button></div>':'<div class="actions"><div class="note" style="text-align:center;padding:6px">'+esc(dutyStatusLabel(mark.status))+' today</div></div>'):!canAct()?'<div class="actions"><div class="note" style="text-align:center;padding:6px">🔒 Login to note time</div></div>':om?
       '<div class="actions"><button class="btn green full" onclick="cameBack(\''+s.id+'\')">↩ Came Back from '+activityLabel(om.type)+' — '+fmtTime(new Date().toISOString())+"</button></div>":
       '<div class="actions">'+activityTypes().map(function(a){
@@ -2643,12 +2705,12 @@ function renderHighlightPanels(active){
       var allow=allowanceForType(s.id,type,dk);
       var splitNote=type==="break"?breakProgressText(s.id,dk):"";
       if(om&&om.type===type){
-        nowRows.push({s:s,om:om,allow:allow,over:t[type]>allow,splitNote:splitNote,elapsed:(Date.now()-new Date(om.outAt))/60000});
+        nowRows.push({s:s,om:om,allow:allow,total:t[type]||0,over:t[type]>allow,splitNote:splitNote,elapsed:(Date.now()-new Date(om.outAt))/60000});
       }
       var done=state.movements.filter(function(m){return m.staffId===s.id&&m.type===type&&m.inAt&&movementDutyDate(m)===dk});
       if(done.length&&!(om&&om.type===type)){
         var last=done.slice().sort(function(a,b){return new Date(b.inAt)-new Date(a.inAt)})[0];
-        doneRows.push({s:s,total:t[type],allow:allow,over:t[type]>allow,splitNote:splitNote,lastBack:last.inAt,count:done.length});
+        doneRows.push({s:s,total:t[type],allow:allow,over:t[type]>allow,splitNote:splitNote,lastBack:last.inAt,count:done.length,sessions:done.slice().sort(function(a,b){return new Date(a.outAt)-new Date(b.outAt)})});
       }
     });
     nowRows.sort(function(a,b){return new Date(a.om.outAt)-new Date(b.om.outAt)});
@@ -2661,15 +2723,22 @@ function renderHighlightPanels(active){
     if(note)html+='<div class="panelgroupnote">'+esc(note)+"</div>";
     html+='<div class="panelsection nowsec"><h3 class="subhead" style="color:'+def.color+'">Now on '+esc(label)+" ("+nowRows.length+")</h3>";
     html+=nowRows.length?nowRows.map(function(r){
-      return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div><b>'+esc(r.s.name)+'</b> <span class="badge" style="color:'+def.color+'">'+esc(label)+"</span>"+
-        '<div class="meta">'+esc(sectionOf(r.s).name)+" • Went "+fmtTime(r.om.outAt)+" • Limit "+fmtDur(r.allow)+(r.splitNote?'<br><span data-break-progress="'+esc(r.s.id)+'">'+esc(r.splitNote)+'</span>':"")+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
+      return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div style="flex:1;min-width:0"><b>'+esc(r.s.name)+'</b> <span class="badge" style="color:'+def.color+'">'+esc(label)+"</span>"+
+        '<div class="meta">'+esc(sectionOf(r.s).name)+"</div>"+
+        (r.over?overDetailHtml(r.s.id,type,dk,dk)
+          :'<div class="meta"><b>Out:</b> '+fmtTime(r.om.outAt)+' • <b>In (Came back):</b> Still out • <b>Total:</b> '+fmtDur(r.total)+' / <b>Limit:</b> '+fmtDur(r.allow)+' • <b>Extra:</b> 0m</div>')+
+        (r.splitNote?'<div class="meta"><span data-break-progress="'+esc(r.s.id)+'">'+esc(r.splitNote)+'</span></div>':"")+"</div>"+
         '<div style="text-align:right"><div class="timer'+(r.over?" over":"")+'" data-timer="'+r.om.outAt+'">'+fmtDur(r.elapsed)+"</div>"+
         (canAct()?'<button class="btn green" style="margin-top:6px" onclick="cameBack(\''+r.s.id+'\')">↩ Came Back from '+label+"</button>":"")+"</div></div>";
     }).join(""):'<div class="empty">Nobody on '+label.toLowerCase()+' now.</div>';
     html+='</div><div class="panelsection donesec"><h3 class="subhead">'+label+" Completed ("+doneRows.length+")</h3>";
     html+=doneRows.length?doneRows.map(function(r){
-      return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div><b>'+esc(r.s.name)+"</b>"+
-        '<div class="meta">'+esc(sectionOf(r.s).name)+" • "+label+" "+fmtDur(r.total)+" / "+fmtDur(r.allow)+(r.splitNote?'<br>'+esc(r.splitNote):"")+" • Back "+fmtTime(r.lastBack)+(r.count>1?" • "+r.count+" times":"")+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
+      var sessMeta=r.sessions.map(function(m){return esc(overSessionText(m,false))}).join("<br>");
+      return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div style="flex:1;min-width:0"><b>'+esc(r.s.name)+"</b>"+
+        '<div class="meta">'+esc(sectionOf(r.s).name)+(r.count>1?" • "+r.count+" times":"")+"</div>"+
+        (r.over?overDetailHtml(r.s.id,type,dk,dk)
+          :'<div class="meta">'+sessMeta+'<br><b>Total:</b> '+fmtDur(r.total)+' / <b>Limit:</b> '+fmtDur(r.allow)+' • <b>Extra:</b> 0m</div>')+
+        (r.splitNote?'<div class="meta">'+esc(r.splitNote)+'</div>':"")+"</div>"+
         '<div class="timer">'+fmtDur(r.total)+"</div></div>";
     }).join(""):'<div class="empty">No completed '+label.toLowerCase()+' yet this duty date.</div>';
     return html+"</div></div>";
@@ -2708,7 +2777,7 @@ function goOut(staffId,type){
   if(openMovement(staffId)){alert("This staff member is already out on "+activityLabel(openMovement(staffId).type)+". Note Came Back from "+activityLabel(openMovement(staffId).type)+" first.");return}
   var s=staffById(staffId);
   state.movements.unshift({id:uid(),staffId:staffId,branchId:staffById(staffId)?staffById(staffId).branchId:currentBranch(),type:type,outAt:new Date().toISOString(),inAt:null,dutyDate:dutyTodayKey(),note:"",by:me?me.username:"Public",manual:false});
-  audit("Went out",s.name+" — "+type+" at "+fmtTime(new Date().toISOString()));
+  audit("Out",s.name+" — "+type+" at "+fmtTime(new Date().toISOString()));
   save();renderDashboard();
   if(type==="break"){var bp=breakProgress(staffId,dutyTodayKey());msg("appMsg",s.name+" — "+breakProgressText(staffId,dutyTodayKey()));}
 }
@@ -2984,14 +3053,14 @@ function renderReport(){
     var overNames=activityTypes().filter(function(a){return t.overs[a.id]}).map(function(a){return a.name});
     return '<tr class="'+(overNames.length?"overrow":"")+'"><td>'+esc(t.staff.name)+"</td><td>"+esc(t.section)+
       "</td><td>"+t.duty+"h</td>"+activityTypes().map(function(a){return "<td>"+fmtDur(t.mins[a.id]||0)+"</td>"}).join("")+
-      "</td><td>"+(overNames.length?"🔴 Over "+esc(overNames.join(" + ")):"OK")+"</td></tr>";
+      "</td><td>"+(overNames.length?reportOverDetailHtml(t,d):"OK")+"</td></tr>";
   }).join(""):'<tr><td colspan="'+(4+activityTypes().length)+'" class="empty">No staff.</td></tr>');
-  var eh="<tr><th>Date</th><th>Staff</th><th>Type</th><th>Went</th><th>Came Back</th><th>Duration</th><th>Note</th><th>By</th><th></th></tr>";
+  var eh="<tr><th>Date</th><th>Staff</th><th>Type</th><th>Out</th><th>In (Came Back)</th><th>Total</th><th>Note</th><th>By</th><th></th></tr>";
   document.getElementById("entriesTable").innerHTML=eh+(d.entries.length?d.entries.map(function(m){
     var s=staffById(m.staffId)||{name:"(deleted)",staffId:""};
     var dur=m.inAt?fmtDur(durMins(m.outAt,m.inAt)):fmtDur((Date.now()-new Date(m.outAt))/60000)+" (still out)";
     return "<tr><td>"+fmtDutyDateKey(movementDutyDate(m))+"</td><td>"+esc(s.name)+"</td><td>"+esc(activityIcon(m.type))+" "+esc(activityLabel(m.type))+"</td><td>"+fmtTime(m.outAt)+
-      "</td><td>"+fmtTime(m.inAt)+"</td><td>"+dur+"</td><td>"+esc(m.note||"")+"</td><td>"+esc(m.by||"")+
+      "</td><td>"+(m.inAt?fmtTime(m.inAt):"Still out")+"</td><td>"+dur+"</td><td>"+esc(m.note||"")+"</td><td>"+esc(m.by||"")+
       "</td><td>"+(isMain()?'<button class="btn ghost sm" onclick="editMovement(\''+m.id+'\')">Edit</button> <button class="btn red sm" onclick="deleteMovement(\''+m.id+'\')">Delete</button>':"")+"</td></tr>";
   }).join(""):'<tr><td colspan="10" class="empty">No entries in this period.</td></tr>');
   /* Staff Performance totals + entries for the same range/filter */
@@ -3049,8 +3118,8 @@ function editMovement(id){
   openModal("<h2>✏️ Edit Entry</h2>"+
     '<label>Type</label><select id="eType">'+(activityType(m.type)?"":'<option value="'+esc(m.type)+'" selected>'+esc(activityLabel(m.type))+" (deleted)</option>")+activityTypes().map(function(a){return '<option value="'+a.id+'"'+(m.type===a.id?" selected":"")+">"+esc(a.icon||"")+" "+esc(a.name)+"</option>"}).join("")+"</select>"+
     '<label>Duty date</label><input id="eDate" type="date" value="'+dateVal+'">'+
-    '<div class="grid2"><div><label>Went</label><input id="eOut" type="time" value="'+tv(m.outAt)+'"></div>'+
-    '<div><label>Came back</label><input id="eIn" type="time" value="'+tv(m.inAt)+'"></div></div>'+
+    '<div class="grid2"><div><label>Out</label><input id="eOut" type="time" value="'+tv(m.outAt)+'"></div>'+
+    '<div><label>In (Came back)</label><input id="eIn" type="time" value="'+tv(m.inAt)+'"></div></div>'+
     '<label>Note (optional)</label><input id="eNote" value="'+esc(m.note||"")+'">'+
     '<div style="height:16px"></div><div class="row"><button class="btn" onclick="saveEditMovement(\''+id+'\')">Save</button>'+
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
@@ -3239,7 +3308,8 @@ function renderReportChart(d){
   if(showTime){
     html+="<h3>⏰ Top staff — total time out</h3>"+
       (c.top.length?c.top.map(function(x){return repBarHtml(x.name,x.mins,maxTop,"#3d6ea5",x.overNames.length>0)}).join(""):'<div class="empty">No time entries in this period.</div>')+
-      (c.overList.length?'<p class="note" style="margin-top:8px;color:#b71c1c;font-weight:700">🔴 Over limit: '+c.overList.map(function(t){return esc(t.staff.name)}).join(", ")+"</p>":
+      (c.overList.length?'<div style="margin-top:8px"><p class="note" style="color:#b71c1c;font-weight:700">🔴 Over limit ('+c.overList.length+') — Out / In (Came back) / Total / Extra:</p>'+
+        c.overList.map(function(t){return '<div style="margin-top:6px"><b>'+esc(t.staff.name)+'</b>'+reportOverDetailHtml(t,d)+'</div>'}).join("")+"</div>":
         '<p class="note" style="margin-top:8px;color:#0b6b3a;font-weight:700">✅ Nobody over limit.</p>');
   }
   if(showCash){
@@ -3282,7 +3352,10 @@ function reportSummaryText(d){
   var lines=["*Staff Hub "+reportTitle(d)+" — "+reportFilterLabel(d)+"*","Staff: "+d.totals.length];
   if(showTime){
     lines.push("⏰ Time entries: "+d.entries.length+" • Total time out: "+fmtDur(c.totalMins));
-    lines.push(c.overList.length?"🔴 Over limit ("+c.overList.length+"): "+c.overList.map(function(t){return t.staff.name}).join(", "):"✅ Nobody over limit");
+    if(c.overList.length){
+      lines.push("🔴 Over limit ("+c.overList.length+") — Out / In (Came back) / Total / Extra:");
+      c.overList.forEach(function(t){lines.push("• "+t.staff.name+" — "+reportOverDetailText(t,d))});
+    }else lines.push("✅ Nobody over limit");
   }
   if(showCash&&d.cash){
     lines.push("💳 Cash Card Difference: Cash "+fmtCashComp(d.cash.grandCash)+" • Visa/Card "+fmtCashComp(d.cash.grandVisa)+" • Net "+fmtMoney(d.cash.grandNet));
@@ -3301,8 +3374,8 @@ function reportSummaryText(d){
   d.totals.forEach(function(t,i){
     var parts=[];
     if(showTime){
-      var overNames=activityTypes().filter(function(a){return t.overs[a.id]}).map(function(a){return "OVER "+a.name.toUpperCase()});
-      parts.push(activityTypes().map(function(a){return a.name+" "+fmtDur(t.mins[a.id]||0)}).join(", ")+(overNames.length?" — "+overNames.join(", "):""));
+      var overText=reportOverDetailText(t,d);
+      parts.push(activityTypes().map(function(a){return a.name+" "+fmtDur(t.mins[a.id]||0)}).join(", ")+(overText?" — 🔴 "+overText:""));
     }
     if(showCash&&d.cash){
       var ct=d.cash.totals.filter(function(x){return x.staff===t.staff})[0];
@@ -3355,7 +3428,27 @@ function reportChartCanvas(d){
       items:c.perfTop.map(function(x){return{label:x.name,value:Math.abs(x.overall),color:x.overall<0?"#c62828":"#0b7a55",display:x.overall+" pts"}})});
   }
   var rows=sections.reduce(function(n,sec){return n+Math.max(sec.items.length,1)},0);
-  var H=300+rows*54+sections.length*64+150;
+  /* Over footer: full Out / In (Came back) / Total / Extra per staff,
+     wrapped (never truncated to names only). */
+  var overLines=[];
+  if(showTime){
+    if(c.overList.length){
+      overLines.push("🔴 Over limit ("+c.overList.length+") — Out / In (Came back) / Total / Extra:");
+      c.overList.forEach(function(t){overLines.push("• "+t.staff.name+" — "+reportOverDetailText(t,d))});
+    }else overLines.push("✅ Nobody over limit.");
+  }
+  var _meas=document.createElement("canvas").getContext("2d");
+  _meas.font="bold 23px Arial";
+  var overWrapped=[];
+  overLines.forEach(function(line){
+    var words=String(line).split(" "),cur="";
+    words.forEach(function(w){
+      var trial=cur?cur+" "+w:w;
+      if(_meas.measureText(trial).width>W-M*2&&cur){overWrapped.push(cur);cur="   "+w}else cur=trial;
+    });
+    if(cur)overWrapped.push(cur);
+  });
+  var H=300+rows*54+sections.length*64+150+overWrapped.length*34;
   var cv=document.createElement("canvas");cv.width=W;cv.height=H;
   var x=cv.getContext("2d");
   function rr(px,py,w,h,r){x.beginPath();if(x.roundRect)x.roundRect(px,py,w,h,r);else x.rect(px,py,w,h);x.fill()}
@@ -3401,9 +3494,9 @@ function reportChartCanvas(d){
     });
   });
   if(showTime){
-    y+=14;x.font="bold 25px Arial";
+    y+=14;x.font="bold 23px Arial";
     x.fillStyle=c.overList.length?"#b71c1c":"#0b6b3a";
-    x.fillText(trunc(c.overList.length?("🔴 Over limit: "+c.overList.map(function(t){return t.staff.name}).join(", ")):"✅ Nobody over limit.",W-M*2),M,y+30);
+    overWrapped.forEach(function(line){x.fillText(line,M,y+30);y+=34});
   }
   x.fillStyle="#6b7885";x.font="21px Arial";
   x.fillText("Staff Hub • Retail & Wholesale",M,H-34);
@@ -3461,11 +3554,11 @@ function reportRows(){
     if(d.range.period==="daily"){var rIds2=rosterIdsFor(d.range.fromKey);
       rows.push(["Duty roster "+fmtDutyDateKey(d.range.fromKey)+": "+dutyStaffList(d.range.fromKey).length+" staff on duty"+(rIds2?"":" (all active, no roster saved)")])}
     rows.push(["Staff","Section","Duty Hours"].concat(activityTypes().map(function(a){return a.name})).concat(["Over Limit"]));
-    d.totals.forEach(function(t){rows.push([t.staff.name,t.section,t.duty].concat(activityTypes().map(function(a){return fmtDur(t.mins[a.id]||0)})).concat([activityTypes().some(function(a){return t.overs[a.id]})?"YES":"No"]))});
+    d.totals.forEach(function(t){var od=reportOverDetailText(t,d);rows.push([t.staff.name,t.section,t.duty].concat(activityTypes().map(function(a){return fmtDur(t.mins[a.id]||0)})).concat([od?"🔴 "+od:"No"]))});
     rows.push([],["⏰ TIME MANAGEMENT — ENTRIES"],
-      ["Date","Staff","Type","Went","Came Back","Duration","Note","Entered By"]);
+      ["Date","Staff","Type","Out","In (Came Back)","Total","Note","Entered By"]);
     d.entries.forEach(function(m){var s=staffById(m.staffId)||{name:""};
-      rows.push([fmtDutyDateKey(movementDutyDate(m)),s.name,activityLabel(m.type),fmtTime(m.outAt),fmtTime(m.inAt),m.inAt?fmtDur(durMins(m.outAt,m.inAt)):"Still out",m.note||"",m.by||""])});
+      rows.push([fmtDutyDateKey(movementDutyDate(m)),s.name,activityLabel(m.type),fmtTime(m.outAt),m.inAt?fmtTime(m.inAt):"Still out",fmtDur(Math.max(0,((m.inAt?new Date(m.inAt):new Date())-new Date(m.outAt))/60000))+(m.inAt?"":" (still out)"),m.note||"",m.by||""])});
     if(!d.entries.length)rows.push(["No time entries in this period."]);
     rows.push([]);
   }
@@ -3790,9 +3883,10 @@ function reportPdfHtml(d){
         c.top.map(function(t){return{label:t.name,value:t.mins,color:"#3d6ea5",
           over:t.overNames.length>0,display:fmtDur(t.mins)+(t.overNames.length?" OVER":"")}}),
         function(v){return fmtDur(Math.max(0,Math.round(v)))}));
-    html+="<p class='pdf-alert"+(c.overList.length?"":" ok")+"'>"+
-      (c.overList.length?"🔴 Over limit: "+c.overList.map(function(t){return esc(t.staff.name)}).join(", ")
-        :"✅ Nobody over limit in this period.")+"</p>";
+    html+="<div class='pdf-alert"+(c.overList.length?"":" ok")+"'>"+
+      (c.overList.length?"<b>🔴 Over limit ("+c.overList.length+") — Out / In (Came back) / Total / Extra:</b>"+
+        c.overList.map(function(t){return "<div style='margin-top:8px'><b>"+esc(t.staff.name)+"</b>"+reportOverDetailHtml(t,d)+"</div>"}).join("")
+        :"✅ Nobody over limit in this period.")+"</div>";
   }
   var _pn=2+(showTime?1:0);
   if(showCash){
@@ -3868,14 +3962,14 @@ function reportTablesHtml(d){
   if(reportIncludesTime()){
     html+="<h3>⏰ Time Management — Totals per staff</h3>"+
       reportTableHtml(["Staff","Section","Duty Hours"].concat(activityTypes().map(function(a){return a.name})).concat(["Over Limit"]),
-        d.totals.map(function(t){return [t.staff.name,t.section,t.duty+"h"]
+        d.totals.map(function(t){var od=reportOverDetailText(t,d);return [t.staff.name,t.section,t.duty+"h"]
           .concat(activityTypes().map(function(a){return fmtDur(t.mins[a.id]||0)}))
-          .concat([activityTypes().some(function(a){return t.overs[a.id]})?"YES":"No"])}));
+          .concat([od?"🔴 "+od:"No"])}));
     html+="<h3>⏰ Time Management — Entries</h3>"+
-      reportTableHtml(["Date","Staff","Type","Went","Came Back","Duration","Note","Entered By"],
+      reportTableHtml(["Date","Staff","Type","Out","In (Came Back)","Total","Note","Entered By"],
         d.entries.map(function(m){var s=staffById(m.staffId)||{name:""};
-          return [fmtDutyDateKey(movementDutyDate(m)),s.name,activityLabel(m.type),fmtTime(m.outAt),fmtTime(m.inAt),
-            m.inAt?fmtDur(durMins(m.outAt,m.inAt)):"Still out",m.note||"",m.by||""]}));
+          return [fmtDutyDateKey(movementDutyDate(m)),s.name,activityLabel(m.type),fmtTime(m.outAt),m.inAt?fmtTime(m.inAt):"Still out",
+            fmtDur(Math.max(0,((m.inAt?new Date(m.inAt):new Date())-new Date(m.outAt))/60000))+(m.inAt?"":" (still out)"),m.note||"",m.by||""]}));
   }
   if(reportIncludesCash()&&d.cash){
     html+="<h3>💳 Cash Card Difference — Totals per staff</h3>"+
