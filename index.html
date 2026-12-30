@@ -8315,6 +8315,9 @@ input,select{font-size:14.5px}
     return '<svg class="pub-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+(paths[name]||paths.activity)+'</svg>';
   }
   var updFrom="",updTo="",updSearch="",updSection="",updStatus="",updFeature="";
+  /* Daily Activity shows NO table by default — only the data the
+     user selects through the filters and taps Show for. */
+  var updApplied=false;
   function monthStartKey(){var n=new Date();return calDateKey(new Date(n.getFullYear(),n.getMonth(),1))}
   function range(){if(!updFrom)updFrom=monthStartKey();if(!updTo)updTo=dutyTodayKey();return{from:updFrom,to:updTo}}
   function validRange(r){
@@ -8337,10 +8340,12 @@ input,select{font-size:14.5px}
       updStatus=st?st.value:"";
       updFeature=fe?fe.value:"";
     }
-    if(which==="perf")renderPerformance();else renderDashboard();
+    if(which==="perf")renderPerformance();
+    else{updApplied=true;renderDashboard()}
   };
   window.publicUpdatesClear=function(){
-    updSearch="";updSection="";updStatus="";updFeature="";renderDashboard();
+    updSearch="";updSection="";updStatus="";updFeature="";
+    updFrom="";updTo="";updApplied=false;renderDashboard();
   };
   /* Staff ID is searchable here (user asked), but never displayed. */
   function matchStaff(st){
@@ -8373,8 +8378,8 @@ input,select{font-size:14.5px}
         }).join("")+'</select></div>';
     }
     html+='<button class="btn" onclick="publicRangeSearch(\''+which+'\')">Show</button>';
-    if(which!=="perf"&&(updSearch||updSection||updStatus||updFeature))
-      html+='<button class="btn ghost" onclick="publicUpdatesClear()">Clear filters</button>';
+    if(which!=="perf")
+      html+='<button class="btn ghost" onclick="publicUpdatesClear()">Clear filter</button>';
     return html+'</div>';
   }
 
@@ -8622,19 +8627,29 @@ input,select{font-size:14.5px}
   /* ---------- Daily Activity view (replaces Time for Public) ---------- */
   function updatesHtml(){
     var r=range(),err=validRange(r),dk=dutyTodayKey();
+    /* Only what was selected appears: a Status selection shows only
+       Daily Status, an Activity/Feature selection shows only that
+       feature (or only Over Activity), both together show both.
+       With no Status/Feature selected, Show displays the selected
+       dates / staff / section data only. Nothing shows by default. */
+    var hasStatus=!!updStatus,hasFeature=!!updFeature;
+    var showDaily=hasStatus||(!hasStatus&&!hasFeature);
+    var showOver=updFeature==="over"||(!hasStatus&&!hasFeature);
+    var showFeature=(hasFeature&&updFeature!=="over")||(!hasStatus&&!hasFeature);
+    var showSummary=updFeature==="loyalty"||(!hasStatus&&!hasFeature);
     return '<div class="card"><h2>'+pubIcon("activity")+' Daily Activity</h2>'+
       currentOnHtml()+
       overHtml(dk,dk,"Over Activity — Today","")+
-      '<h3 style="margin-top:16px">Select dates &amp; filters — Status, Loyalty, Behaviour, Boards &amp; Over Activity</h3>'+
+      '<h3 style="margin-top:16px">Select dates &amp; filter, then tap Show — only selected data will appear</h3>'+
       rangeForm("upd")+
-      (err?'<p class="note">'+esc(err)+'</p>'
+      (!updApplied
+        ?'<p class="note">Select From–To dates, Staff ID / Name, Section, Status or Activity / Feature and tap <b>Show</b>. Only that selected data will appear here.</p>'
+        :err?'<p class="note">'+esc(err)+'</p>'
         :'<p class="note"><b>'+esc(fmtDutyDateKey(r.from))+' – '+esc(fmtDutyDateKey(r.to))+'</b></p>'+
-          (updFeature?"":dailyHtml(r.from,r.to))+
-          (!updFeature||updFeature==="over"
-            ?overHtml(r.from,r.to,"Over Activity","No over break / washroom / other activity in the selected dates.",true):"")+
-          featureHtml(r.from,r.to)+
-          (updFeature&&updFeature!=="loyalty"?""
-            :perfHtml(r.from,r.to,"Performance Summary","No performance activity in the selected dates.",true)))+
+          (showDaily?dailyHtml(r.from,r.to):"")+
+          (showOver?overHtml(r.from,r.to,"Over Activity","No over break / washroom / other activity in the selected dates.",true):"")+
+          (showFeature?featureHtml(r.from,r.to):"")+
+          (showSummary?perfHtml(r.from,r.to,"Performance Summary","No performance activity in the selected dates.",true):""))+
       '</div>';
   }
   window.publicUpdatesGo=function(){showSection("time");window.scrollTo({top:0,behavior:"smooth"})};
