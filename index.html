@@ -3642,9 +3642,14 @@ function parseCashSheets(sheets,monthLabel){
 function renderCash(){
   var el=document.getElementById("view-cash");if(!el||!state)return;
   var cd=cashData();
-  var html='<div class="card"><h2>💵 Cash Card Difference</h2>'+
+  var cdEx=0,cdSh=0,cdStaff={},cdTotals={};
+  cd.rows.forEach(function(r){var a=Number(r.amount||0);if(a>0)cdEx+=a;else if(a<0)cdSh+=a;cdStaff[r.staffId]=true;cdTotals[r.staffId]=(cdTotals[r.staffId]||0)+a});
+  var html='<div class="card" id="cashSavedData"><h2>💵 Cash Card Difference</h2>'+
     '<p class="note">Cashier: enter <b>your own Staff ID</b> to see only your cash excess / short for the month. Other staff data is not shown here.</p>'+
-    (cd.month?'<p style="margin-top:8px">Month: <b>'+esc(cd.month)+'</b></p>':'<p class="note" style="margin-top:8px">No cash card difference data uploaded yet. Supervisor / Admin uploads the month Excel/CSV below.</p>')+
+    (cd.rows.length?'<div class="ok" style="margin-top:8px">✅ <b>Saved data — '+esc(cd.month||"")+'</b> • '+cd.rows.length+' rows • '+Object.keys(cdStaff).length+' staff • Excess <b>'+fmtMoney(cdEx)+'</b> • Short <b>'+fmtMoney(cdSh)+'</b> • Net <b>'+fmtMoney(cdEx+cdSh)+'</b>'+(cd.uploadedAt?'<br><span class="note">Saved '+esc(fmtDate(cd.uploadedAt))+' '+esc(fmtTime(cd.uploadedAt))+(cd.by?' by '+esc(cd.by):"")+'</span>':"")+'</div>'+
+      (canSupervisor()?'<h3>Month total per staff (saved)</h3><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Total</th><th>Type</th></tr>'+
+        Object.keys(cdTotals).sort().map(function(id){var st0=state.staff.find(function(x){return String(x.staffId)===String(id)});return '<tr>'+(isMain()?'<td>'+esc(id)+'</td>':'')+'<td>'+esc(st0?st0.name:"—")+'</td><td><b>'+fmtMoney(cdTotals[id])+'</b></td><td>'+(cdTotals[id]>0?"Excess":cdTotals[id]<0?"Short":"—")+'</td></tr>'}).join("")+'</table></div>':"")
+      :'<p class="note" style="margin-top:8px">No cash card difference data uploaded yet. Supervisor / Admin uploads the month Excel/CSV below.</p>')+
     '<label>Your Staff ID</label><div class="row"><input id="cashIdInput" inputmode="numeric" autocomplete="off" placeholder="Enter your Staff ID" style="flex:1 1 220px" onkeydown="if(event.key===\'Enter\')lookupCash()">'+
     '<button class="btn amber" onclick="lookupCash()">Show My Difference</button></div><div id="cashResult" style="margin-top:12px">'+(cashLookupResult||"")+'</div></div>';
   if(canSupervisor()){
@@ -3697,22 +3702,34 @@ function deleteCashDraftRow(i){
   if(!aiDraft.cashUpload)return;
   aiDraft.cashUpload.rows.splice(i,1);aiDraft.cashUpload.validation=null;renderCash();
 }
-function saveCashUpload(){
+async function saveCashUpload(){
   if(!requireSupervisor())return;
   var up=aiDraft.cashUpload;if(!up)return;
   up.validation=aiValidateCashRows(up.rows,up.month,up.parseIssues||[],up.warnings||[]);
   if(aiDraftBlocked(up)){alert("AI found "+up.validation.errors.length+" error(s). Fix them first — Save is blocked.\n\n"+up.validation.errors.slice(0,8).join("\n"));renderCash();return}
-  state.cashDiff={month:up.month,rows:up.rows.map(function(r){return {staffId:r.staffId,date:r.date,amount:Number(r.amount)}}),uploadedAt:new Date().toISOString(),by:me.username};
+  var savedRows=up.rows.map(function(r){return {staffId:String(r.staffId),date:String(r.date),amount:Number(r.amount)}});
+  var totals={};savedRows.forEach(function(r){totals[r.staffId]=(totals[r.staffId]||0)+r.amount});
+  var summaryRows=Object.keys(totals).sort().map(function(id){var st=state.staff.find(function(x){return String(x.staffId)===String(id)});return [id,st?st.name:"—",totals[id]]});
+  state.cashDiff={month:up.month,rows:savedRows,uploadedAt:new Date().toISOString(),by:me.username,
+    summary:{month:up.month,command:"Excel upload",rows:summaryRows,grand:summaryRows.reduce(function(a,r){return a+r[2]},0),generatedAt:new Date().toISOString(),by:me.username}};
   cashLookupResult=null;aiDraft.cashUpload=null;aiDraft.cash=null;
-  audit("Cash Card Difference uploaded",up.month+" — "+up.rows.length+" rows");
-  save();renderCash();
-  msg("appMsg","Cash Card Difference saved: "+up.rows.length+" rows. Cashiers can check with their Staff ID.");
+  audit("Cash Card Difference uploaded",up.month+" — "+savedRows.length+" rows");
+  saveLocal();renderCash();
+  var savedEl=document.getElementById("cashSavedData");if(savedEl)savedEl.scrollIntoView({behavior:"smooth",block:"start"});
+  msg("appMsg","Cash Card Difference saved: "+savedRows.length+" rows. Saving to cloud...");
+  if(saveTimer){clearTimeout(saveTimer);saveTimer=null}
+  var ok=await cloudSaveNow();
+  if(!ok&&!bootSyncDone){save();ok=true}
+  renderCash();
+  var el2=document.getElementById("cashSavedData");if(el2)el2.scrollIntoView({behavior:"smooth",block:"start"});
+  msg("appMsg",ok?"✅ Cash Card Difference saved to cloud: "+savedRows.length+" rows. Cashiers can check with their Staff ID.":"⚠️ Saved on this device, cloud save failed — check internet and press Save again.",ok?"ok":"alert");
+  if(typeof showToast==="function")showToast(ok?"✅ Data Saved":"⚠️ Cloud save failed");
 }
 function lookupCash(){
   var id=String(document.getElementById("cashIdInput").value||"").trim();
   var box=document.getElementById("cashResult");
   if(!id){box.innerHTML='<div class="alert">Enter your Staff ID.</div>';return}
-  var rows=cashData().rows.filter(function(r){return String(r.staffId).trim()===id})
+  var rows=cashData().rows.filter(function(r){return String(r.staffId).trim()===id||String(r.staffId).trim().replace(/^0+(?=\d)/,"")===id.replace(/^0+(?=\d)/,"")})
     .sort(function(a,b){return String(a.date).localeCompare(String(b.date))});
   if(!rows.length){cashLookupResult='<div class="ok">No cash card difference found for this Staff ID in '+(esc(cashData().month||"this month"))+'.</div>';box.innerHTML=cashLookupResult;return}
   var total=rows.reduce(function(s,r){return s+Number(r.amount||0)},0);
@@ -5396,7 +5413,7 @@ load();
 </script>
 <script>
 /* PWA: installable app */
-var APP_VERSION='v79';
+var APP_VERSION='v83';
 if('serviceWorker' in navigator){
   var hadController=!!navigator.serviceWorker.controller;
   var reloadedForUpdate=false;
@@ -5469,7 +5486,7 @@ function installApp(){
     });
     if(cands.length){
       /* Prefer a primary/green Save over ghost/secondary ones. */
-      var pick=cands.filter(function(b){return /\bgreen\b/.test(b.className)})[0]
+      var pick=cands.filter(function(b){return /saveCashUpload/.test(b.getAttribute("onclick")||"")})[0]||cands.filter(function(b){return /\bgreen\b/.test(b.className)})[0]
         ||cands.filter(function(b){return /\bbtn\b/.test(b.className)&&!/\bghost\b/.test(b.className)})[0]
         ||cands[0];
       if(pick.disabled){
