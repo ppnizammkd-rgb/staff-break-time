@@ -71,6 +71,8 @@ nav.tabs button.on{background:#fff;color:#123a7a}
 .badge.break{color:#9a4a00;background:var(--breakbg)}
 .badge.prayer{color:#0b5952;background:var(--prayerbg)}
 .badge.other{color:#5b21b6;background:var(--otherbg)}
+.badge.absent,.badge.sick{color:#fff;background:#c62828}.badge.off{color:#5d4a00;background:#ffeb3b}.badge.pendingoff{color:#fff;background:#ef6c00}.badge.annual{color:#fff;background:#00897b}.badge.duty{color:#0b6b3a;background:#dff5e6}
+.staffcard.marked{opacity:.92;background:#fffaf5}.explaincol{margin-top:8px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px;background:#fff;font-size:12.5px;color:#52616e}.breakprogress{margin-top:6px;padding:7px 9px;border-radius:10px;background:#fff7ed;color:#7a3b00;font-size:12.5px;font-weight:700;line-height:1.5}
 .staffcard.out-break{border-left:4px solid var(--break)}
 .staffcard.out-prayer{border-left:4px solid var(--prayer)}
 .staffcard.out-other{border-left:4px solid var(--other)}
@@ -560,7 +562,7 @@ async function defaultState(){
     admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true,branchId:""}],
     sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours,branchId:"branch-main"}}),
     staff:[],movements:[],approvals:[],audit:[],notices:[],cashDiff:{month:"",rows:[]},schedule:{rows:[],imageDataUrl:"",pdfDataUrl:"",pdfName:"",title:""},schedules:{},
-    activityTypes:defaultActivityTypes(),activityAllowances:{},settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,scheduleShowTiming:false,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{},dutyRosterOverride:{},performance:defaultPerformance()
+    activityTypes:defaultActivityTypes(),activityAllowances:{},settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,scheduleShowTiming:false,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{},dutyRosterOverride:{},dutyStatusMarks:{},performance:defaultPerformance()
   };
 }
 function setSync(text){var el=document.getElementById("syncStatus");if(el)el.textContent=text}
@@ -651,6 +653,7 @@ function normalizeState(){
   syncActivitySettings();
   if(!state.dutyRoster||typeof state.dutyRoster!=="object"||Array.isArray(state.dutyRoster))state.dutyRoster={};
   if(!state.dutyRosterOverride||typeof state.dutyRosterOverride!=="object"||Array.isArray(state.dutyRosterOverride))state.dutyRosterOverride={};
+  if(!state.dutyStatusMarks||typeof state.dutyStatusMarks!=="object"||Array.isArray(state.dutyStatusMarks))state.dutyStatusMarks={};
   normalizePerformance();
   if(Array.isArray(state.admins))state.admins.forEach(function(a){if(a.role==="sub")a.role="action";if(a.role==="action"&&a.type!=="customerservice")a.type="supervisor";if(a.role==="main")a.branchId="";else if(!a.branchId||!validB[a.branchId])a.branchId=""});
   state.sections.forEach(function(sec){if(!sec.branchId||!validB[sec.branchId])sec.branchId=defB});
@@ -1147,6 +1150,41 @@ function allowanceMetaFor(staffId,day){
   return{mins:state.settings.breakLimitMins,split:false,note:""};
 }
 function allowanceFor(staffId,day){return allowanceMetaFor(staffId,day).mins}
+function breakSessionsFor(staffId,day){
+  var dk=typeof day==="string"?day:dutyTodayKey();
+  return state.movements.filter(function(m){return m.staffId===staffId&&m.type==="break"&&movementDutyDate(m)===dk})
+    .slice().sort(function(a,b){return new Date(a.outAt)-new Date(b.outAt)});
+}
+function breakPartLabel(n){return n===1?"First Half":n===2?"Second Half":"Part "+n}
+function breakProgress(staffId,day){
+  var dk=typeof day==="string"?day:dutyTodayKey(),meta=allowanceMetaFor(staffId,dk),limit=meta.mins;
+  var sessions=breakSessionsFor(staffId,dk),done=sessions.filter(function(m){return m.inAt}),open=sessions.find(function(m){return !m.inAt})||null;
+  var doneMins=done.reduce(function(sum,m){return sum+Math.max(0,(new Date(m.inAt)-new Date(m.outAt))/60000)},0);
+  var currentMins=open?Math.max(0,(Date.now()-new Date(open.outAt))/60000):0;
+  var used=doneMins+currentMins,remaining=Math.max(0,limit-used),over=Math.max(0,used-limit);
+  var part=open?done.length+1:done.length;
+  var isSplit=!!meta.split||sessions.length>1||(done.length>=1&&used<limit);
+  return{limit:limit,meta:meta,sessions:sessions,done:done,open:open,doneMins:doneMins,currentMins:currentMins,used:used,remaining:remaining,over:over,part:part,isSplit:isSplit};
+}
+function breakProgressText(staffId,day){
+  var bp=breakProgress(staffId,day);
+  if(bp.open){
+    var head=bp.part>1?("☕ "+breakPartLabel(bp.part)+" running — continuity: "+fmtDur(bp.doneMins)+" already taken")
+      :(bp.meta.split?"☕ First Half running":"☕ Break running (continuous)");
+    return head+" • Used "+fmtDur(bp.used)+" / "+fmtDur(bp.limit)+(bp.over>0?" • 🔴 Over by "+fmtDur(bp.over):" • Remaining "+fmtDur(bp.remaining));
+  }
+  if(bp.done.length===1&&bp.remaining>0&&(bp.meta.split||bp.doneMins<bp.limit)){
+    return "☕ First Half taken: "+fmtDur(bp.doneMins)+" • Used "+fmtDur(bp.used)+" / "+fmtDur(bp.limit)+" • Remaining "+fmtDur(bp.remaining)+" (Second Half)";
+  }
+  if(bp.done.length>1){
+    return "☕ "+bp.done.length+" break parts taken • Used "+fmtDur(bp.used)+" / "+fmtDur(bp.limit)+(bp.over>0?" • 🔴 Over by "+fmtDur(bp.over):bp.remaining>0?" • Remaining "+fmtDur(bp.remaining):" • Completed");
+  }
+  if(bp.used>0)return "☕ Break used "+fmtDur(bp.used)+" / "+fmtDur(bp.limit)+(bp.over>0?" • 🔴 Over by "+fmtDur(bp.over):bp.remaining>0?" • Remaining "+fmtDur(bp.remaining):" • Completed");
+  return "☕ Break total "+fmtDur(bp.limit)+" • Used 0m • Remaining "+fmtDur(bp.limit)+(bp.meta.split?" (split"+(bp.meta.note?": "+bp.meta.note:"")+")":"");
+}
+function breakProgressHtml(staffId,day){
+  return '<div class="breakprogress" data-break-progress="'+esc(staffId)+'">'+esc(breakProgressText(staffId,day))+'</div>';
+}
 function prayerAllowanceFor(staffId,day){
   var key=typeof day==="string"?day:dateKey(day||new Date());
   var v=state.prayerAllowances&&state.prayerAllowances[key]?Number(state.prayerAllowances[key][staffId]):NaN;
@@ -1303,6 +1341,31 @@ function dutyStaffList(day){
   }
   return all;
 }
+function dutyStatusMarksFor(day){
+  var key=typeof day==="string"?day:dutyTodayKey();
+  if(!state.dutyStatusMarks||typeof state.dutyStatusMarks!=="object"||Array.isArray(state.dutyStatusMarks))state.dutyStatusMarks={};
+  if(!state.dutyStatusMarks[key]||typeof state.dutyStatusMarks[key]!=="object"||Array.isArray(state.dutyStatusMarks[key]))state.dutyStatusMarks[key]={};
+  return state.dutyStatusMarks[key];
+}
+function dutyStatusMarkFor(staffId,day){
+  var marks=dutyStatusMarksFor(day),mark=marks[staffId];
+  return mark&&mark.status?mark:null;
+}
+function dutyStatusLabel(status){
+  return {"ABSENT":"Absent","SICK LEAVE":"Sick Leave","OFF":"Week Off","PENDING OFF":"Pending Off","ANNUAL LEAVE":"Annual Leave","DUTY":"Duty"}[status]||status;
+}
+function dutyStatusBadgeClass(status){
+  return {"ABSENT":"absent","SICK LEAVE":"sick","OFF":"off","PENDING OFF":"pendingoff","ANNUAL LEAVE":"annual","DUTY":"duty"}[status]||"";
+}
+/* Marked Sick/Absent/etc. staff stay visible on the Staff Board (with badge)
+   so the status can be edited back to Duty any time; they are not counted
+   as on-duty and cannot note break/prayer until back on Duty. */
+function boardStaffList(day){
+  var duty=dutyStaffList(day),dutyIds={},marks=dutyStatusMarksFor(day);
+  duty.forEach(function(s){dutyIds[s.id]=true});
+  var marked=activeStaff().filter(function(s){return !dutyIds[s.id]&&marks[s.id]&&marks[s.id].status});
+  return duty.concat(marked);
+}
 /* Schedule saved/edited for today's week -> duty roster follows schedule again
    (manual roster for today is cleared; it can be re-applied after). */
 function syncDutyRosterFromSchedule(weekStart){
@@ -1313,6 +1376,7 @@ function syncDutyRosterFromSchedule(weekStart){
     if(other.length)state.dutyRoster[dk]=other;else delete state.dutyRoster[dk];
   }
   if(state.dutyRosterOverride)delete state.dutyRosterOverride[dk];
+  if(state.dutyStatusMarks)delete state.dutyStatusMarks[dk];
   rosterDraft=null;
 }
 function setScheduleCellForStaffToday(s,value){
@@ -1399,6 +1463,7 @@ function addDutyStaffById(){
   }
   if(dutyStaffList().some(function(x){return x.id===s.id})){alert(s.name+" is already on today's duty.");return}
   var dk=dutyTodayKey(),inSchedule=setScheduleCellForStaffToday(s,"Duty");
+  delete dutyStatusMarksFor(dk)[s.id];
   var ov=rosterOverrideFor(dk);
   if(ov.added.indexOf(s.id)<0)ov.added.push(s.id);
   ov.removed=ov.removed.filter(function(id){return id!==s.id});
@@ -1412,6 +1477,7 @@ function addDutyStaffDirect(staffId){
   var s=staffById(staffId);if(!s||s.active===false)return;
   if(dutyStaffList().some(function(x){return x.id===s.id})){alert(s.name+" is already on today's duty.");return}
   var dk=dutyTodayKey(),inSchedule=setScheduleCellForStaffToday(s,"Duty");
+  delete dutyStatusMarksFor(dk)[s.id];
   var ov=rosterOverrideFor(dk);
   if(ov.added.indexOf(s.id)<0)ov.added.push(s.id);
   ov.removed=ov.removed.filter(function(id){return id!==s.id});
@@ -1421,30 +1487,62 @@ function addDutyStaffDirect(staffId){
   msg("appMsg",s.name+" added to today's duty"+(inSchedule?" and schedule updated to Working.":"."));
 }
 function dutyStatusSelectHtml(staffId){
-  return '<select aria-label="Mark status" style="width:auto;padding:5px 7px;font-size:13px" onchange="markDutyStatus(\''+staffId+'\',this.value);this.value=\'\'">'+
-    '<option value="">Mark status…</option><option value="ABSENT">Absent</option>'+
+  var mark=dutyStatusMarkFor(staffId);
+  return '<select aria-label="Mark status" style="width:auto;padding:5px 7px;font-size:13px" onchange="openDutyStatusModal(\''+staffId+'\',this.value);this.value=\'\'">'+
+    '<option value="">'+(mark?"Change status…":"Mark status…")+'</option>'+
+    (mark?'<option value="DUTY">✅ Back to Duty</option>':"")+
+    '<option value="ABSENT">Absent</option>'+
     '<option value="SICK LEAVE">Sick Leave</option><option value="OFF">Week Off</option>'+
     '<option value="PENDING OFF">Pending Off</option><option value="ANNUAL LEAVE">Annual Leave</option></select>';
 }
-function markDutyStatus(staffId,status){
+function openDutyStatusModal(staffId,status){
   if(!status)return;
   if(!requireAction()||!guardStaffBranch(staffId))return;
   var s=staffById(staffId);if(!s)return;
-  var dk=dutyTodayKey(),inSchedule=setScheduleCellForStaffToday(s,status);
-  var ov=rosterOverrideFor(dk);
+  var mark=dutyStatusMarkFor(staffId),label=dutyStatusLabel(status);
+  openModal("<h2>"+(status==="DUTY"?"✅ Back to Duty":"📋 Mark "+esc(label))+"</h2>"+
+    '<p class="note"><b>'+esc(s.name)+'</b> — '+esc(sectionOf(s).name)+
+    (status==="DUTY"?". This staff will be back on today\'s duty and today\'s schedule will be updated to Working."
+      :". This staff will <b>stay visible</b> on the Staff Board with a "+esc(label)+" badge (not counted as on duty), today\'s schedule will be updated, and the status can be changed back to Duty any time.")+"</p>"+
+    '<label>Explanation (optional)</label><textarea id="dutyStatusExplanation" placeholder="e.g. Called in sick, will come later / family emergency">'+esc(mark?mark.explanation||"":"")+'</textarea>'+
+    '<div style="height:14px"></div><div class="row"><button class="btn green" onclick="markDutyStatus(\''+staffId+'\',\''+status+'\',document.getElementById(\'dutyStatusExplanation\').value)">💾 Save</button>'+
+    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+  setTimeout(function(){var el=document.getElementById("dutyStatusExplanation");if(el)el.focus()},50);
+}
+function markDutyStatus(staffId,status,explanation){
+  if(!status)return;
+  if(!requireAction()||!guardStaffBranch(staffId))return;
+  var s=staffById(staffId);if(!s)return;
+  var dk=dutyTodayKey(),marks=dutyStatusMarksFor(dk),prev=marks[staffId]||null;
+  var expl=explanation==null?(prev?prev.explanation||"":""):String(explanation).trim();
+  var ov=rosterOverrideFor(dk),inSchedule=false;
+  if(status==="DUTY"){
+    inSchedule=setScheduleCellForStaffToday(s,"Duty");
+    if(ov.added.indexOf(s.id)<0)ov.added.push(s.id);
+    ov.removed=ov.removed.filter(function(id){return id!==s.id});
+    if(state.dutyRoster&&Array.isArray(state.dutyRoster[dk])&&state.dutyRoster[dk].indexOf(s.id)<0)state.dutyRoster[dk].push(s.id);
+    delete marks[s.id];
+    audit("Duty status changed",s.name+" — Back to Duty — "+dk+(expl?" — "+expl:"")+(inSchedule?" (schedule updated)":""));
+    rosterDraft=null;save();closeModal();renderAll();
+    msg("appMsg",s.name+" is back on Duty"+(inSchedule?", schedule updated to Working.":"."));
+    return;
+  }
+  inSchedule=setScheduleCellForStaffToday(s,status);
   if(ov.removed.indexOf(s.id)<0)ov.removed.push(s.id);
   ov.added=ov.added.filter(function(id){return id!==s.id});
   if(state.dutyRoster&&Array.isArray(state.dutyRoster[dk])){
     state.dutyRoster[dk]=state.dutyRoster[dk].filter(function(id){return id!==s.id});
   }else if(!inSchedule){
-    /* No schedule to update: save manual roster without this staff. */
+    /* No schedule to update: save manual roster without this staff.
+       The status mark below keeps them visible/editable on the board. */
     if(!state.dutyRoster)state.dutyRoster={};
     var other=(Array.isArray(state.dutyRoster[dk])?state.dutyRoster[dk]:[]).filter(function(id){var st=staffById(id);return st&&!inCurrentBranch(st)});
     state.dutyRoster[dk]=other.concat(dutyStaffList(dk).filter(function(x){return x.id!==s.id}).map(function(x){return x.id}));
   }
-  audit("Duty status marked",s.name+" — "+status+" — "+dk+(inSchedule?" (schedule updated)":""));
-  rosterDraft=null;save();renderAll();
-  msg("appMsg",s.name+" marked "+status+" — removed from today's duty"+(inSchedule?", schedule updated.":"."));
+  marks[s.id]={status:status,explanation:expl,by:me?me.username:"",at:new Date().toISOString()};
+  audit("Duty status marked",s.name+" — "+dutyStatusLabel(status)+" — "+dk+(expl?" — "+expl:"")+(inSchedule?" (schedule updated)":""));
+  rosterDraft=null;save();closeModal();renderAll();
+  msg("appMsg",s.name+" marked "+dutyStatusLabel(status)+" — still visible on the Staff Board, editable back to Duty"+(inSchedule?", schedule updated.":"."));
 }
 function ensureRosterDraft(){
   var dk=dutyTodayKey();
@@ -1538,7 +1636,7 @@ function renderRosterCard(){
   var draftCount=Object.keys(rosterDraft).filter(function(id){return rosterDraft[id]}).length;
   var html='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">📋 Select Today\'s Duty Staff — '+fmtDutyDateKey(dk)+'</h2>'+
     '<span><span class="badge duty">'+draftCount+' selected</span> <button class="btn ghost sm" onclick="collapseRoster()">▾ Close</button></span></div>'+
-    '<p class="note" style="margin:8px 0">Tick only staff who came for duty today. Dashboard and break plan will use these staff. '+(src==="schedule"?"Default is from today's schedule — only Working staff are ticked.":src==="manual"?"Manual roster saved — saving again keeps your manual selection.":"No schedule/roster yet — all active staff are selected by default.")+' Mark Absent / Sick Leave / Annual Leave / Week Off / Pending Off to update today\'s schedule and remove from duty.</p>'+
+    '<p class="note" style="margin:8px 0">Tick only staff who came for duty today. Dashboard and break plan will use these staff. '+(src==="schedule"?"Default is from today's schedule — only Working staff are ticked.":src==="manual"?"Manual roster saved — saving again keeps your manual selection.":"No schedule/roster yet — all active staff are selected by default.")+' Mark Absent / Sick Leave / Annual Leave / Week Off / Pending Off to update today\'s schedule — staff stay visible with a status badge and can be changed back to Duty any time (explanation optional).</p>'+
     '<div class="row" style="margin-bottom:12px"><button class="btn green sm" onclick="openAddDutyStaff()">➕ Add Staff</button><button class="btn ghost sm" onclick="rosterSelectAll(true)">Select All</button>'+
     '<button class="btn ghost sm" onclick="rosterSelectAll(false)">Select None</button>'+
     '<button class="btn green sm" onclick="saveRoster()">💾 Save Today\'s Duty Staff</button></div><div class="rostergrid">';
@@ -1550,14 +1648,14 @@ function renderRosterCard(){
       '<button class="btn ghost sm" onclick="rosterSection(\''+sec.id+'\',false)">None</button></span></div>';
     if(!members.length)html+='<p class="note">No active staff.</p>';
     members.forEach(function(s){
-      html+='<div class="rosteritem"><label style="display:flex;gap:8px;align-items:center;flex:1"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+esc(s.name)+'</label>'+(rosterDraft[s.id]?dutyStatusSelectHtml(s.id):"")+'</div>';
+      var _mark=dutyStatusMarkFor(s.id);html+='<div class="rosteritem" style="flex-wrap:wrap"><label style="display:flex;gap:8px;align-items:center;flex:1"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+esc(s.name)+'</label>'+(_mark?' <span class="badge '+dutyStatusBadgeClass(_mark.status)+'">'+esc(dutyStatusLabel(_mark.status))+'</span>':"")+dutyStatusSelectHtml(s.id)+(_mark&&_mark.explanation?'<div class="explaincol" style="flex:1 1 100%"><b>Explanation:</b> '+esc(_mark.explanation)+'</div>':"")+'</div>';
     });
     html+='</div>';
   });
   var noSec=activeStaff().filter(function(s){return !branchSections().some(function(sec){return sec.id===s.sectionId})});
   if(noSec.length){
     html+='<div class="rostersec"><b>Other / No Section</b>';
-    noSec.forEach(function(s){html+='<div class="rosteritem"><label style="display:flex;gap:8px;align-items:center;flex:1"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+esc(s.name)+'</label>'+(rosterDraft[s.id]?dutyStatusSelectHtml(s.id):"")+'</div>'});
+    noSec.forEach(function(s){var _mark=dutyStatusMarkFor(s.id);html+='<div class="rosteritem" style="flex-wrap:wrap"><label style="display:flex;gap:8px;align-items:center;flex:1"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+esc(s.name)+'</label>'+(_mark?' <span class="badge '+dutyStatusBadgeClass(_mark.status)+'">'+esc(dutyStatusLabel(_mark.status))+'</span>':"")+dutyStatusSelectHtml(s.id)+(_mark&&_mark.explanation?'<div class="explaincol" style="flex:1 1 100%"><b>Explanation:</b> '+esc(_mark.explanation)+'</div>':"")+'</div>'});
     html+='</div>';
   }
   el.innerHTML=html+'</div></div>';
@@ -1583,6 +1681,7 @@ function saveRoster(){
   if(!state.dutyRoster)state.dutyRoster={};
   var otherIds=(Array.isArray(state.dutyRoster[dk])?state.dutyRoster[dk]:[]).filter(function(id){var st=staffById(id);return st&&!inCurrentBranch(st)});
   state.dutyRoster[dk]=otherIds.concat(ids);
+  ids.forEach(function(id){delete dutyStatusMarksFor(dk)[id]});
   audit("Duty roster saved",branchName()+" — "+ids.length+" staff on duty — "+dk);
   rosterExpanded=false;
   save();renderAll();
@@ -1773,9 +1872,10 @@ function renderDashboard(){
   if(searchEl)searchEl.placeholder=canAct()?"🔎 Search name or Staff ID":"🔎 Search name";
   var q=(searchEl?searchEl.value||"":"").trim().toLowerCase();
   var secF=document.getElementById("sectionFilter").value;
-  var active=dutyStaffList(dutyTodayKey());
+  var active=dutyStaffList(dutyTodayKey()),board=boardStaffList(dutyTodayKey());
+  var markedCount=board.length-active.length;
   renderNotices();if(typeof renderScheduleCard==="function")renderScheduleCard();renderRosterCard();renderAiCard();
-  var bt=document.getElementById("boardTitle");if(bt)bt.textContent="Staff Board — "+branchName()+" — Duty Date ("+active.length+" on duty)";
+  var bt=document.getElementById("boardTitle");if(bt)bt.textContent="Staff Board — "+branchName()+" — Duty Date ("+active.length+" on duty"+(markedCount?" • "+markedCount+" marked Sick/Absent/etc.":"")+")";
   var outCount=0,dk=dutyTodayKey(),over={};
   activityTypes().forEach(function(a){over[a.id]=0});
   active.forEach(function(s){
@@ -1796,13 +1896,13 @@ function renderDashboard(){
     if(canAct()&&q){
       var idMatches=activeStaff().filter(function(s){return s.staffId&&String(s.staffId).toLowerCase().indexOf(q)>=0}).slice(0,8);
       idBox.innerHTML=idMatches.length?'<div class="ok" style="margin-top:12px"><b>🔎 Staff ID search</b>'+idMatches.map(function(s){
-        var onDuty=active.some(function(x){return x.id===s.id});
-        return '<div class="row" style="justify-content:space-between;margin-top:8px;align-items:center"><span><b>'+esc(s.name)+'</b> · ID '+esc(s.staffId)+' · '+esc(sectionOf(s).name)+' · '+(onDuty?'<b>On duty today</b>':esc(todayScheduleStatusForStaff(s)))+'</span>'+
-          (onDuty?dutyStatusSelectHtml(s.id):'<button class="btn green sm" onclick="addDutyStaffDirect(\''+s.id+'\')">➕ Add to Duty</button>')+'</div>';
+        var onDuty=active.some(function(x){return x.id===s.id}),_mark=dutyStatusMarkFor(s.id);
+        return '<div class="row" style="justify-content:space-between;margin-top:8px;align-items:center"><span><b>'+esc(s.name)+'</b> · ID '+esc(s.staffId)+' · '+esc(sectionOf(s).name)+' · '+(onDuty?'<b>On duty today</b>':_mark?'<span class="badge '+dutyStatusBadgeClass(_mark.status)+'">'+esc(dutyStatusLabel(_mark.status))+'</span>'+(_mark.explanation?' <span class="note">Explanation: '+esc(_mark.explanation)+'</span>':""):esc(todayScheduleStatusForStaff(s)))+'</span>'+
+          ((onDuty||_mark)?dutyStatusSelectHtml(s.id):'<button class="btn green sm" onclick="addDutyStaffDirect(\''+s.id+'\')">➕ Add to Duty</button>')+'</div>';
       }).join("")+'</div>':"";
     }else idBox.innerHTML="";
   }
-  var list=active.filter(function(s){
+  var list=board.filter(function(s){
     if(secF&&s.sectionId!==secF)return false;
     if(q&&s.name.toLowerCase().indexOf(q)<0&&!(canAct()&&String(s.staffId||"").toLowerCase().indexOf(q)>=0))return false;
     return true;
@@ -1816,8 +1916,9 @@ function renderDashboard(){
     var overTypes=activityTypes().filter(function(a){return (t[a.id]||0)>allowanceForType(s.id,a.id)});
     var over=overTypes.length>0;
     var duty=s.dutyOverride?Number(s.dutyOverride):sec.dutyHours;
-    var status=om?om.type:"duty";
-    var statusLabel=om?("On "+activityLabel(om.type)):"On Duty";
+    var mark=dutyStatusMarkFor(s.id),onDuty=active.some(function(x){return x.id===s.id});
+    var status=mark&&!onDuty?dutyStatusBadgeClass(mark.status):om?om.type:"duty";
+    var statusLabel=mark&&!onDuty?dutyStatusLabel(mark.status):om?("On "+activityLabel(om.type)):"On Duty";
     var limits='<div class="limitrow">'+activityTypes().map(function(a){
       var lim=fmtDur(allowanceForType(s.id,a.id));
       return canAct()?'<button title="Edit '+esc(a.name)+' limit" onclick="editActivityAllowance(\''+s.id+'\',\''+a.id+'\')">'+esc(a.icon||"")+" "+esc(a.name)+" "+lim+' ✏️</button>'
@@ -1832,15 +1933,16 @@ function renderDashboard(){
       mid='<div style="margin-top:7px"><span class="note">Went at '+fmtTime(om.outAt)+' • </span>'+
         '<span class="timer'+(over?" over":"")+'" data-timer="'+om.outAt+'">--</span></div>';
     }
+    var explainHtml=(mark&&!onDuty)?'<div class="explaincol"><b>Explanation:</b> '+(mark.explanation?esc(mark.explanation):'<span class="note">— (optional)</span>')+(mark.by?' <span class="note">• marked by '+esc(mark.by)+'</span>':"")+"</div>":"";
     var totals='<div class="totals">Today — '+activityTypes().map(function(a){return esc(a.name)+": <b>"+fmtDur(t[a.id]||0)+"</b> / "+fmtDur(allowanceForType(s.id,a.id))}).join(" • ")+
-      (meta.split?"<br>Split break"+(meta.note?": "+esc(meta.note):""):"")+"</div>";
-    var acts=!canAct()?'<div class="actions"><div class="note" style="text-align:center;padding:6px">🔒 Login to note time</div></div>':om?
+      breakProgressHtml(s.id,dutyTodayKey())+"</div>";
+    var acts=(mark&&!onDuty)?(canAct()?'<div class="actions"><button class="btn green full" onclick="openDutyStatusModal(\''+s.id+'\',\'DUTY\')">✅ Back to Duty</button></div>':'<div class="actions"><div class="note" style="text-align:center;padding:6px">'+esc(dutyStatusLabel(mark.status))+' today</div></div>'):!canAct()?'<div class="actions"><div class="note" style="text-align:center;padding:6px">🔒 Login to note time</div></div>':om?
       '<div class="actions"><button class="btn green full" onclick="cameBack(\''+s.id+'\')">↩ Came Back from '+activityLabel(om.type)+' — '+fmtTime(new Date().toISOString())+"</button></div>":
       '<div class="actions">'+activityTypes().map(function(a){
         return '<button class="btn" style="background:'+activityColor(a.id)+'" onclick="goOut(\''+s.id+'\',\''+a.id+'\')">'+esc(a.icon||"")+" "+esc(a.name)+"</button>";
       }).join("")+"</div>";
     var markRow=canAct()?'<div class="row" style="margin-top:7px;justify-content:flex-end">'+dutyStatusSelectHtml(s.id)+"</div>":"";
-    return '<div class="staffcard'+(over?" over":"")+'"'+(om?' style="border-left:4px solid '+activityColor(om.type)+'"':"")+'>'+head+mid+totals+acts+markRow+"</div>";
+    return '<div class="staffcard'+(over?" over":"")+((mark&&!onDuty)?" marked":"")+'"'+(om?' style="border-left:4px solid '+activityColor(om.type)+'"':"")+'>'+head+mid+explainHtml+totals+acts+markRow+"</div>";
   }).join("");
   updateTimers();
 }
@@ -1853,8 +1955,7 @@ function renderHighlightPanels(active){
     active.forEach(function(s){
       var om=openMovement(s.id),t=totalsForDuty(s.id,dk,dk);
       var allow=allowanceForType(s.id,type,dk);
-      var meta=type==="break"?allowanceMetaFor(s.id,dk):null;
-      var splitNote=meta&&meta.split?("Split"+(meta.note?": "+meta.note:"")):"";
+      var splitNote=type==="break"?breakProgressText(s.id,dk):"";
       if(om&&om.type===type){
         nowRows.push({s:s,om:om,allow:allow,over:t[type]>allow,splitNote:splitNote,elapsed:(Date.now()-new Date(om.outAt))/60000});
       }
@@ -1870,14 +1971,14 @@ function renderHighlightPanels(active){
     html+='<div class="panelsection nowsec"><h3 class="subhead" style="color:'+def.color+'">Now on '+esc(label)+" ("+nowRows.length+")</h3>";
     html+=nowRows.length?nowRows.map(function(r){
       return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div><b>'+esc(r.s.name)+'</b> <span class="badge" style="color:'+def.color+'">'+esc(label)+"</span>"+
-        '<div class="meta">Went '+fmtTime(r.om.outAt)+" • Limit "+fmtDur(r.allow)+(r.splitNote?" • "+esc(r.splitNote):"")+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
+        '<div class="meta">Went '+fmtTime(r.om.outAt)+" • Limit "+fmtDur(r.allow)+(r.splitNote?'<br><span data-break-progress="'+esc(r.s.id)+'">'+esc(r.splitNote)+'</span>':"")+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
         '<div style="text-align:right"><div class="timer'+(r.over?" over":"")+'" data-timer="'+r.om.outAt+'">'+fmtDur(r.elapsed)+"</div>"+
         (canAct()?'<button class="btn green" style="margin-top:6px" onclick="cameBack(\''+r.s.id+'\')">↩ Came Back from '+label+"</button>":"")+"</div></div>";
     }).join(""):'<div class="empty">Nobody on '+label.toLowerCase()+' now.</div>';
     html+='</div><div class="panelsection donesec"><h3 class="subhead">'+label+" Completed ("+doneRows.length+")</h3>";
     html+=doneRows.length?doneRows.map(function(r){
       return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div><b>'+esc(r.s.name)+"</b>"+
-        '<div class="meta">'+label+" "+fmtDur(r.total)+" / "+fmtDur(r.allow)+(r.splitNote?" ("+esc(r.splitNote)+")":"")+" • Back "+fmtTime(r.lastBack)+(r.count>1?" • "+r.count+" times":"")+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
+        '<div class="meta">'+label+" "+fmtDur(r.total)+" / "+fmtDur(r.allow)+(r.splitNote?'<br>'+esc(r.splitNote):"")+" • Back "+fmtTime(r.lastBack)+(r.count>1?" • "+r.count+" times":"")+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
         '<div class="timer">'+fmtDur(r.total)+"</div></div>";
     }).join(""):'<div class="empty">No completed '+label.toLowerCase()+' yet this duty date.</div>';
     return html+"</div></div>";
@@ -1888,17 +1989,23 @@ function updateTimers(){
     var mins=(Date.now()-new Date(el.getAttribute("data-timer")))/60000;
     el.textContent=fmtDur(mins);
   });
+  if(state)document.querySelectorAll("[data-break-progress]").forEach(function(el){
+    el.textContent=breakProgressText(el.getAttribute("data-break-progress"),dutyTodayKey());
+  });
 }
 setInterval(function(){updateTimers()},1000);
 setInterval(function(){var ae=document.activeElement;if(ae&&(ae.id==="aiCommand"||ae.id==="searchBox"))return;if(state&&!document.getElementById("view-dashboard").classList.contains("hidden"))renderDashboard();else if(state&&!document.getElementById("view-home").classList.contains("hidden"))renderHome()},60000);
 /* ============ One-click noting ============ */
 function goOut(staffId,type){
   if(!requireAction()||!guardStaffBranch(staffId))return;
+  var _mark=dutyStatusMarkFor(staffId);
+  if(_mark&&!dutyStaffList(dutyTodayKey()).some(function(x){return x.id===staffId})){alert(staffById(staffId).name+" is marked "+dutyStatusLabel(_mark.status)+" today. Change back to Duty first.");return}
   if(openMovement(staffId)){alert("This staff member is already out on "+activityLabel(openMovement(staffId).type)+". Note Came Back from "+activityLabel(openMovement(staffId).type)+" first.");return}
   var s=staffById(staffId);
   state.movements.unshift({id:uid(),staffId:staffId,branchId:staffById(staffId)?staffById(staffId).branchId:currentBranch(),type:type,outAt:new Date().toISOString(),inAt:null,dutyDate:dutyTodayKey(),note:"",by:me?me.username:"Public",manual:false});
   audit("Went out",s.name+" — "+type+" at "+fmtTime(new Date().toISOString()));
   save();renderDashboard();
+  if(type==="break"){var bp=breakProgress(staffId,dutyTodayKey());msg("appMsg",s.name+" — "+breakProgressText(staffId,dutyTodayKey()));}
 }
 function cameBack(staffId){
   if(!requireAction()||!guardStaffBranch(staffId))return;
@@ -1907,7 +2014,7 @@ function cameBack(staffId){
   var s=staffById(staffId);
   audit("Came back from "+activityLabel(om.type),s.name+" — "+activityLabel(om.type)+" "+fmtDur(durMins(om.outAt,om.inAt))+" • back at "+fmtTime(om.inAt));
   save();renderDashboard();
-  msg("appMsg",s.name+" came back from "+activityLabel(om.type)+" at "+fmtTime(om.inAt)+" ("+fmtDur(durMins(om.outAt,om.inAt))+").");
+  msg("appMsg",s.name+" came back from "+activityLabel(om.type)+" at "+fmtTime(om.inAt)+" ("+fmtDur(durMins(om.outAt,om.inAt))+")."+(om.type==="break"?" "+breakProgressText(staffId,dutyTodayKey()):""));
 }
 /* ============ Manual entry & approvals ============ */
 function renderManual(){
