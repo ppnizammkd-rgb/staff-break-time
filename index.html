@@ -111,7 +111,7 @@ nav.sections button.on{background:#123a7a;color:#fff;border-color:#123a7a}
   <nav class="tabs">
     <button id="tab-dashboard" class="on" onclick="showTab('dashboard')">🏠 Dashboard</button>
     <button id="tab-manual" onclick="showTab('manual')">✍️ Manual Entry</button>
-    <button id="tab-reports" onclick="showTab('reports')">📊 Reports</button>
+    <button id="tab-reports" class="hidden" onclick="showTab('reports')">📊 Reports</button>
     <button id="tab-admin" onclick="showTab('admin')">🛠️ Admin Panel <span id="pendingBadge"></span></button>
   </nav>
   <div class="headright">
@@ -219,7 +219,7 @@ nav.sections button.on{background:#123a7a;color:#fff;border-color:#123a7a}
 
 <footer>
   Staff Hub • Retail &amp; Wholesale<br>
-  ☁️ Data is stored in a <b>cloud database</b> — same data in every browser/device. Public view is view only. Staff Login (Customer Service / Supervisor / Manager) is for noting time; Admin login is for corrections and management.
+  ☁️ Data is stored in a <b>cloud database</b> — same data in every browser/device. Public view is view only. Customer Service login is for Time Management noting only; Supervisor / Manager login also edits Cash Difference, Schedule, Notice Board and Reports; Admin login is for corrections and management.
 </footer>
 </div>
 
@@ -378,6 +378,7 @@ function restoreSession(){
   });
   if(!found){clearSession();return}
   if(found.role==="sub")found.role="action";
+  if(found.role==="action"&&found.type!=="customerservice")found.type="supervisor";
   me=found;
 }
 function normalizeState(){
@@ -420,7 +421,7 @@ function normalizeState(){
   }
   syncActivitySettings();
   if(!state.dutyRoster||typeof state.dutyRoster!=="object"||Array.isArray(state.dutyRoster))state.dutyRoster={};
-  if(Array.isArray(state.admins))state.admins.forEach(function(a){if(a.role==="sub")a.role="action";if(a.role==="main")a.branchId="";else if(!a.branchId||!validB[a.branchId])a.branchId=""});
+  if(Array.isArray(state.admins))state.admins.forEach(function(a){if(a.role==="sub")a.role="action";if(a.role==="action"&&a.type!=="customerservice")a.type="supervisor";if(a.role==="main")a.branchId="";else if(!a.branchId||!validB[a.branchId])a.branchId=""});
   state.sections.forEach(function(sec){if(!sec.branchId||!validB[sec.branchId])sec.branchId=defB});
   state.staff.forEach(function(st){if(!st.branchId||!validB[st.branchId]){var sec=state.sections.find(function(x){return x.id===st.sectionId});st.branchId=sec?sec.branchId:defB}});
   state.movements.forEach(function(m){if(!m.branchId||!validB[m.branchId]){var st=state.staff.find(function(x){return x.id===m.staffId});m.branchId=st?st.branchId:defB}});
@@ -566,7 +567,8 @@ setInterval(tickClock,1000);tickClock();
 function msg(id,text,cls){var el=document.getElementById(id);if(el)el.innerHTML=text?'<div class="'+(cls||"ok")+'">'+esc(text)+"</div>":""}
 function updateAuthUI(){
   var admin=isMain(),action=isAction();
-  renderBranchSelector();document.getElementById("whoami").textContent=admin?("👤 "+me.username+" • Admin (full access) • "+branchName()):action?("👤 "+me.username+" • Staff Login (note time) • "+branchName()):"👀 Public view — view only, login to note time";
+  renderBranchSelector();document.getElementById("whoami").textContent=admin?("👤 "+me.username+" • Admin (full access) • "+branchName()):action?("👤 "+me.username+" • "+(isSupervisor()?"Supervisor / Manager":"Customer Service (Time only)")+" • "+branchName()):"👀 Public view — view only, login to note time";
+  var rt=document.getElementById("tab-reports");if(rt)rt.classList.toggle("hidden",!canReports());
   var lib=document.getElementById("loginIconBtn");
   if(lib)lib.textContent=me?("👤 "+me.username):"🔐 Login";
   document.getElementById("logoutBtn").classList.toggle("hidden",!me);
@@ -612,7 +614,7 @@ async function doLogin(){
   if(found.role==="sub")found.role="action";
   me=found;saveSession();closeModal();currentBranch();rosterDraft=null;rosterExpanded=null;updateAuthUI();refreshFilters();renderAll();
   if(isMain()){showTab("admin");msg("appMsg","Admin mode on. Logout returns to public view.")}
-  else{showTab("dashboard");msg("appMsg","Staff Login on — you can note break / prayer / other time.")}
+  else{showTab("dashboard");msg("appMsg",isSupervisor()?"Supervisor / Manager login on — Time, Cash Difference, Schedule, Notice Board and Reports.":"Customer Service login on — Time Management noting only.")}
   if(me.mustChange)openChangePassword(true);
 }
 function logout(){me=null;clearSession();rosterDraft=null;rosterExpanded=null;updateAuthUI();refreshFilters();renderAll();showTab("dashboard");msg("appMsg","Logged out. Public view.")}
@@ -755,8 +757,15 @@ async function saveRecoveryPassword(){
 function isMain(){return !!(me&&me.role==="main")}
 function isAction(){return !!(me&&(me.role==="action"||me.role==="sub"))}
 function canAct(){return isMain()||isAction()}
-function requireAdmin(){if(isMain())return true;if(me){alert("Admin login needed for this. Staff Login can only note time.");return false}adminButton();return false}
+function accountType(a){return a&&a.type==="customerservice"?"customerservice":"supervisor"}
+function isSupervisor(){return isAction()&&accountType(me)==="supervisor"}
+function isCustomerService(){return isAction()&&accountType(me)==="customerservice"}
+function canSupervisor(){return isMain()||isSupervisor()}
+function canReports(){return canSupervisor()}
+function requireAdmin(){if(isMain())return true;if(me){alert("Admin login needed for this.");return false}adminButton();return false}
 function requireAction(){if(canAct())return true;staffButton();return false}
+function requireSupervisor(){if(canSupervisor())return true;if(me){alert("Supervisor / Manager or Admin login needed for this. Customer Service login is only for Time Management noting.");return false}staffButton();return false}
+function requireReports(){if(canReports())return true;if(me){alert("Reports are only for Supervisor / Manager and Admin login.");return false}staffButton();return false}
 /* ============ Branches ============ */
 var currentBranchId="";
 try{currentBranchId=localStorage.getItem("sbt_branch")||""}catch(e){}
@@ -799,6 +808,7 @@ function guardStaffBranch(staffId){
 }
 /* ============ Tabs ============ */
 function showTab(t){
+  if(t==="reports"&&!canReports()){t="dashboard";if(state)msg("appMsg","Reports are only for Supervisor / Manager and Admin login.","alert")}
   currentTimeTab=t;currentSection="time";
   ["time","cash","schedule"].forEach(function(x){var b=document.getElementById("sec-"+x);if(b)b.classList.toggle("on",x==="time")});
   ["view-cash","view-schedule"].forEach(function(id){var v=document.getElementById(id);if(v)v.classList.add("hidden")});
@@ -1124,12 +1134,12 @@ function renderAiCard(){
   var el=document.getElementById("aiCard");if(!el)return;
   if(!canAct()){el.innerHTML="";return}
   if(!aiExpanded){
-    el.innerHTML='<div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between;align-items:center"><b>🤖 AI Assistant</b>'+
+    el.innerHTML='<div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between;align-items:center"><b>🤖 AI Assistant (Time)</b>'+
       '<button class="btn violet sm" onclick="toggleAi()">▸ Open</button></div></div>';
     return;
   }
   var secOpts='<option value="">All duty staff</option>'+branchSections().map(function(sec){return '<option value="'+sec.id+'"'+(aiPlanSection===sec.id?" selected":"")+'>'+esc(sec.name)+'</option>'}).join("");
-  el.innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">🤖 AI Assistant</h2>'+
+  el.innerHTML='<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">🤖 AI Assistant (Time)</h2>'+
     '<button class="btn ghost sm" onclick="toggleAi()">▾ Close</button></div>'+
     '<p class="note">Type a command in English, Arabic or Malayalam. It works from your website data — no outside AI key needed.</p>'+
     '<label>Command</label><div class="row"><input id="aiCommand" style="flex:1 1 320px" placeholder="e.g. break plan start 6pm 2 entrances" value="'+esc(aiInput)+'" oninput="aiInput=this.value" onkeydown="if(event.key===\'Enter\')runAiCommand()">'+
@@ -1501,8 +1511,14 @@ function reportData(){
 }
 function renderReport(){
   if(!state)return;
-  var ra=document.getElementById("reportActions");if(ra)ra.classList.toggle("hidden",!canAct());
-  var rh=document.getElementById("reportLoginHint");if(rh)rh.classList.toggle("hidden",canAct());
+  var ra=document.getElementById("reportActions");if(ra)ra.classList.toggle("hidden",!canReports());
+  var rh=document.getElementById("reportLoginHint");if(rh){rh.classList.toggle("hidden",canReports());rh.textContent="🔒 Reports are only for Supervisor / Manager and Admin login."}
+  if(!canReports()){
+    var tt=document.getElementById("totalsTable");if(tt)tt.innerHTML="";
+    var et=document.getElementById("entriesTable");if(et)et.innerHTML="";
+    var rn0=document.getElementById("reportRosterNote");if(rn0)rn0.textContent="";
+    return;
+  }
   var d=reportData();
   var rn=document.getElementById("reportRosterNote");
   if(rn){var rIds=rosterIdsFor(d.range.fromKey);rn.textContent=d.range.period==="daily"?("🏬 "+branchName()+" • 📋 Duty roster "+fmtDutyDateKey(d.range.fromKey)+": "+dutyStaffList(d.range.fromKey).length+" staff on duty"+(rIds?"":" (no roster saved, all active)")):"🏬 "+branchName()}
@@ -1581,20 +1597,20 @@ function reportRows(){
 }
 function fileStamp(){return todayInputVal()}
 function downloadCSV(){
-  if(!requireAction())return;
+  if(!requireReports())return;
   var r=reportRows();
   var csv=r.rows.map(function(row){return row.map(function(c){return '"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\r\n");
   downloadBlob("﻿"+csv,"text/csv","staff-time-report-"+branchName().replace(/[^A-Za-z0-9]+/g,"-")+"-"+fileStamp()+".csv");
 }
 function downloadExcel(){
-  if(!requireAction())return;
+  if(!requireReports())return;
   var r=reportRows();
   var html="<html><head><meta charset='UTF-8'></head><body><h2>Staff Hub Report — "+esc(branchName())+" — Duty date "+esc(fmtDutyDateKey(dutyTodayKey()))+"</h2><table border='1'>"+
     r.rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table></body></html>";
   downloadBlob(html,"application/vnd.ms-excel","staff-time-report-"+branchName().replace(/[^A-Za-z0-9]+/g,"-")+"-"+fileStamp()+".xls");
 }
 function downloadPDF(){
-  if(!requireAction())return;
+  if(!requireReports())return;
   var r=reportRows();
   var w=window.open("","_blank");
   if(!w){alert("Please allow pop-ups to download PDF.");return}
@@ -1605,7 +1621,7 @@ function downloadPDF(){
   w.document.close();
 }
 function shareWhatsApp(){
-  if(!requireAction())return;
+  if(!requireReports())return;
   var d=reportData();
   var lines=["*Staff Hub Report — "+branchName()+"*",
     d.range.period+" • Duty date "+fmtDutyDateKey(d.range.fromKey)+" to "+fmtDutyDateKey(d.range.toKey),
@@ -1715,16 +1731,9 @@ function renderAdmin(){
     '<div id="recMsg" style="margin-top:10px"></div>'+
     recoveryEmails().map(function(email){return '<div style="height:10px"></div><div class="note"><b>'+esc(email)+'</b></div><div class="row" style="margin-top:6px"><button class="btn sm" onclick="sendAdminPasswordLink(\''+esc(email)+'\')">📧 Send password change link</button><button class="btn ghost sm" onclick="registerRecoveryEmail(\''+esc(email)+'\')">Register recovery email</button></div>'}).join("")+
     '<p class="note" style="margin-top:10px">First time for an email: click <b>Register recovery email</b>, open the confirmation mail and confirm. After that, <b>Send password change link</b> mails a link; opening it lets you set the new Admin password.</p></div>';
-  /* Staff (Action) login accounts */
-  var actionAccts=state.admins.filter(function(a){return a.role==="action"||a.role==="sub"});
-  html+='<div class="card"><h2>👥 Staff Login Accounts</h2><p class="note">For Customer Service / Supervisor / Manager to note break, prayer and other time only. They cannot open Admin Panel management and cannot change any password — only Admin sets/changes Staff passwords here. Create one login, e.g. username <b>csd</b>, and give it to Customer Service.</p>'+
-    '<p class="note" style="margin-top:6px">🔒 Password is hidden for security. Set a new password to view/share it.</p>'+
-    '<div style="height:10px"></div><div class="tblwrap"><table><tr><th>Username</th><th>Branch</th><th>Password</th><th>Actions</th></tr>'+
-    (actionAccts.length?actionAccts.map(function(a){return "<tr><td><b>"+esc(a.username)+"</b><br><span class=\"note\">Staff (note time)</span></td><td><select onchange=\"setActionBranch('"+a.id+"',this.value)\" style=\"width:auto\">"+branchOptionsHtml(a.branchId||"",true)+"</select></td><td>••••••<br><span class=\"note\">Hidden</span></td><td><button class=\"btn teal sm\" onclick=\"openSetActionPassword('"+a.id+"')\">Set Password</button> <button class=\"btn red sm\" onclick=\"deleteActionAccount('"+a.id+"')\">Delete</button></td></tr>"}).join(""):'<tr><td colspan="4" class="empty">No Staff Login yet. Create one below.</td></tr>')+
-    '</table></div><label>New username (e.g. csd)</label><input id="actUser" autocapitalize="none">'+
-    '<label>Password (minimum 6 characters)</label><input id="actPass" type="text" autocomplete="off" autocapitalize="none">'+
-    '<label>Branch (assigned branch staff can only see/note that branch)</label><select id="actBranch">'+branchOptionsHtml(currentBranch(),true)+'</select>'+
-    '<div style="height:12px"></div><button class="btn teal sm" onclick="createActionAccount()">+ Create Staff Login</button></div>';
+  /* Staff login accounts: Supervisor/Manager and Customer Service, separate cards */
+  html+=loginAccountsCard("supervisor","👔 Supervisor / Manager Login Accounts","Full daily access: Time Management, Cash Difference upload/edit, Schedule edit, Notice Board and Reports view/download. They cannot open Admin Panel management and cannot change any password — only Admin sets/changes passwords here.","e.g. supervisor1");
+  html+=loginAccountsCard("customerservice","🧾 Customer Service Login Accounts","Time Management daily noting and manual entry ONLY. No Reports, no Cash Difference edit, no Schedule edit, no Notice Board edit. Create one login, e.g. username <b>csd</b>, and give it to Customer Service.","e.g. csd");
   html+='<div class="card"><h2>⚙️ Settings</h2>'+
     '<p class="note">Default activity limits are set in <b>🏷️ Activity Types</b> above. Per-staff daily limits can be edited on each staff card.</p>'+
     '<label>Duty start time</label><input id="setDutyStart" type="time" value="'+esc(state.settings.dutyStart||"08:00")+'">'+
@@ -1952,18 +1961,46 @@ async function copyStaffLoginOnce(){
   try{await navigator.clipboard.writeText(box.value);msg("staffLoginCopyMsg","Copied. Paste it in WhatsApp or give it to staff.")}
   catch(e){try{document.execCommand("copy");msg("staffLoginCopyMsg","Copied. Paste it in WhatsApp or give it to staff.")}catch(e2){msg("staffLoginCopyMsg","Text is selected — long-press / right-click to copy.","alert")}}
 }
-async function createActionAccount(){
+function loginAccountsCard(type,title,desc,ph){
+  var accts=state.admins.filter(function(a){return (a.role==="action"||a.role==="sub")&&accountType(a)===type});
+  var h='<div class="card"><h2>'+title+'</h2><p class="note">'+desc+'</p>'+
+    '<p class="note" style="margin-top:6px">🔒 Password is hidden for security. Set a new password to view/share it.</p>'+
+    '<div style="height:10px"></div><div class="tblwrap"><table><tr><th>Username</th><th>Type</th><th>Branch</th><th>Password</th><th>Actions</th></tr>'+
+    (accts.length?accts.map(function(a){return "<tr><td><b>"+esc(a.username)+"</b></td>"+
+      '<td><select onchange="setActionType(\''+a.id+'\',this.value)" style="width:auto">'+
+      '<option value="supervisor"'+(type==="supervisor"?" selected":"")+'>Supervisor / Manager</option>'+
+      '<option value="customerservice"'+(type==="customerservice"?" selected":"")+'>Customer Service</option></select></td>'+
+      '<td><select onchange="setActionBranch(\''+a.id+'\',this.value)" style="width:auto">'+branchOptionsHtml(a.branchId||"",true)+"</select></td>"+
+      "<td>••••••<br><span class=\"note\">Hidden</span></td>"+
+      '<td><button class="btn teal sm" onclick="openSetActionPassword(\''+a.id+'\')">Set Password</button> '+
+      '<button class="btn red sm" onclick="deleteActionAccount(\''+a.id+'\')">Delete</button></td></tr>'}).join("")
+      :'<tr><td colspan="5" class="empty">No login yet. Create one below.</td></tr>')+
+    '</table></div><label>New username ('+ph+')</label><input id="actUser-'+type+'" autocapitalize="none">'+
+    '<label>Password (minimum 6 characters)</label><input id="actPass-'+type+'" type="text" autocomplete="off" autocapitalize="none">'+
+    '<label>Branch (assigned branch login can only see/note that branch)</label><select id="actBranch-'+type+'">'+branchOptionsHtml(currentBranch(),true)+'</select>'+
+    '<div style="height:12px"></div><button class="btn teal sm" onclick="createActionAccount(\''+type+'\')">+ Create '+(type==="supervisor"?"Supervisor / Manager":"Customer Service")+' Login</button></div>';
+  return h;
+}
+function setActionType(id,type){
   if(!requireAdmin())return;
-  var u=document.getElementById("actUser").value.trim().toLowerCase();
-  var pw=document.getElementById("actPass").value.trim();
-  if(!u){alert("Enter a username, e.g. csd.");return}
+  var a=state.admins.find(function(x){return x.id===id&&(x.role==="action"||x.role==="sub")});if(!a)return;
+  a.type=(type==="customerservice"?"customerservice":"supervisor");a.role="action";
+  audit("Staff Login type changed",a.username+" — "+a.type);
+  save();renderAdmin();msg("appMsg",a.username+" is now "+(a.type==="supervisor"?"Supervisor / Manager":"Customer Service")+".");
+}
+async function createActionAccount(type){
+  if(!requireAdmin())return;
+  type=(type==="customerservice"?"customerservice":"supervisor");
+  var u=document.getElementById("actUser-"+type).value.trim().toLowerCase();
+  var pw=document.getElementById("actPass-"+type).value.trim();
+  if(!u){alert("Enter a username.");return}
   if(pw.length<6){alert("Password must be at least 6 characters.");return}
   if(state.admins.some(function(a){return a.username.toLowerCase()===u})){alert("Username already exists. Choose another.");return}
-  var actBr=document.getElementById("actBranch")?document.getElementById("actBranch").value:currentBranch();
-  state.admins.push({id:uid(),username:u,pass:await hashPw(pw),role:"action",mustChange:false,branchId:actBr});
-  audit("Staff Login created",u+" — "+(actBr?branchName(actBr):"All branches"));save();renderAdmin();
-  msg("appMsg","Staff Login created: "+u);
-  showStaffLoginOnce(u,pw,"Staff Login created");
+  var actBr=document.getElementById("actBranch-"+type)?document.getElementById("actBranch-"+type).value:currentBranch();
+  state.admins.push({id:uid(),username:u,pass:await hashPw(pw),role:"action",type:type,mustChange:false,branchId:actBr});
+  audit("Staff Login created",u+" — "+type+" — "+(actBr?branchName(actBr):"All branches"));save();renderAdmin();
+  msg("appMsg","Login created: "+u+" ("+(type==="supervisor"?"Supervisor / Manager":"Customer Service")+")");
+  showStaffLoginOnce(u,pw,(type==="supervisor"?"Supervisor / Manager":"Customer Service")+" login created");
 }
 function openSetActionPassword(id){
   if(!requireAdmin())return;
@@ -2011,7 +2048,7 @@ function showSection(sec){
 }
 function loginChoice(){
   if(me){
-    openModal("<h2>👤 "+esc(me.username)+"</h2><p class=\"note\">"+(isMain()?"Admin login — full access.":"Staff Login — note time and daily work.")+" Branch: "+esc(branchName())+"</p>"+
+    openModal("<h2>👤 "+esc(me.username)+"</h2><p class=\"note\">"+(isMain()?"Admin login — full access.":isSupervisor()?"Supervisor / Manager — Time, Cash, Schedule, Notice, Reports.":"Customer Service — Time Management noting only.")+" Branch: "+esc(branchName())+"</p>"+
       '<div style="height:14px"></div><div class="row"><button class="btn red" onclick="closeModal();logout()">Logout</button>'+
       '<button class="btn ghost" onclick="closeModal()">Close</button></div>');
     return;
@@ -2022,24 +2059,132 @@ function loginChoice(){
     '<button class="btn" style="padding:16px;font-size:16px" onclick="adminButton()">🛠️ Admin Login</button>'+
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
 }
+
+/* ---- Inline AI (inside each section): Generate -> verify big -> Save ---- */
+var aiDraft={notice:null,cash:null,cashUpload:null,schedule:null};
+var aiCmdText={notice:"",cash:"",schedule:""};
+function inlineAiHtml(kind,placeholder){
+  if(!canSupervisor())return "";
+  var draft=aiDraft[kind];
+  var h='<div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px;background:#fbf7ff">'+
+    '<b>🤖 AI Assistant (Time)</b> <span class="note">Type or speak (Malayalam / English / Arabic), then Generate. Check the result, then Save.</span>'+
+    '<div class="row" style="margin-top:8px"><input id="'+kind+'AiCmd" style="flex:1 1 280px" placeholder="'+esc(placeholder)+'" value="'+esc(aiCmdText[kind]||"")+'" oninput="aiCmdText.'+kind+'=this.value" onkeydown="if(event.key===\'Enter\')generateInlineAi(\''+kind+'\')">'+
+    voiceLangSelect(kind+"VoiceLang")+
+    '<button class="btn violet" onclick="startVoice(\''+kind+'AiCmd\',\''+kind+'VoiceLang\')">🎙️ Voice</button>'+
+    '<button class="btn violet" onclick="generateInlineAi(\''+kind+'\')">Generate</button></div>';
+  if(draft){
+    h+='<div class="aiout" style="font-size:16px">'+draft.previewHtml+'</div>'+
+      '<div class="row" style="margin-top:10px"><button class="btn green" onclick="saveInlineAi(\''+kind+'\')">💾 Save</button>'+
+      '<button class="btn ghost" onclick="discardInlineAi(\''+kind+'\')">Discard</button>'+
+      '<span class="note">Not saved yet — verify above, then Save.</span></div>';
+  }
+  return h+'</div>';
+}
+function discardInlineAi(kind){
+  aiDraft[kind]=null;
+  if(kind==="notice")renderNotices();else if(kind==="cash")renderCash();else renderSchedule();
+}
+function generateInlineAi(kind){
+  if(!requireSupervisor())return;
+  var el=document.getElementById(kind+"AiCmd");
+  var raw=el?el.value.trim():(aiCmdText[kind]||"");
+  aiCmdText[kind]=raw;
+  if(kind==="notice"){
+    if(!raw){alert("Type or speak the notice first, then Generate.");return}
+    var text=raw.replace(/^(notice|announcement|അറിയിപ്പ്)\s*[:\-]\s*/i,"");
+    var lines=text.split(/\n/).map(function(x){return x.trim()}).filter(Boolean);
+    var title=lines.length>1?lines[0].slice(0,80):"Notice — "+fmtDutyDateKey(todayInputVal());
+    var body=lines.length>1?lines.slice(1).join("\n"):text;
+    aiDraft.notice={title:title,text:body,date:todayInputVal(),
+      previewHtml:'<h3 style="margin-top:0">📌 '+esc(title)+'</h3><div style="white-space:pre-wrap;line-height:1.6">'+esc(body)+'</div><p class="note">'+esc(fmtDutyDateKey(todayInputVal()))+' • by '+esc(me.username)+'</p>'};
+    renderNotices();return;
+  }
+  if(kind==="cash"){
+    var cd=cashData();
+    if(!cd.rows.length){alert("Upload cash difference Excel/CSV first, then Generate.");return}
+    var t=aiNorm(raw);
+    var onlyShort=/(short|കുറവ്|نقص)/.test(t),onlyExcess=/(excess|കൂടുതൽ|زيادة)/.test(t);
+    var totals={};
+    cd.rows.forEach(function(r){totals[r.staffId]=(totals[r.staffId]||0)+Number(r.amount||0)});
+    var rows=Object.keys(totals).sort().map(function(id){
+      var st=state.staff.find(function(x){return String(x.staffId)===String(id)});
+      return [id,st?st.name:"—",totals[id]];
+    }).filter(function(r){return (!onlyShort||r[2]<0)&&(!onlyExcess||r[2]>0)});
+    var grand=rows.reduce(function(a,r){return a+r[2]},0);
+    aiDraft.cash={month:cd.month,command:raw,rows:rows,grand:grand,
+      previewHtml:'<h3 style="margin-top:0">💵 Cash Difference Summary — '+esc(cd.month||"")+(onlyShort?" (Short only)":onlyExcess?" (Excess only)":"")+'</h3>'+
+      '<div class="tblwrap"><table><tr><th>Staff ID</th><th>Name</th><th>Month Total</th><th>Type</th></tr>'+
+      rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td><td><b>'+fmtMoney(r[2])+'</b></td><td>'+(r[2]>0?"Excess":r[2]<0?"Short":"—")+'</td></tr>'}).join("")+
+      '</table></div><p style="margin-top:8px">Grand total: <b>'+fmtMoney(grand)+'</b> • '+rows.length+' staff</p>'};
+    renderCash();return;
+  }
+  if(kind==="schedule"){generateScheduleDraft(raw);return}
+}
+function saveInlineAi(kind){
+  if(!requireSupervisor())return;
+  var d=aiDraft[kind];if(!d)return;
+  if(kind==="notice"){
+    if(!Array.isArray(state.notices))state.notices=[];
+    state.notices.unshift({id:uid(),title:d.title,text:d.text,date:d.date,by:me.username,createdAt:new Date().toISOString()});
+    audit("Notice saved (AI)",d.title);aiDraft.notice=null;aiCmdText.notice="";
+    save();renderNotices();msg("appMsg","Notice saved — everyone can see it on the dashboard.");return;
+  }
+  if(kind==="cash"){
+    state.cashDiff.summary={month:d.month,command:d.command,rows:d.rows,grand:d.grand,generatedAt:new Date().toISOString(),by:me.username};
+    audit("Cash summary saved (AI)",(d.month||"")+" — "+d.rows.length+" staff");
+    aiDraft.cash=null;save();renderCash();msg("appMsg","Cash difference summary saved.");return;
+  }
+  if(kind==="schedule"){
+    state.schedule={title:d.title,imageDataUrl:d.imageDataUrl||"",rows:d.rows||[],updatedAt:new Date().toISOString(),by:me.username};
+    audit("Schedule saved",d.title+" — "+((d.rows||[]).length)+" rows");
+    aiDraft.schedule=null;schedAiResult="";
+    save();renderSchedule();msg("appMsg","Schedule saved — everyone can view it.");return;
+  }
+}
+function compressImageFile(file,cb){
+  /* Any size accepted: resize to max 1600px, JPEG, before storing. */
+  function fallback(){
+    var r=new FileReader();
+    r.onload=function(){cb(null,String(r.result))};
+    r.onerror=function(){cb(new Error("Could not read photo."))};
+    r.readAsDataURL(file);
+  }
+  var url=null;
+  try{url=URL.createObjectURL(file)}catch(e){fallback();return}
+  var img=new Image();
+  img.onload=function(){
+    try{
+      var max=1600,w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+      if(!w||!h)throw new Error("bad image");
+      var scale=Math.min(1,max/Math.max(w,h));
+      var cv=document.createElement("canvas");
+      cv.width=Math.max(1,Math.round(w*scale));cv.height=Math.max(1,Math.round(h*scale));
+      cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);
+      URL.revokeObjectURL(url);
+      cb(null,cv.toDataURL("image/jpeg",0.85));
+    }catch(e){URL.revokeObjectURL(url);fallback()}
+  };
+  img.onerror=function(){URL.revokeObjectURL(url);fallback()};
+  img.src=url;
+}
 /* ---- Notice Board ---- */
 function noticesList(){return (state&&Array.isArray(state.notices))?state.notices:[]}
 function renderNotices(){
   var el=document.getElementById("noticeBoard");if(!el||!state)return;
   var list=noticesList().slice().sort(function(a,b){return String(b.date||"").localeCompare(String(a.date||""))||String(b.createdAt||"").localeCompare(String(a.createdAt||""))});
   var html='<div class="card" style="border-left:5px solid #d96c00"><div class="row" style="justify-content:space-between"><h2 style="margin:0">📌 Notice Board</h2>'+
-    (canAct()?'<button class="btn amber sm" onclick="editNotice()">+ Add Notice</button>':"")+'</div>';
-  if(!list.length)html+='<p class="note" style="margin-top:8px">No notices yet.'+(canAct()?" Add today\\'s planning here — everyone can see it.":"")+'</p>';
+    (canSupervisor()?'<button class="btn amber sm" onclick="editNotice()">+ Add Notice</button>':"")+'</div>';
+  if(!list.length)html+='<p class="note" style="margin-top:8px">No notices yet.'+(canSupervisor()?" Add today\\'s planning here — everyone can see it.":"")+'</p>';
   list.forEach(function(n){
     html+='<div style="border-top:1px solid var(--line);padding:10px 0 2px;margin-top:10px"><b>'+esc(n.title)+'</b> '+
       '<span class="meta">'+esc(n.date?fmtDutyDateKey(n.date):"")+(n.by?" • "+esc(n.by):"")+'</span>'+
       '<div style="white-space:pre-wrap;margin-top:4px;line-height:1.55">'+esc(n.text)+'</div>'+
-      (canAct()?'<div class="row" style="margin-top:6px"><button class="btn ghost sm" onclick="editNotice(\''+n.id+'\')">✏️ Edit</button><button class="btn red sm" onclick="deleteNotice(\''+n.id+'\')">Delete</button></div>':"")+'</div>';
+      (canSupervisor()?'<div class="row" style="margin-top:6px"><button class="btn ghost sm" onclick="editNotice(\''+n.id+'\')">✏️ Edit</button><button class="btn red sm" onclick="deleteNotice(\''+n.id+'\')">Delete</button></div>':"")+'</div>';
   });
-  el.innerHTML=html+'</div>';
+  el.innerHTML=html+inlineAiHtml("notice","e.g. Tomorrow break starts 6pm, 2 entrances")+'</div>';
 }
 function editNotice(id){
-  if(!requireAction())return;
+  if(!requireSupervisor())return;
   var n=id?noticesList().find(function(x){return x.id===id}):null;
   openModal("<h2>📌 "+(n?"Edit":"Add")+" Notice</h2>"+
     '<label>Title</label><input id="ntTitle" value="'+esc(n?n.title:"")+'" placeholder="e.g. Today planning">'+
@@ -2049,7 +2194,7 @@ function editNotice(id){
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
 }
 function saveNotice(id){
-  if(!canAct())return;
+  if(!canSupervisor())return;
   var title=document.getElementById("ntTitle").value.trim(),text=document.getElementById("ntText").value.trim(),date=document.getElementById("ntDate").value||todayInputVal();
   if(!title||!text){alert("Enter notice title and text.");return}
   if(!Array.isArray(state.notices))state.notices=[];
@@ -2058,7 +2203,7 @@ function saveNotice(id){
   audit("Notice saved",title);save();closeModal();renderNotices();msg("appMsg","Notice saved — everyone can see it on the dashboard.");
 }
 function deleteNotice(id){
-  if(!canAct())return;
+  if(!canSupervisor())return;
   var n=noticesList().find(function(x){return x.id===id});if(!n)return;
   if(!confirm("Delete notice \""+n.title+"\"?"))return;
   state.notices=state.notices.filter(function(x){return x.id!==id});
@@ -2128,29 +2273,54 @@ function renderCash(){
   var cd=cashData();
   var html='<div class="card"><h2>💵 Cash Difference</h2>'+
     '<p class="note">Cashier: enter <b>your own Staff ID</b> to see only your cash excess / short for the month. Other staff data is not shown here.</p>'+
-    (cd.month?'<p style="margin-top:8px">Month: <b>'+esc(cd.month)+'</b></p>':'<p class="note" style="margin-top:8px">No cash difference data uploaded yet. Admin uploads the month Excel/CSV below.</p>')+
+    (cd.month?'<p style="margin-top:8px">Month: <b>'+esc(cd.month)+'</b></p>':'<p class="note" style="margin-top:8px">No cash difference data uploaded yet. Supervisor / Admin uploads the month Excel/CSV below.</p>')+
     '<label>Your Staff ID</label><div class="row"><input id="cashIdInput" inputmode="numeric" autocomplete="off" placeholder="Enter your Staff ID" style="flex:1 1 220px" onkeydown="if(event.key===\'Enter\')lookupCash()">'+
     '<button class="btn amber" onclick="lookupCash()">Show My Difference</button></div><div id="cashResult" style="margin-top:12px">'+(cashLookupResult||"")+'</div></div>';
-  if(isMain()){
-    html+='<div class="card"><h2>🛠️ Admin — Upload Cash Difference</h2>'+
-      '<p class="note">Upload month Excel (.xlsx) or CSV. Columns needed (any order): <b>Staff ID</b>, <b>Date</b>, <b>Difference / Excess / Short</b> amount. All sheets in the file are read. Staff IDs are visible only in this Admin view.</p>'+
+  if(canSupervisor()){
+    html+='<div class="card"><h2>⬆ Upload Cash Difference (Supervisor / Admin)</h2>'+
+      '<p class="note">Upload month Excel (.xlsx) or CSV. Columns needed (any order): <b>Staff ID</b>, <b>Date</b>, <b>Difference / Excess / Short</b> amount. All sheets in the file are read. Staff IDs are visible only in this Supervisor / Admin view. After upload, verify the table, then Save.</p>'+
       '<label>Month label</label><input id="cashMonth" placeholder="e.g. December 2026" value="'+esc(cd.month||"")+'">'+
       '<label>Excel / CSV file</label><input id="cashFile" type="file" accept=".xlsx,.xls,.csv">'+
-      '<div style="height:12px"></div><div class="row"><button class="btn" onclick="uploadCashDiff()">⬆ Upload &amp; Save</button>'+
+      '<div style="height:12px"></div><div class="row"><button class="btn" onclick="uploadCashDiff()">⬆ Upload &amp; Generate Preview</button>'+
       (cd.rows.length?'<button class="btn red" onclick="deleteCashDiff()">Delete Uploaded Data</button>':"")+'</div>'+
       '<div id="cashAdminMsg" style="margin-top:10px"></div>';
     if(cd.rows.length){
       var totals={};cd.rows.forEach(function(r){totals[r.staffId]=(totals[r.staffId]||0)+Number(r.amount||0)});
-      html+='<h3>Uploaded data — '+esc(cd.month||"")+' ('+cd.rows.length+' rows, Admin only)</h3><div class="tblwrap"><table><tr><th>Staff ID</th><th>Name</th><th>Date</th><th>Difference</th></tr>'+
+      html+='<h3>Uploaded data — '+esc(cd.month||"")+' ('+cd.rows.length+' rows, Supervisor / Admin only)</h3><div class="tblwrap"><table><tr><th>Staff ID</th><th>Name</th><th>Date</th><th>Difference</th></tr>'+
         cd.rows.slice().sort(function(a,b){return String(a.staffId).localeCompare(String(b.staffId))||String(a.date).localeCompare(String(b.date))}).map(function(r){
           var st=state.staff.find(function(s){return String(s.staffId)===String(r.staffId)});
           return '<tr><td>'+esc(r.staffId)+'</td><td>'+esc(st?st.name:"—")+'</td><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td><b>'+fmtMoney(r.amount)+'</b></td></tr>';
         }).join("")+'</table></div><h3>Month total per Staff ID</h3><div class="tblwrap"><table><tr><th>Staff ID</th><th>Total</th></tr>'+
         Object.keys(totals).sort().map(function(id){return '<tr><td>'+esc(id)+'</td><td><b>'+fmtMoney(totals[id])+'</b></td></tr>'}).join("")+'</table></div>';
     }
+    if(aiDraft.cashUpload){
+      var up=aiDraft.cashUpload;
+      html+='<div class="aiout" style="font-size:16px"><h3 style="margin-top:0">Verify uploaded data — '+esc(up.month)+' ('+up.rows.length+' rows'+(up.skipped?", "+up.skipped+" skipped":"")+')</h3>'+
+        '<div class="tblwrap"><table><tr><th>Staff ID</th><th>Date</th><th>Difference</th></tr>'+
+        up.rows.slice(0,200).map(function(r){return '<tr><td>'+esc(r.staffId)+'</td><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td><b>'+fmtMoney(r.amount)+'</b></td></tr>'}).join("")+
+        '</table></div>'+(up.rows.length>200?'<p class="note">Showing first 200 rows.</p>':"")+'</div>'+
+        '<div class="row" style="margin-top:10px"><button class="btn green" onclick="saveCashUpload()">💾 Save</button>'+
+        '<button class="btn ghost" onclick="aiDraft.cashUpload=null;renderCash()">Discard</button>'+
+        '<span class="note">Not saved yet — verify above, then Save.</span></div>';
+    }
+    if(cd.summary&&Array.isArray(cd.summary.rows)){
+      html+='<h3>Saved AI Summary — '+esc(cd.summary.month||"")+'</h3><div class="tblwrap"><table><tr><th>Staff ID</th><th>Name</th><th>Month Total</th></tr>'+
+        cd.summary.rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td><td><b>'+fmtMoney(r[2])+'</b></td></tr>'}).join("")+
+        '</table></div><p class="note">Grand total <b>'+fmtMoney(cd.summary.grand)+'</b> • saved by '+esc(cd.summary.by||"")+'</p>';
+    }
+    html+=inlineAiHtml("cash","e.g. show month totals / short only / excess only");
     html+='</div>';
   }
   el.innerHTML=html;
+}
+function saveCashUpload(){
+  if(!requireSupervisor())return;
+  var up=aiDraft.cashUpload;if(!up)return;
+  state.cashDiff={month:up.month,rows:up.rows,uploadedAt:new Date().toISOString(),by:me.username};
+  cashLookupResult=null;aiDraft.cashUpload=null;aiDraft.cash=null;
+  audit("Cash difference uploaded",up.month+" — "+up.rows.length+" rows");
+  save();renderCash();
+  msg("appMsg","Cash difference saved: "+up.rows.length+" rows. Cashiers can check with their Staff ID.");
 }
 function lookupCash(){
   var id=String(document.getElementById("cashIdInput").value||"").trim();
@@ -2168,7 +2338,7 @@ function lookupCash(){
   box.innerHTML=cashLookupResult;
 }
 function uploadCashDiff(){
-  if(!requireAdmin())return;
+  if(!requireSupervisor())return;
   var f=document.getElementById("cashFile").files[0];
   var month=document.getElementById("cashMonth").value.trim();
   if(!f){msg("cashAdminMsg","Choose an Excel or CSV file first.","alert");return}
@@ -2196,15 +2366,13 @@ function uploadCashDiff(){
       }
     });
     if(!rows.length){msg("cashAdminMsg","No rows found. Check columns: Staff ID, Date, Difference amount.","alert");return}
-    state.cashDiff={month:month||"Current month",rows:rows,uploadedAt:new Date().toISOString(),by:me.username};
-    cashLookupResult=null;
-    audit("Cash difference uploaded",(month||"")+" — "+rows.length+" rows");
-    save();renderCash();
-    msg("appMsg","Cash difference saved: "+rows.length+" rows"+(skipped?" ("+skipped+" rows skipped)":"")+". Cashiers can check with their Staff ID.");
+    aiDraft.cashUpload={month:month||"Current month",rows:rows,skipped:skipped};
+    renderCash();
+    msg("appMsg","Preview generated: "+rows.length+" rows. Verify the table, then click Save.");
   });
 }
 function deleteCashDiff(){
-  if(!requireAdmin())return;
+  if(!requireSupervisor())return;
   if(!confirm("Delete uploaded cash difference data?"))return;
   state.cashDiff={month:"",rows:[]};cashLookupResult=null;
   audit("Cash difference deleted","");save();renderCash();
@@ -2240,44 +2408,48 @@ function renderSchedule(){
     html+='<div class="tblwrap"><table>'+rows.map(function(r,i){
       return '<tr>'+r.map(function(c){return i===0?'<th>'+esc(c)+'</th>':'<td>'+esc(c)+'</td>'}).join("")+'</tr>';
     }).join("")+'</table></div>';
-  }else if(!sd.imageDataUrl)html+='<p class="note">No schedule yet. '+(canAct()?"Upload schedule photo / Excel, or ask AI to make one below.":"")+'</p>';
-  if(canAct()&&(rows.length||sd.imageDataUrl)){
+  }else if(!sd.imageDataUrl)html+='<p class="note">No schedule yet. '+(canSupervisor()?"Upload schedule photo / Excel, or use AI below.":"")+'</p>';
+  if(canSupervisor()&&(rows.length||sd.imageDataUrl)){
     html+='<div class="row" style="margin-top:12px">'+
       (rows.length?'<button class="btn red sm" onclick="exportSchedulePDF()">⬇ PDF</button><button class="btn teal sm" onclick="exportScheduleExcel()">⬇ Excel</button><button class="btn amber sm" onclick="exportScheduleJPG()">⬇ JPG Image</button>':"")+
       '<button class="btn green sm" onclick="shareScheduleWhatsApp()">💬 WhatsApp Share</button></div>';
   }
   html+='</div>';
-  if(canAct()){
-    html+='<div class="card"><h2>⬆ Upload Schedule</h2>'+
-      '<p class="note">Upload schedule photo (JPG/PNG) or Excel/CSV. Everyone can view it here.</p>'+
+  if(canSupervisor()){
+    html+='<div class="card"><h2>⬆ Upload Schedule (Supervisor / Admin)</h2>'+
+      '<p class="note">Upload schedule photo (any size — auto-compressed) or Excel/CSV. Verify the preview, then Save. Everyone can view the saved schedule.</p>'+
       '<label>Schedule title</label><input id="schedTitle" placeholder="e.g. Week schedule — 30 Dec" value="'+esc(sd.title||"")+'">'+
       '<label>Photo / Excel / CSV file</label><input id="schedFile" type="file" accept="image/*,.xlsx,.xls,.csv">'+
-      '<div style="height:12px"></div><div class="row"><button class="btn" onclick="uploadSchedule()">⬆ Upload &amp; Save</button>'+
+      '<div style="height:12px"></div><div class="row"><button class="btn" onclick="uploadSchedule()">⬆ Upload &amp; Generate Preview</button>'+
       ((rows.length||sd.imageDataUrl)?'<button class="btn red" onclick="deleteSchedule()">Delete Schedule</button>':"")+'</div>'+
-      '<div id="schedMsg" style="margin-top:10px"></div></div>'+
-      '<div class="card"><h2>🤖 AI Schedule Assistant</h2>'+
-      '<p class="note">Type or speak (Malayalam / English / Arabic). Example: <b>make week off schedule</b>, <b>schedule for Cashiers</b>.</p>'+
-      '<label>Command</label><div class="row"><input id="schedAiCmd" style="flex:1 1 280px" placeholder="e.g. make week off schedule" onkeydown="if(event.key===\'Enter\')runScheduleAi()">'+
-      voiceLangSelect("schedVoiceLang")+
-      '<button class="btn violet" onclick="startVoice(\'schedAiCmd\',\'schedVoiceLang\')">🎙️ Voice</button>'+
-      '<button class="btn" onclick="runScheduleAi()">Ask AI</button></div>'+
-      (schedAiResult?'<div class="aiout">'+schedAiResult+'</div>':"")+'</div>';
+      '<div id="schedMsg" style="margin-top:10px"></div>'+
+      inlineAiHtml("schedule","e.g. make week off schedule / schedule for Cashiers")+'</div>';
   }
   el.innerHTML=html;
 }
+function scheduleDraftPreview(title,imageDataUrl,rows){
+  var h='<h3 style="margin-top:0">📅 Verify Schedule — '+esc(title)+'</h3>';
+  if(imageDataUrl)h+='<img src="'+imageDataUrl+'" alt="Schedule preview" style="max-width:100%;border:1px solid var(--line);border-radius:8px;margin-bottom:10px">';
+  if(rows&&rows.length)h+='<div class="tblwrap"><table>'+rows.map(function(r,i){
+    return '<tr>'+r.map(function(c){return i===0?'<th>'+esc(c)+'</th>':'<td>'+esc(c)+'</td>'}).join("")+'</tr>';
+  }).join("")+'</table></div><p class="note" style="margin-top:8px">'+(rows.length-1)+' staff rows.</p>';
+  return h;
+}
 function uploadSchedule(){
-  if(!requireAction())return;
+  if(!requireSupervisor())return;
   var f=document.getElementById("schedFile").files[0];
-  var title=document.getElementById("schedTitle").value.trim();
+  var title=document.getElementById("schedTitle").value.trim()||"Schedule";
   if(!f){msg("schedMsg","Choose a photo or Excel/CSV file first.","alert");return}
   if(/^image\//.test(f.type)){
-    if(f.size>1500000){msg("schedMsg","Photo is large. Please use a smaller photo (under 1.5 MB) so it saves in cloud.","alert");return}
-    var r=new FileReader();
-    r.onload=function(){
-      state.schedule={title:title||"Schedule",imageDataUrl:String(r.result),rows:scheduleRows(),updatedAt:new Date().toISOString(),by:me.username};
-      audit("Schedule photo uploaded",title);save();renderSchedule();msg("appMsg","Schedule photo saved — everyone can view it.");
-    };
-    r.readAsDataURL(f);return;
+    msg("schedMsg","Compressing photo...");
+    compressImageFile(f,function(err,dataUrl){
+      if(err){msg("schedMsg",err.message,"alert");return}
+      var rows=scheduleRows();
+      aiDraft.schedule={title:title,imageDataUrl:dataUrl,rows:rows,previewHtml:scheduleDraftPreview(title,dataUrl,rows)};
+      renderSchedule();
+      msg("appMsg","Schedule photo preview generated. Verify it, then click Save.");
+    });
+    return;
   }
   msg("schedMsg","Reading file...");
   readSpreadsheetFile(f,function(err,sheets){
@@ -2288,46 +2460,47 @@ function uploadSchedule(){
       if(cells.some(function(c){return c!==""}))rows.push(cells);
     })});
     if(!rows.length){msg("schedMsg","No schedule rows found in file.","alert");return}
-    state.schedule={title:title||"Schedule",imageDataUrl:scheduleData().imageDataUrl||"",rows:rows,updatedAt:new Date().toISOString(),by:me.username};
-    audit("Schedule uploaded",title+" — "+rows.length+" rows");save();renderSchedule();
-    msg("appMsg","Schedule saved: "+rows.length+" rows. Export PDF / Excel / JPG or share on WhatsApp.");
+    var img=scheduleData().imageDataUrl||"";
+    aiDraft.schedule={title:title,imageDataUrl:img,rows:rows,previewHtml:scheduleDraftPreview(title,img,rows)};
+    renderSchedule();
+    msg("appMsg","Schedule preview generated: "+rows.length+" rows. Verify the table, then click Save.");
   });
 }
 function deleteSchedule(){
-  if(!requireAction())return;
+  if(!requireSupervisor())return;
   if(!confirm("Delete current schedule?"))return;
-  state.schedule={rows:[],imageDataUrl:"",title:""};schedAiResult="";
+  state.schedule={rows:[],imageDataUrl:"",title:""};schedAiResult="";aiDraft.schedule=null;
   audit("Schedule deleted","");save();renderSchedule();
 }
-function runScheduleAi(){
-  if(!requireAction())return;
-  var raw=document.getElementById("schedAiCmd").value||"";
-  var t=aiNorm(raw);
+function generateScheduleDraft(raw){
+  if(!requireSupervisor())return;
+  var t=aiNorm(raw||"");
   var sec=aiSectionFromText(t);
   var list=activeStaff().filter(function(s){return !sec||s.sectionId===sec.id})
     .sort(function(a,b){var sa=sectionOf(a).name,sb=sectionOf(b).name;return sa<sb?-1:sa>sb?1:(a.name<b.name?-1:1)});
-  if(!list.length){schedAiResult="<p>No staff found for this schedule.</p>";renderSchedule();return}
+  if(!list.length){alert("No staff found for this schedule.");return}
   var days=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
   var rows=[["Staff","Section","Week Off","Shift"]];
   list.forEach(function(s,i){rows.push([s.name,sectionOf(s).name,days[i%7],"8:00 AM – 5:00 PM"])});
-  state.schedule={title:(sec?sec.name+" ":"")+"Week Off Schedule",imageDataUrl:scheduleData().imageDataUrl||"",rows:rows,updatedAt:new Date().toISOString(),by:me.username};
-  audit("AI schedule created",rows.length-1+" staff");
-  save();
-  schedAiResult="<p>✅ Schedule made for <b>"+(rows.length-1)+"</b> staff"+(sec?" ("+esc(sec.name)+")":"")+" with rotating week off. Check the table above, then export PDF / Excel / JPG or share on WhatsApp. Tell me corrections and I will adjust.</p>";
+  var title=(sec?sec.name+" ":"")+"Week Off Schedule";
+  var img=scheduleData().imageDataUrl||"";
+  aiDraft.schedule={title:title,imageDataUrl:img,rows:rows,previewHtml:scheduleDraftPreview(title,"",rows)};
   renderSchedule();
+  msg("appMsg","Schedule generated for "+(rows.length-1)+" staff. Verify the table, then click Save.");
 }
+function runScheduleAi(){generateInlineAi("schedule")}
 function scheduleText(){
   var sd=scheduleData();
   return "📅 Schedule"+(sd.title?" — "+sd.title:"")+" ("+branchName()+")\n"+
     scheduleRows().map(function(r){return r.join(" | ")}).join("\n");
 }
 function exportScheduleExcel(){
-  if(!requireAction())return;
+  if(!requireSupervisor())return;
   var html="<table>"+scheduleRows().map(function(r,i){return "<tr>"+r.map(function(c){return i===0?"<th>"+esc(c)+"</th>":"<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table>";
   downloadBlob(html,"application/vnd.ms-excel","schedule-"+branchName().replace(/[^A-Za-z0-9]+/g,"-")+".xls");
 }
 function exportSchedulePDF(){
-  if(!requireAction())return;
+  if(!requireSupervisor())return;
   var w=window.open("","_blank");
   if(!w){alert("Please allow pop-ups to download PDF.");return}
   var sd=scheduleData();
@@ -2339,7 +2512,7 @@ function exportSchedulePDF(){
   w.document.close();
 }
 function exportScheduleJPG(){
-  if(!requireAction())return;
+  if(!requireSupervisor())return;
   var rows=scheduleRows();if(!rows.length){alert("No schedule table to export as image.");return}
   var cols=Math.max.apply(null,rows.map(function(r){return r.length}));
   var colW=220,rowH=34,W=Math.max(640,cols*colW+20),H=rows.length*rowH+70;
@@ -2358,7 +2531,7 @@ function exportScheduleJPG(){
   var a=document.createElement("a");a.href=cv.toDataURL("image/jpeg",0.92);a.download="schedule.jpg";a.click();
 }
 function shareScheduleWhatsApp(){
-  if(!requireAction())return;
+  if(!requireSupervisor())return;
   window.open("https://wa.me/?text="+encodeURIComponent(scheduleText()),"_blank");
 }
 
