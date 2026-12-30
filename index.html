@@ -42,15 +42,6 @@ nav.tabs button.on{background:#fff;color:#123a7a}
 .summarycard .sumsep{color:#c4cdd6;margin:0 2px}
 .summarycard .chips{display:flex;flex-wrap:wrap;gap:4px 14px;margin:5px 0;font-size:13px;color:#3c4a57}
 .summarycard .chip{white-space:nowrap;font-weight:600}
-.summarycard .pillrow{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
-.summarycard .pillbtn{display:inline-flex;align-items:center;gap:5px;min-height:38px;padding:8px 14px;border-radius:999px;border:1.5px solid;cursor:pointer;font:inherit;font-size:13.5px;font-weight:800;line-height:1;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.summarycard .pillbtn:active{transform:scale(.97)}
-.summarycard .pillbtn:focus-visible{outline:3px solid #b9cfe6;outline-offset:2px}
-.summarycard .pillbtn .chev{font-size:11px;opacity:.75}
-.summarycard .onbtn-break{color:#9a4a00;background:var(--breakbg);border-color:var(--break)}
-.summarycard .onbtn-prayer{color:#0b5952;background:var(--prayerbg);border-color:var(--prayer)}
-.summarycard .onbtn-other{color:#5b21b6;background:var(--otherbg);border-color:var(--other)}
-.summarycard .overbtn{color:var(--red);background:#fdecec;border-color:#e3a3a3}
 .panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px;align-items:start}
 .panel{min-width:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:13px 14px}
 .panelhead{font-size:16px;font-weight:800;color:var(--ink);padding-bottom:9px;border-bottom:3px solid var(--line);margin-bottom:4px}
@@ -1220,25 +1211,12 @@ function renderDashboard(){
   var active=dutyStaffList(dutyTodayKey());
   renderRosterCard();renderAiCard();
   var bt=document.getElementById("boardTitle");if(bt)bt.textContent="Staff Board — "+branchName()+" — Duty Date ("+active.length+" on duty)";
-  var out={break:0,prayer:0,other:0},overList=[],overPrayerList=[],overOtherList=[];
-  active.forEach(function(s){
-    var om=openMovement(s.id);if(om)out[om.type]++;
-    var t=totalsForDuty(s.id,dutyTodayKey(),dutyTodayKey());
-    var allow=allowanceFor(s.id),pAllow=prayerAllowanceFor(s.id),oAllow=otherAllowanceFor(s.id);
-    if(t.break>allow)overList.push({s:s,mins:t.break,allow:allow});
-    if(t.prayer>pAllow)overPrayerList.push({s:s,mins:t.prayer,allow:pAllow});
-    if(t.other>oAllow)overOtherList.push({s:s,mins:t.other,allow:oAllow});
-  });
+  var out={break:0,prayer:0,other:0};
+  active.forEach(function(s){var om=openMovement(s.id);if(om)out[om.type]++});
   var sep='<span class="sumsep">•</span>';
   document.getElementById("summaryCard").innerHTML=
     '<div class="sumline">🏬 '+esc(branchName())+' '+sep+' 👥 Total Staff: <b>'+activeStaff().length+"</b> "+sep+" On Duty Today: <b>"+active.length+"</b> "+sep+" Available: <b>"+Math.max(0,active.length-out.break-out.prayer-out.other)+"</b></div>"+
-    '<div class="chips">'+sectionChipsHtml(active)+"</div>"+
-    '<div class="pillrow"><button type="button" class="pillbtn onbtn-break" onclick="showOnList(\'break\')" title="Tap to see who is on break">☕ On Break: '+out.break+' <span class="chev">▸</span></button>'+
-    '<button type="button" class="pillbtn onbtn-prayer" onclick="showOnList(\'prayer\')" title="Tap to see who is on prayer">🕌 On Prayer: '+out.prayer+' <span class="chev">▸</span></button>'+
-    '<button type="button" class="pillbtn onbtn-other" onclick="showOnList(\'other\')" title="Tap to see who is on other">📌 Other: '+out.other+' <span class="chev">▸</span></button></div>'+
-    '<div class="pillrow"><button type="button" class="pillbtn overbtn" onclick="showOverList(\'break\')" title="Tap to see who is over break">🔴 Over Break: '+overList.length+' <span class="chev">▸</span></button>'+
-    '<button type="button" class="pillbtn overbtn" onclick="showOverList(\'prayer\')" title="Tap to see who is over prayer">🔴 Over Prayer: '+overPrayerList.length+' <span class="chev">▸</span></button>'+
-    '<button type="button" class="pillbtn overbtn" onclick="showOverList(\'other\')" title="Tap to see who is over other">🔴 Over Other: '+overOtherList.length+' <span class="chev">▸</span></button></div>';
+    '<div class="chips">'+sectionChipsHtml(active)+"</div>";
   renderHighlightPanels(active);
   var list=active.filter(function(s){
     if(secF&&s.sectionId!==secF)return false;
@@ -1514,26 +1492,7 @@ function downloadExcel(){
   if(!requireAction())return;
   var r=reportRows();
   var html="<html><head><meta charset='UTF-8'></head><body><h2>Staff Time Management Report — "+esc(branchName())+" — Duty date "+esc(fmtDutyDateKey(dutyTodayKey()))+"</h2><table border='1'>"+
-    r.rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table>
-<script>
-/* PWA: installable app */
-if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
-var deferredInstall=null;
-function isIOS(){return /iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);}
-function isStandalone(){return window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;}
-window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferredInstall=e;var b=document.getElementById('installBtn');if(b&&!isStandalone())b.classList.remove('hidden');});
-window.addEventListener('appinstalled',function(){deferredInstall=null;var b=document.getElementById('installBtn');if(b)b.classList.add('hidden');});
-document.addEventListener('DOMContentLoaded',function(){if(isIOS()&&!isStandalone()){var b=document.getElementById('installBtn');if(b)b.classList.remove('hidden');}});
-function installApp(){
-  if(deferredInstall){deferredInstall.prompt();deferredInstall.userChoice.then(function(){deferredInstall=null;var b=document.getElementById('installBtn');if(b)b.classList.add('hidden');});return;}
-  if(isIOS()&&typeof openModal==='function'){
-    openModal('<h2>📲 Install App</h2><p class="note">Add Staff Time Management to your Home Screen:</p><ol style="margin:10px 0 10px 20px;line-height:1.9;font-size:15px"><li>Tap the <b>Share</b> button ⬆️ at the bottom of Safari</li><li>Scroll and tap <b>Add to Home Screen</b></li><li>Tap <b>Add</b></li></ol><p class="note">The app icon will appear on your Home Screen and open like an app.</p><button class="btn" onclick="closeModal()">OK</button>');
-    return;
-  }
-  alert('To install: open browser menu and tap "Install app" or "Add to Home Screen".');
-}
-</script>
-</body></html>";
+    r.rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table></body></html>";
   downloadBlob(html,"application/vnd.ms-excel","staff-time-report-"+branchName().replace(/[^A-Za-z0-9]+/g,"-")+"-"+fileStamp()+".xls");
 }
 function downloadPDF(){
@@ -1881,6 +1840,24 @@ function deleteActionAccount(id){
 }
 /* ============ Init ============ */
 load();
+</script>
+<script>
+/* PWA: installable app */
+if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
+var deferredInstall=null;
+function isIOS(){return /iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);}
+function isStandalone(){return window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;}
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferredInstall=e;var b=document.getElementById('installBtn');if(b&&!isStandalone())b.classList.remove('hidden');});
+window.addEventListener('appinstalled',function(){deferredInstall=null;var b=document.getElementById('installBtn');if(b)b.classList.add('hidden');});
+document.addEventListener('DOMContentLoaded',function(){if(isIOS()&&!isStandalone()){var b=document.getElementById('installBtn');if(b)b.classList.remove('hidden');}});
+function installApp(){
+  if(deferredInstall){deferredInstall.prompt();deferredInstall.userChoice.then(function(){deferredInstall=null;var b=document.getElementById('installBtn');if(b)b.classList.add('hidden');});return;}
+  if(isIOS()&&typeof openModal==='function'){
+    openModal('<h2>📲 Install App</h2><p class="note">Add Staff Time Management to your Home Screen:</p><ol style="margin:10px 0 10px 20px;line-height:1.9;font-size:15px"><li>Tap the <b>Share</b> button ⬆️ at the bottom of Safari</li><li>Scroll and tap <b>Add to Home Screen</b></li><li>Tap <b>Add</b></li></ol><p class="note">The app icon will appear on your Home Screen and open like an app.</p><button class="btn" onclick="closeModal()">OK</button>');
+    return;
+  }
+  alert('To install: open browser menu and tap "Install app" or "Add to Home Screen".');
+}
 </script>
 </body>
 </html>
