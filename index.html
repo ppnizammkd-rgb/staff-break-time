@@ -96,7 +96,7 @@ tr.overrow td{color:var(--red);font-weight:600}
 .schedthumb{display:block;width:100%;max-width:100%;margin:0 auto;text-align:center;cursor:zoom-in;background:#fbfcfd;border:1px solid var(--line);border-radius:10px;padding:8px}
 .schedthumb img{display:block;width:100%;height:auto;margin:0 auto;border-radius:6px}
 .schedthumb .tblwrap{max-height:75vh;overflow:auto;text-align:left}.schedthumb table{font-size:15px}.schedthumb th,.schedthumb td{padding:9px 10px;white-space:nowrap}
-.schededit td.cell{cursor:pointer;text-align:center;font-weight:600;user-select:none}td.st-duty{background:#dff5e6!important;color:#0b6b3a!important}td.st-off{background:#ffeb3b!important;color:#5d4a00!important}td.st-pending{background:#ff9800!important;color:#fff!important}td.st-vacation{background:#1e88e5!important;color:#fff!important}td.st-sick{background:#e53935!important;color:#fff!important}td.st-annual{background:#00897b!important;color:#fff!important}th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 3px #123a7a;font-weight:800}.schednav{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:8px 0}.schednav input[type=date]{width:auto;padding:7px}.schedday{width:100%;max-width:100%;margin:10px 0}.schedday .tblwrap{max-height:75vh;overflow:auto}.schedday table{width:100%;font-size:16px}.schedday th,.schedday td{padding:11px 13px}.schedday td:last-child{width:45%}.schedcounts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}.schedcounts span,.schedcounts button{border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:14px;font-weight:700;background:#fff}.schedcounts button{cursor:pointer}.schedcounts button:hover{border-color:#123a7a}.schedrange{display:flex;flex-wrap:wrap;gap:8px;align-items:end;justify-content:center;margin:10px 0}.schedrange label{margin:0}.schedrange input[type=date]{width:auto}.schededit tr.secband td{background:#123a7a;color:#fff;font-weight:800;letter-spacing:.5px}.schedstatusbtn{margin:4px}.schedwide{width:100%;margin:10px 0}.schedwide .tblwrap{overflow:auto;max-height:75vh}.schedwide table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}.schedwide th,.schedwide td{white-space:nowrap;text-align:center;padding:10px 12px}.schedwide th:first-child,.schedwide td:first-child{position:sticky;left:0;z-index:2;text-align:left;background:#fff;min-width:150px}.schedwide th:first-child{background:#123a7a;z-index:3}.schedwide tr.secband td{position:sticky;left:0}.schedzoom{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;margin:8px 0}.schedviewimg{display:block;max-width:100%;width:auto;height:auto;margin:0 auto;border:1px solid var(--line);border-radius:8px}
+.schededit td.cell{cursor:pointer;text-align:center;font-weight:600;user-select:none}td.st-duty{background:#dff5e6!important;color:#0b6b3a!important}td.st-off{background:#ffeb3b!important;color:#5d4a00!important}td.st-pending{background:#ff9800!important;color:#fff!important}td.st-vacation{background:#1e88e5!important;color:#fff!important}td.st-sick{background:#e53935!important;color:#fff!important}td.st-annual{background:#00897b!important;color:#fff!important}th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 3px #123a7a;font-weight:800}.schednav{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:8px 0}.schednav input[type=date]{width:auto;padding:7px}.schedday{width:100%;max-width:100%;margin:10px 0}.schedday .tblwrap{max-height:75vh;overflow:auto}.schedday table{width:100%;font-size:16px}.schedday th,.schedday td{padding:11px 13px}.schedday td:last-child{width:28%}.schedcounts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}.schedcounts span,.schedcounts button{border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:14px;font-weight:700;background:#fff}.schedcounts button{cursor:pointer}.schedcounts button:hover{border-color:#123a7a}.schedrange{display:flex;flex-wrap:wrap;gap:8px;align-items:end;justify-content:center;margin:10px 0}.schedrange label{margin:0}.schedrange input[type=date]{width:auto}.schededit tr.secband td{background:#123a7a;color:#fff;font-weight:800;letter-spacing:.5px}.schedstatusbtn{margin:4px}.schedwide{width:100%;margin:10px 0}.schedwide .tblwrap{overflow:auto;max-height:75vh}.schedwide table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}.schedwide th,.schedwide td{white-space:nowrap;text-align:center;padding:10px 12px}.schedwide th:first-child,.schedwide td:first-child{position:sticky;left:0;z-index:2;text-align:left;background:#fff;min-width:150px}.schedwide th:first-child{background:#123a7a;z-index:3}.schedwide tr.secband td{position:sticky;left:0}.schedzoom{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;margin:8px 0}.schedviewimg{display:block;max-width:100%;width:auto;height:auto;margin:0 auto;border:1px solid var(--line);border-radius:8px}
 .schedhint{font-size:12px;color:var(--muted);font-weight:700;margin-top:6px}
 footer{color:var(--muted);font-size:12px;text-align:center;line-height:1.6;margin-top:8px}
 .hidden{display:none!important}
@@ -1117,7 +1117,7 @@ function setScheduleCellForStaffToday(s,value){
     row=[s.name,sectionOf(s).name,"OFF","OFF","OFF","OFF","OFF","OFF","OFF"];
     grid.push(row);
   }
-  if(!(value==="Duty"&&schedStatus(row[col])==="duty"))row[col]=value;
+  if(value==="Duty"){if(schedStatus(row[col])!=="duty")row[col]=dutyTimingForSchedule(s.name,sectionOf(s).name,s).label}else row[col]=value;
   entry.rows=grid;entry.weekStart=key;entry.updatedAt=new Date().toISOString();
   if(me)entry.by=me.username;
   schedulesMap()[key]=JSON.parse(JSON.stringify(entry));
@@ -2814,6 +2814,31 @@ function schedCellLabel(v){
   if(/^(duty|present|work|working|on)$/i.test(t))return "Duty";
   return t.replace(/\s+/g," ").replace(/\bto\b/i,"TO").toUpperCase();
 }
+function schedNormSec(v){return String(v||"").toLowerCase().replace(/s$/,"").trim()}
+function schedFmtClock(mins){
+  mins=((Math.round(mins)%1440)+1440)%1440;
+  var h=Math.floor(mins/60),m=mins%60,ap=h>=12?"PM":"AM",h12=h%12||12;
+  return h12+":"+String(m).padStart(2,"0")+" "+ap;
+}
+function dutyHoursForSchedule(name,section){
+  try{
+    var matches=(state.staff||[]).filter(function(st){return String(st.name).toLowerCase()===String(name||"").toLowerCase()});
+    var st=matches.find(function(x){return schedNormSec(sectionOf(x).name)===schedNormSec(section)})||matches[0];
+    if(st)return st.dutyOverride?Number(st.dutyOverride):Number(sectionOf(st).dutyHours||9);
+    var sec=(state.sections||[]).find(function(x){return schedNormSec(x.name)===schedNormSec(section)});
+    if(sec)return Number(sec.dutyHours||9);
+  }catch(e){}
+  return 9;
+}
+function dutyTimingForSchedule(name,section,staffObj){
+  var hours=staffObj?(staffObj.dutyOverride?Number(staffObj.dutyOverride):Number(sectionOf(staffObj).dutyHours||9)):dutyHoursForSchedule(name,section);
+  if(!hours||hours<=0)hours=9;
+  var start="08:00";
+  try{if(/^\d{2}:\d{2}$/.test(state.settings.dutyStart||""))start=state.settings.dutyStart}catch(e){}
+  var parts=start.split(":"),startMins=(+parts[0])*60+(+parts[1]);
+  return {hours:hours,label:schedFmtClock(startMins)+" TO "+schedFmtClock(startMins+hours*60)};
+}
+function schedDutyTimingCell(name,section){return dutyTimingForSchedule(name,section).label}
 function schedDayIndex(v){
   var t=String(v==null?"":v).trim().toLowerCase();
   for(var i=0;i<7;i++){if(t===SCHED_DAYS[i].toLowerCase()||t===SCHED_DAY_FULL[i].toLowerCase()||t.indexOf(SCHED_DAY_FULL[i].toLowerCase())===0||t.indexOf(" "+SCHED_DAY_FULL[i].toLowerCase())>=0)return i}
@@ -2917,11 +2942,13 @@ function scheduleDayListHtml(dateObj,rangeFrom,rangeTo,opts){opts=opts||{};
     .map(function(c){return '<button type="button" title="Click to see who" onclick="showScheduleStatusList(\''+c[0]+'\',\''+fromKey+'\',\''+toKey+'\')">'+c[1]+': '+counts[c[0]]+'</button>'}).join("");
   var rows=grid.slice(1).map(function(r){
     var band="";
-    if(r[1]&&r[1]!==lastSec){lastSec=r[1];band='<tr class="secband"><td colspan="2" style="background:#123a7a;color:#fff;font-weight:800">'+esc(r[1].toUpperCase())+'</td></tr>'}
-    return band+'<tr><td><b>'+esc(r[0])+'</b></td><td class="st-'+schedStatus(r[col])+'" style="text-align:center;font-weight:700">'+esc(r[col])+'</td></tr>';
+    if(r[1]&&r[1]!==lastSec){lastSec=r[1];band='<tr class="secband"><td colspan="3" style="background:#123a7a;color:#fff;font-weight:800">'+esc(r[1].toUpperCase())+'</td></tr>'}
+    var _st=schedStatus(r[col]),_timing=dutyTimingForSchedule(r[0],r[1]);
+    var _timingTxt=_st==="duty"?esc(r[col])+"<br><small>("+_timing.hours+"h duty)</small>":"—";
+    return band+'<tr><td><b>'+esc(r[0])+'</b></td><td class="st-'+_st+'" style="text-align:center;font-weight:700;white-space:nowrap">'+_timingTxt+'</td><td class="st-'+_st+'" style="text-align:center;font-weight:700">'+esc(_st==="duty"?"Working":r[col])+'</td></tr>';
   }).join("");
   return '<div class="schedday">'+(opts.hideHeading?"":'<div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(heading)+'</div>')+(disp.fallback?scheduleFallbackBanner(disp.weekStart):"")+(opts.hideCounts?"":'<div class="schedcounts">'+chips+'</div>')+
-    '<div class="tblwrap"><table><tr><th>Staff</th><th style="text-align:center">'+esc(SCHED_DAY_FULL[idx])+'</th></tr>'+rows+'</table></div></div>';
+    '<div class="tblwrap"><table><tr><th>Staff</th><th style="text-align:center">Duty Timing</th><th style="text-align:center">'+esc(SCHED_DAY_FULL[idx])+'</th></tr>'+rows+'</table></div></div>';
 }
 function showScheduleStatusList(status,fromKey,toKey){
   var from=schedParseDate(fromKey||"")||schedViewDateObj(),to=schedParseDate(toKey||"")||from;
@@ -3152,6 +3179,7 @@ function normalizeScheduleRows(rows,weekStart){
         if(d>=0)cells[d]=sc.label;
       });
     });
+    cells=cells.map(function(c){return c==="Duty"?schedDutyTimingCell(name,section):c});
     out.push([name,section].concat(cells));
   });
   var body=out.slice(1),order=[];
@@ -3424,7 +3452,8 @@ function generateScheduleDraft(raw){
   var ws=wsEl&&wsEl.value?calDateKey(schedMonday(schedParseDate(wsEl.value)||new Date())):currentScheduleWeekStart();
   var rows=[schedHeader(ws)];
   list.forEach(function(s,i){
-    var cells=SCHED_DAYS.map(function(){return "8:00 AM TO 5:00 PM"});
+    var timing=dutyTimingForSchedule(s.name,sectionOf(s).name,s).label;
+    var cells=SCHED_DAYS.map(function(){return timing});
     cells[i%7]="OFF";
     rows.push([s.name,sectionOf(s).name].concat(cells));
   });
