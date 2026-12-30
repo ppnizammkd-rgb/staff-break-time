@@ -1,7 +1,7 @@
 {
-  "name": "Staff Time Management",
-  "short_name": "Staff Time",
-  "description": "Staff break, prayer and duty time management",
+  "name": "Staff Hub",
+  "short_name": "Staff Hub",
+  "description": "Staff time, cash difference and schedule management",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
