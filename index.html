@@ -265,7 +265,8 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
  header.top .headbtns .btn{min-height:34px;padding:5px 8px;font-size:12.5px}
  header.top #loginIconBtn{max-width:96px;overflow:hidden;text-overflow:ellipsis}
  header.top #installBtn{max-width:48px;overflow:hidden;text-overflow:ellipsis}
- header.top #logoutBtn,header.top #changePwBtn{display:none!important}
+ header.top #changePwBtn{display:none!important}
+ header.top #logoutBtn{display:inline-flex!important}
  header.top #menuBtn{width:38px;height:38px;flex-basis:38px}
 }
 @media(max-width:420px){
@@ -462,7 +463,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
   <div class="menusub">
     <button onclick="menuGo('performance')">🏆 Loyalty • Behaviour • Leaderboard</button>
   </div>
-  <div class="menulogin"><button id="menuLoginBtn" onclick="closeMenu();loginChoice()">🔐 Login</button></div>
+  <div class="menulogin"><button id="menuLoginBtn" onclick="closeMenu();loginChoice()">🔐 Login</button><button id="menuLogoutBtn" class="hidden" onclick="logout()" style="background:#c62828;color:#fff">Logout</button></div>
 </aside>
 
 <!-- Mobile bottom nav: every feature visible, tap goes direct to it -->
@@ -947,7 +948,17 @@ async function doLogin(){
   msg("appMsg",isMain()?"Admin mode on. Home first — Admin Panel is in Time Management.":isSupervisor()?"Supervisor / Manager login on — Time, Cash Card Difference, Schedule, Notice Board and Reports.":"Customer Service login on — Time Management noting only.");
   if(me.mustChange)openChangePassword(true);
 }
-function logout(){me=null;clearSession();rosterDraft=null;rosterExpanded=null;updateAuthUI();refreshFilters();renderAll();showSection("home");msg("appMsg","Logged out. Public view.")}
+function logout(){
+  me=null;clearSession();rosterDraft=null;rosterExpanded=null;currentTimeTab="dashboard";
+  try{closeModal()}catch(e){}
+  try{closeMenu()}catch(e){}
+  try{updateAuthUI()}catch(e){}
+  try{refreshFilters()}catch(e){}
+  try{renderAll()}catch(e){}
+  try{showSection("home")}catch(e){}
+  window.scrollTo({top:0,behavior:"smooth"});
+  msg("appMsg","Logged out. Public view.");showToast("✅ Logged out");
+}
 function openModal(html){document.getElementById("modalBox").innerHTML=html;document.getElementById("modal").classList.add("open")}
 function closeModal(){document.getElementById("modal").classList.remove("open");var b=document.getElementById("modalBox");b.classList.remove("wide");b.innerHTML=""}
 function recoveryEmails(){
@@ -3022,7 +3033,7 @@ function renderMenu(){
   var who=document.getElementById("menuWho");
   if(who)who.textContent=isMain()?("👤 "+me.username+" • Admin (full access) • "+branchName()):isAction()?("👤 "+me.username+" • "+(isSupervisor()?"Supervisor / Manager":"Customer Service (Time only)")+" • "+branchName()):"👀 Public view — view only, login to note time";
   var lb=document.getElementById("menuLoginBtn");
-  if(lb)lb.textContent=me?("👤 "+me.username+" — account / logout"):"🔐 Login";
+  if(lb)lb.textContent=me?("👤 "+me.username+" — account"):"🔐 Login";var mlb=document.getElementById("menuLogoutBtn");if(mlb)mlb.classList.toggle("hidden",!me);
 }
 function openMenu(){
   renderMenu();
