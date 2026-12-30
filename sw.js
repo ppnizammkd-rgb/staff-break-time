@@ -1,10 +1,10 @@
 /* Staff Hub service worker — bump CACHE on every release to force update.
-   v76 roster/schedule sync + audit fixes; v73 fast load: stale-while-revalidate. The cached page is served
+   v79 toolbar up/down/save/close; v76 roster/schedule sync + audit fixes; v73 fast load: stale-while-revalidate. The cached page is served
    instantly (no network wait, no blank screen); a fresh copy is fetched
    in the background and used on the next open. A version bump still
    forces an update: install precaches the new shell with no-store,
    skipWaiting + clients.claim activate it, and the page reloads once. */
-var CACHE = 'staff-hub-v76';
+var CACHE = 'staff-hub-v79';
 var SHELL = ['./', './index.html', './manifest.json', './icon.svg'];
 self.addEventListener('install', function (e) {
   e.waitUntil(

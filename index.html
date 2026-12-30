@@ -267,6 +267,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
 .cardtools button:active{transform:scale(.94)}
 .cardtools .ct-save{background:#e7f6ec;border-color:#9fd3ae;color:#146c2e}
 .cardtools .ct-close{width:36px;padding:0;border-radius:50%;background:#fdecec;border-color:#f0b4b4;color:#b71c1c;font-size:16px}
+.cardtools .ct-up,.cardtools .ct-down{width:36px;padding:0;border-radius:50%;font-size:16px}
 #modalBox>.cardtools{position:sticky;top:-22px;background:#fff;padding:8px 0 6px;z-index:5;margin-top:-14px}
 @media(max-width:760px){#modalBox>.cardtools{top:-20px}}
 /* ===== Fast load v73: boot progress bar + skeleton ===== */
@@ -5115,7 +5116,7 @@ load();
 </script>
 <script>
 /* PWA: installable app */
-var APP_VERSION='v76';
+var APP_VERSION='v79';
 if('serviceWorker' in navigator){
   var hadController=!!navigator.serviceWorker.controller;
   var reloadedForUpdate=false;
@@ -5162,7 +5163,7 @@ function installApp(){
 }
 </script>
 <script>
-/* Card tools: every section/card/modal gets only Save and Close at the top.
+/* Card tools: every section/card/modal gets the same 4 icons at the top: Up, Down, Save, Close.
    Save clicks that card's own Save button where it has one (roster, schedule,
    cash, notice, manual entry, modal forms...); otherwise it does a global
    save() with the green Data Saved toast. Cards are re-rendered often, so a
@@ -5217,6 +5218,17 @@ function installApp(){
       b.addEventListener("click",function(ev){ev.preventDefault();ev.stopPropagation();fn();});
       bar.appendChild(b);return b;
     }
+    function scrollCard(dir){
+      var modal=el.id==="modalBox"||el.closest("#modal");
+      if(modal){
+        var box=document.getElementById("modalBox")||el;
+        box.scrollBy({top:dir*Math.max(240,box.clientHeight*0.8),behavior:"smooth"});
+      }else{
+        window.scrollBy({top:dir*Math.max(320,window.innerHeight*0.8),behavior:"smooth"});
+      }
+    }
+    mkBtn("ct-up","↑","Up",function(){scrollCard(-1);});
+    mkBtn("ct-down","↓","Down",function(){scrollCard(1);});
     mkBtn("ct-save","💾 Save","Save",function(){saveCard(el);});
     mkBtn("ct-close","✕","Close",function(){
       if(el.id==="modalBox"||el.closest("#modal")){if(typeof closeModal==="function")closeModal();return;}
