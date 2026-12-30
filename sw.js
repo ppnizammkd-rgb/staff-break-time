@@ -4,7 +4,7 @@
    in the background and used on the next open. A version bump still
    forces an update: install precaches the new shell with no-store,
    skipWaiting + clients.claim activate it, and the page reloads once. */
-var CACHE = 'staff-hub-v83';
+var CACHE = 'staff-hub-v93';
 var SHELL = ['./', './index.html', './manifest.json', './icon.svg'];
 self.addEventListener('install', function (e) {
   e.waitUntil(
