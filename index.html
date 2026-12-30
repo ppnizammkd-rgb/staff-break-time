@@ -1716,9 +1716,9 @@ function addDutyStaffDirect(staffId){
 }
 function dutyStatusSelectHtml(staffId){
   var mark=dutyStatusMarkFor(staffId);
-  return '<select aria-label="Mark status" style="width:auto;padding:5px 7px;font-size:13px" onchange="openDutyStatusModal(\''+staffId+'\',this.value);this.value=\'\'">'+
+  return '<select aria-label="Mark status" style="width:auto;padding:5px 7px;font-size:13px" onchange="if(this.value===\'DUTY\'){markDutyStatus(\''+staffId+'\',\'DUTY\',\'\')}else{openDutyStatusModal(\''+staffId+'\',this.value)}this.value=\'\'">'+
     '<option value="">'+(mark?"Change status…":"Mark status…")+'</option>'+
-    (mark?'<option value="DUTY">✅ Back to Duty</option>':"")+
+    '<option value="DUTY">✅ Duty</option>'+
     '<option value="ABSENT">Absent</option>'+
     '<option value="SICK LEAVE">Sick Leave</option><option value="OFF">Week Off</option>'+
     '<option value="PENDING OFF">Pending Off</option><option value="ANNUAL LEAVE">Annual Leave</option></select>';
