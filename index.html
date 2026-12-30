@@ -96,7 +96,7 @@ tr.overrow td{color:var(--red);font-weight:600}
 .schedthumb{display:block;width:100%;max-width:100%;margin:0 auto;text-align:center;cursor:zoom-in;background:#fbfcfd;border:1px solid var(--line);border-radius:10px;padding:8px}
 .schedthumb img{display:block;width:100%;height:auto;margin:0 auto;border-radius:6px}
 .schedthumb .tblwrap{max-height:75vh;overflow:auto;text-align:left}.schedthumb table{font-size:15px}.schedthumb th,.schedthumb td{padding:9px 10px;white-space:nowrap}
-.schededit td.cell{cursor:pointer;text-align:center;font-weight:600;user-select:none}td.st-duty{background:#dff5e6!important;color:#0b6b3a!important}td.st-off{background:#ffeb3b!important;color:#5d4a00!important}td.st-pending{background:#ff9800!important;color:#fff!important}td.st-vacation{background:#1e88e5!important;color:#fff!important}td.st-sick{background:#e53935!important;color:#fff!important}td.st-annual{background:#00897b!important;color:#fff!important}th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 3px #123a7a;font-weight:800}.schednav{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:8px 0}.schednav input[type=date]{width:auto;padding:7px}.schedday{width:100%;max-width:100%;margin:10px 0}.schedday .tblwrap{max-height:75vh;overflow:auto}.schedday table{width:100%;font-size:16px}.schedday th,.schedday td{padding:11px 13px}.schedday td:last-child{width:45%}.schedcounts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}.schedcounts span,.schedcounts button{border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:14px;font-weight:700;background:#fff}.schedcounts button{cursor:pointer}.schedcounts button:hover{border-color:#123a7a}.schedrange{display:flex;flex-wrap:wrap;gap:8px;align-items:end;justify-content:center;margin:10px 0}.schedrange label{margin:0}.schedrange input[type=date]{width:auto}.schededit tr.secband td{background:#123a7a;color:#fff;font-weight:800;letter-spacing:.5px}.schedstatusbtn{margin:4px}.schedviewimg{display:block;max-width:100%;width:auto;height:auto;margin:0 auto;border:1px solid var(--line);border-radius:8px}
+.schededit td.cell{cursor:pointer;text-align:center;font-weight:600;user-select:none}td.st-duty{background:#dff5e6!important;color:#0b6b3a!important}td.st-off{background:#ffeb3b!important;color:#5d4a00!important}td.st-pending{background:#ff9800!important;color:#fff!important}td.st-vacation{background:#1e88e5!important;color:#fff!important}td.st-sick{background:#e53935!important;color:#fff!important}td.st-annual{background:#00897b!important;color:#fff!important}th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 3px #123a7a;font-weight:800}.schednav{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:8px 0}.schednav input[type=date]{width:auto;padding:7px}.schedday{width:100%;max-width:100%;margin:10px 0}.schedday .tblwrap{max-height:75vh;overflow:auto}.schedday table{width:100%;font-size:16px}.schedday th,.schedday td{padding:11px 13px}.schedday td:last-child{width:45%}.schedcounts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}.schedcounts span,.schedcounts button{border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:14px;font-weight:700;background:#fff}.schedcounts button{cursor:pointer}.schedcounts button:hover{border-color:#123a7a}.schedrange{display:flex;flex-wrap:wrap;gap:8px;align-items:end;justify-content:center;margin:10px 0}.schedrange label{margin:0}.schedrange input[type=date]{width:auto}.schededit tr.secband td{background:#123a7a;color:#fff;font-weight:800;letter-spacing:.5px}.schedstatusbtn{margin:4px}.schedwide{width:100%;margin:10px 0}.schedwide .tblwrap{overflow:auto;max-height:75vh}.schedwide table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}.schedwide th,.schedwide td{white-space:nowrap;text-align:center;padding:10px 12px}.schedwide th:first-child,.schedwide td:first-child{position:sticky;left:0;z-index:2;text-align:left;background:#fff;min-width:150px}.schedwide th:first-child{background:#123a7a;z-index:3}.schedwide tr.secband td{position:sticky;left:0}.schedzoom{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;margin:8px 0}.schedviewimg{display:block;max-width:100%;width:auto;height:auto;margin:0 auto;border:1px solid var(--line);border-radius:8px}
 .schedhint{font-size:12px;color:var(--muted);font-weight:700;margin-top:6px}
 footer{color:var(--muted);font-size:12px;text-align:center;line-height:1.6;margin-top:8px}
 .hidden{display:none!important}
@@ -2608,7 +2608,7 @@ function scheduleGridForDate(d){
   var e=scheduleEntryForDate(d);
   return e?normalizeScheduleRows(e.rows,schedWeekKeyForDate(d)):null;
 }
-var schedRangeFrom="",schedRangeTo="",schedRangeActive=false;
+var schedRangeFrom="",schedRangeTo="",schedRangeActive=false,schedRangeZoom=1;
 var schedViewDate=""; /* empty = today (default view) */
 function schedViewDateObj(){
   var d=schedParseDate(schedViewDate||"");
@@ -2687,12 +2687,120 @@ function scheduleRangeHtml(){
     '<button class="btn" onclick="showScheduleRange()">Show Schedule</button>'+
     (schedRangeActive?'<button class="btn ghost" onclick="schedRangeActive=false;schedRangeFrom=\'\';schedRangeTo=\'\';renderSchedule()">Today Only</button>':"")+'</div>';
   if(schedRangeActive&&schedRangeFrom&&schedRangeTo){
-    var f=schedParseDate(schedRangeFrom),t=schedParseDate(schedRangeTo);
-    for(var d=new Date(f);d<=t;d.setDate(d.getDate()+1))html+=scheduleDayListHtml(new Date(d),schedRangeFrom,schedRangeTo);
+    html+=scheduleRangeWideHtml(schedRangeFrom,schedRangeTo);
   }else{
     html+=scheduleDayListHtml(today);
   }
   return html;
+}
+
+function scheduleRangeData(fromKey,toKey){
+  var from=schedParseDate(fromKey),to=schedParseDate(toKey),dates=[],staff=[],byKey={},counts={duty:0,off:0,pending:0,sick:0,vacation:0,annual:0};
+  for(var d=new Date(from);d<=to;d.setDate(d.getDate()+1))dates.push(new Date(d));
+  var gridCache={};
+  dates.forEach(function(dt,di){
+    var wk=schedWeekKeyForDate(dt);
+    if(!(wk in gridCache))gridCache[wk]=scheduleGridForDate(dt);
+    var grid=gridCache[wk];if(!grid)return;
+    var col=((dt.getDay()+6)%7)+2;
+    grid.slice(1).forEach(function(r){
+      var key=String(r[0]).toLowerCase()+"|"+String(r[1]||"").toLowerCase();
+      if(!byKey[key]){byKey[key]={name:r[0],sec:r[1]||"",cells:dates.map(function(){return ""})};staff.push(byKey[key])}
+      byKey[key].cells[di]=r[col];counts[schedStatus(r[col])]++;
+    });
+  });
+  return{from:from,to:to,dates:dates,staff:staff,counts:counts};
+}
+function scheduleRangeWideTableHtml(fromKey,toKey,zoom){
+  var data=scheduleRangeData(fromKey,toKey),lastSec=null;
+  var head='<tr><th>Staff</th>'+data.dates.map(function(dt){
+    var idx=(dt.getDay()+6)%7,today=calDateKey(dt)===calDateKey(new Date());
+    return '<th'+(today?' class="schedtoday"':"")+'>'+esc(SCHED_DAY_FULL[idx])+'<br>'+esc(schedFmtDate(dt))+'</th>';
+  }).join("")+'</tr>';
+  var rows=data.staff.map(function(st){
+    var band="";
+    if(st.sec&&st.sec!==lastSec){lastSec=st.sec;band='<tr class="secband"><td colspan="'+(data.dates.length+1)+'" style="background:#123a7a;color:#fff;font-weight:800;text-align:left">'+esc(st.sec.toUpperCase())+'</td></tr>'}
+    return band+'<tr><td><b>'+esc(st.name)+'</b></td>'+st.cells.map(function(c){
+      return c?'<td class="st-'+schedStatus(c)+'" style="font-weight:700">'+esc(c)+'</td>':'<td>—</td>';
+    }).join("")+'</tr>';
+  }).join("");
+  return '<div class="schedwide"><div class="tblwrap"><table style="font-size:'+Math.round(15*(zoom||1))+'px">'+head+rows+'</table></div></div>';
+}
+function scheduleRangeWideHtml(fromKey,toKey){
+  var data=scheduleRangeData(fromKey,toKey);
+  var chips=[["duty","🟢 Working"],["off","🟡 Week Off"],["pending","🟠 Pending Off"],["sick","🔴 Sick/Absent"],["vacation","🔵 Vacation"],["annual","🟢 Annual Off"]]
+    .map(function(c){return '<button type="button" title="Click to see who" onclick="showScheduleStatusList(\''+c[0]+'\',\''+fromKey+'\',\''+toKey+'\')">'+c[1]+': '+data.counts[c[0]]+'</button>'}).join("");
+  return '<div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(schedFmtDate(data.from))+' – '+esc(schedFmtDate(data.to))+'</div>'+
+    '<div class="schedcounts">'+chips+'</div>'+
+    '<div class="schedzoom"><button class="btn ghost sm" onclick="schedRangeZoom=Math.max(0.6,schedRangeZoom-0.15);renderSchedule()">− Zoom</button>'+
+    '<span class="note">'+Math.round(schedRangeZoom*100)+'%</span>'+
+    '<button class="btn ghost sm" onclick="schedRangeZoom=Math.min(1.8,schedRangeZoom+0.15);renderSchedule()">+ Zoom</button>'+
+    '<button class="btn sm" onclick="viewScheduleRangeBig()">🔍 View Big</button>'+
+    '<button class="btn amber sm" onclick="exportScheduleRangeJPG()">⬇ JPG</button>'+
+    '<button class="btn red sm" onclick="exportScheduleRangePDF()">⬇ PDF</button></div>'+
+    scheduleRangeWideTableHtml(fromKey,toKey,schedRangeZoom);
+}
+function viewScheduleRangeBig(){
+  if(!schedRangeActive)return;
+  openModal('<h2>📅 Schedule '+esc(schedFmtDate(schedParseDate(schedRangeFrom)))+' – '+esc(schedFmtDate(schedParseDate(schedRangeTo)))+'</h2>'+
+    scheduleRangeWideTableHtml(schedRangeFrom,schedRangeTo,1.15)+
+    '<div class="row" style="margin-top:12px;justify-content:center"><button class="btn amber" onclick="exportScheduleRangeJPG()">⬇ JPG</button>'+
+    '<button class="btn red" onclick="exportScheduleRangePDF()">⬇ PDF</button>'+
+    '<button class="btn ghost" onclick="closeModal()">Close</button></div>');
+  document.getElementById("modalBox").classList.add("wide");
+}
+function scheduleRangeCanvas(fromKey,toKey){
+  var data=scheduleRangeData(fromKey,toKey),scale=2,nameW=220,dayW=150,rowH=38,headH=56,titleH=64,bandH=30;
+  var bands=0,lastSec=null;
+  data.staff.forEach(function(st){if(st.sec&&st.sec!==lastSec){bands++;lastSec=st.sec}});
+  var W=nameW+dayW*data.dates.length+20,H=titleH+headH+data.staff.length*rowH+bands*bandH+14;
+  var cv=document.createElement("canvas");cv.width=W*scale;cv.height=H*scale;
+  var x=cv.getContext("2d");x.scale(scale,scale);
+  x.fillStyle="#fff";x.fillRect(0,0,W,H);
+  x.fillStyle="#123a7a";x.font="bold 24px Arial";
+  x.fillText("📅 SCHEDULE "+schedFmtDate(data.from)+" – "+schedFmtDate(data.to),14,38);
+  x.font="14px Arial";x.fillStyle="#5a6b7a";x.fillText(branchName(),14,58);
+  var colors={duty:["#dff5e6","#0b6b3a"],off:["#ffeb3b","#5d4a00"],pending:["#ff9800","#fff"],vacation:["#1e88e5","#fff"],sick:["#e53935","#fff"],annual:["#00897b","#fff"]};
+  function cell(cx,y,w,h,txt,bg,fg,bold,center,size){
+    x.fillStyle=bg;x.fillRect(cx,y,w,h);x.strokeStyle="#d7dee6";x.strokeRect(cx,y,w,h);
+    x.font=(bold?"bold ":"600 ")+(size||13)+"px Arial";x.fillStyle=fg;
+    var label=String(txt==null?"":txt);
+    while(label.length>1&&x.measureText(label).width>w-12)label=label.slice(0,-1);
+    if(center){x.textAlign="center";x.fillText(label,cx+w/2,y+h/2+5);x.textAlign="left"}
+    else x.fillText(label,cx+10,y+h/2+5);
+  }
+  var y=titleH;
+  cell(10,y,nameW,headH,"NAME","#123a7a","#fff",true,false,15);
+  data.dates.forEach(function(dt,i){
+    var cx=10+nameW+i*dayW,idx=(dt.getDay()+6)%7;
+    x.fillStyle=calDateKey(dt)===calDateKey(new Date())?"#0b6b3a":"#123a7a";x.fillRect(cx,y,dayW,headH);
+    x.strokeStyle="#d7dee6";x.strokeRect(cx,y,dayW,headH);x.fillStyle="#fff";x.textAlign="center";
+    x.font="bold 14px Arial";x.fillText(SCHED_DAY_FULL[idx],cx+dayW/2,y+23);
+    x.font="13px Arial";x.fillText(schedFmtDate(dt),cx+dayW/2,y+43);x.textAlign="left";
+  });
+  y+=headH;lastSec=null;
+  data.staff.forEach(function(st,i){
+    if(st.sec&&st.sec!==lastSec){lastSec=st.sec;x.fillStyle="#123a7a";x.fillRect(10,y,W-20,bandH);x.fillStyle="#fff";x.font="bold 15px Arial";x.fillText(String(st.sec).toUpperCase(),20,y+bandH/2+5);y+=bandH}
+    cell(10,y,nameW,rowH,st.name,i%2?"#f4f6f8":"#fff","#1c2733",true,false,14);
+    st.cells.forEach(function(c,k){var col=colors[schedStatus(c)]||colors.duty;cell(10+nameW+k*dayW,y,dayW,rowH,c||"—",c?col[0]:"#fff",c?col[1]:"#999",!!c&&schedStatus(c)!=="duty",true,12.5)});
+    y+=rowH;
+  });
+  return cv;
+}
+function exportScheduleRangeJPG(){
+  if(!schedRangeActive)return;
+  downloadScheduleJpgDataUrl(scheduleRangeCanvas(schedRangeFrom,schedRangeTo).toDataURL("image/jpeg",0.92));
+}
+function exportScheduleRangePDF(){
+  if(!schedRangeActive)return;
+  var w=window.open("","_blank");
+  if(!w){alert("Please allow pop-ups to download PDF.");return}
+  var data=scheduleRangeData(schedRangeFrom,schedRangeTo);
+  w.document.write("<html><head><title>Schedule</title><style>@page{size:landscape}body{font-family:Arial;padding:16px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px;text-align:center;white-space:nowrap}th{background:#123a7a;color:#fff}td:first-child{text-align:left}.st-duty{background:#dff5e6}.st-off{background:#ffeb3b}.st-pending{background:#ff9800;color:#fff}.st-vacation{background:#1e88e5;color:#fff}.st-sick{background:#e53935;color:#fff}.st-annual{background:#00897b;color:#fff}</style></head><body>"+
+    "<h2>📅 Schedule "+esc(schedFmtDate(data.from))+" – "+esc(schedFmtDate(data.to))+" ("+esc(branchName())+")</h2>"+
+    scheduleRangeWideTableHtml(schedRangeFrom,schedRangeTo,0.9)+
+    "<scr"+"ipt>window.onload=function(){window.print()}<\/scr"+"ipt></body></html>");
+  w.document.close();
 }
 function showScheduleRange(){
   var fEl=document.getElementById("schedRangeFrom"),tEl=document.getElementById("schedRangeTo");
