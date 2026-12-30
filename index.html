@@ -427,15 +427,21 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
       <h2>📊 Reports</h2>
       <div class="grid2">
         <div><label>Period</label>
-          <select id="rPeriod" onchange="renderReport()"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></div>
-        <div><label>📅 Report date (duty date)</label><input id="rDate" type="date" onchange="renderReport()">
-          <div class="row" style="margin-top:6px"><button class="btn ghost sm" onclick="setReportDate(0)">Today</button><button class="btn ghost sm" onclick="setReportDate(-1)">Yesterday</button></div></div>
-        <div><label>Section</label><select id="rSection" onchange="renderReport()"></select></div>
+          <select id="rPeriod" onchange="onReportPeriodChange()"><option value="daily">Daily (Today)</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="custom">Custom — From date to To date</option></select></div>
+        <div><label>Report type</label>
+          <select id="rType" onchange="renderReport()"><option value="all">All — Time Management + Staff Performance</option><option value="time">⏰ Time Management only</option><option value="performance">🏆 Staff Performance only</option></select></div>
+        <div><label>📅 Report date (duty date)</label><input id="rDate" type="date" onchange="onReportDateChange()">
+          <div class="row" style="margin-top:6px"><button class="btn ghost sm" onclick="setReportDate(0)">Today</button><button class="btn ghost sm" onclick="setReportDate(-1)">Yesterday</button><button class="btn ghost sm" onclick="setReportPeriod('weekly')">This Week</button><button class="btn ghost sm" onclick="setReportPeriod('monthly')">This Month</button></div></div>
+        <div><label>📅 From date — To date (custom range)</label>
+          <div class="grid2"><input id="rFrom" type="date" aria-label="From date" onchange="onReportRangeChange()"><input id="rTo" type="date" aria-label="To date" onchange="onReportRangeChange()"></div>
+          <p class="note" id="rRangeNote" style="margin-top:6px"></p></div>
+        <div><label>Section / Category</label><select id="rSection" onchange="renderReport()"></select></div>
         <div><label>Staff — search by Staff ID or name</label><input id="rStaffSearch" autocomplete="off" placeholder="🔎 Type Staff ID or name" oninput="filterStaffSelect(this,'rStaff')"><div style="height:6px"></div><select id="rStaff" onchange="renderReport()"></select></div>
       </div>
       <div style="height:14px"></div>
       <div class="row" id="reportActions">
         <button class="btn teal sm" onclick="downloadExcel()">⬇ Excel</button>
+        <button class="btn sm" onclick="downloadWord()">⬇ Word</button>
         <button class="btn red sm" onclick="downloadPDF()">⬇ PDF</button>
         <button class="btn ghost sm" onclick="downloadCSV()">⬇ CSV</button>
         <button class="btn amber sm" onclick="downloadReportChartJPG()">🖼 Chart JPG</button>
@@ -444,13 +450,21 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
         <button class="btn green sm" onclick="shareWhatsApp()">💬 Share to WhatsApp</button>
       </div>
       <p class="note hidden" id="reportLoginHint" style="margin-top:8px">🔒 Login to note time, download or share reports. Public view is view only.</p>
-      <p class="note" style="margin-top:8px">📤 <b>Share Chart</b> sends the chart image (WhatsApp / other apps). <b>WhatsApp</b> sends the report as text. PDF includes the chart + table. For Excel/CSV, download first, then attach in WhatsApp.</p>
+      <p class="note" style="margin-top:8px">📊 Choose Daily / Weekly / Monthly or a From–To date range, a Section, or one specific Staff ID/name. Excel, Word and PDF include the graph + Time Management and Staff Performance entries for the selected period. <b>Share Chart</b> sends the chart image (WhatsApp / other apps); <b>WhatsApp</b> sends the report as text. For Excel/Word/CSV, download first, then attach in WhatsApp.</p>
       <p class="note" id="reportRosterNote" style="margin-top:10px"></p>
       <div id="reportChart"></div>
-      <h3>Totals per staff</h3>
-      <div class="tblwrap"><table id="totalsTable"></table></div>
-      <h3>Entries</h3>
-      <div class="tblwrap"><table id="entriesTable"></table></div>
+      <div id="reportTimeTables">
+        <h3>⏰ Time Management — Totals per staff</h3>
+        <div class="tblwrap"><table id="totalsTable"></table></div>
+        <h3>⏰ Time Management — Entries</h3>
+        <div class="tblwrap"><table id="entriesTable"></table></div>
+      </div>
+      <div id="reportPerfTables">
+        <h3>🏆 Staff Performance — Totals per staff</h3>
+        <div class="tblwrap"><table id="perfTotalsTable"></table></div>
+        <h3>🏆 Staff Performance — Entries</h3>
+        <div class="tblwrap"><table id="perfEntriesTable"></table></div>
+      </div>
     </div>
   </section>
 
@@ -812,7 +826,7 @@ function clearRecoveryHash(){try{history.replaceState(null,"",location.pathname+
 function setBootBar(done){var el=document.getElementById("bootBar");if(el)el.classList.toggle("done",!!done)}
 function renderBootUI(){
   document.getElementById("mDate").value=todayInputVal();
-  document.getElementById("rDate").value=todayInputVal();
+  document.getElementById("rDate").value=todayInputVal();var _rf=document.getElementById("rFrom"),_rt=document.getElementById("rTo");if(_rf)_rf.value=todayInputVal();if(_rt)_rt.value=todayInputVal();
   currentBranch();renderBranchSelector();refreshFilters();updateAuthUI();updatePendingBadge();
   showSection(typeof currentSection!=="undefined"&&currentSection?currentSection:"home");
 }
@@ -1293,10 +1307,14 @@ function refreshFilters(){
   renderBranchSelector();
   var secOpts='<option value="">All categories (Mixed — everyone)</option>'+branchSections().map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+"</option>"}).join("");
   document.getElementById("sectionFilter").innerHTML=secOpts;
-  document.getElementById("rSection").innerHTML=secOpts;
+  var _rsec=document.getElementById("rSection"),_rsecPrev=_rsec.value;
+  _rsec.innerHTML=secOpts;
+  if(_rsecPrev&&Array.prototype.some.call(_rsec.options,function(o){return o.value===_rsecPrev}))_rsec.value=_rsecPrev;
   var staffLabel=function(s){return esc(s.name)+(canAct()?(s.staffId?" • ID "+esc(s.staffId):" • No ID"):"")+" ("+esc(sectionOf(s).name)+")"};
   var staffOpts='<option value="">All staff</option>'+state.staff.filter(function(s){return s.active!==false&&inCurrentBranch(s)}).map(function(s){return '<option value="'+s.id+'">'+staffLabel(s)+"</option>"}).join("");
-  var _rs=document.getElementById("rStaff");_rs.innerHTML=staffOpts;_rs._staffSearchCache=null;
+  var _rs=document.getElementById("rStaff"),_rsPrev=_rs.value;
+  _rs.innerHTML=staffOpts;_rs._staffSearchCache=null;
+  if(_rsPrev&&Array.prototype.some.call(_rs.options,function(o){return o.value===_rsPrev}))_rs.value=_rsPrev;
   var _ms=document.getElementById("mStaff");_ms._staffSearchCache=null;_ms.innerHTML=state.staff.filter(function(s){return s.active!==false&&inCurrentBranch(s)}).map(function(s){return '<option value="'+s.id+'">'+staffLabel(s)+"</option>"}).join("")||'<option value="">No staff yet — add in Admin Panel</option>';
   var mgr=state.settings.managers;
   document.getElementById("waManager").innerHTML='<option value="">WhatsApp: choose chat</option>'+mgr.map(function(m,i){return '<option value="'+i+'">'+esc(m.name)+" ("+esc(m.phone)+")</option>"}).join("");
@@ -2480,14 +2498,100 @@ function decideApproval(id,ok){
   save();renderAll();
 }
 /* ============ Reports ============ */
+function reportType(){var el=document.getElementById("rType");return el&&el.value?el.value:"all"}
+function reportIncludesTime(){return reportType()!=="performance"}
+function reportIncludesPerf(){return reportType()!=="time"}
+function onReportPeriodChange(){renderReport()}
+function onReportDateChange(){
+  var per=document.getElementById("rPeriod");
+  if(per&&per.value==="custom")per.value="daily";
+  renderReport();
+}
+function onReportRangeChange(){
+  var per=document.getElementById("rPeriod");if(per)per.value="custom";
+  renderReport();
+}
+function setReportPeriod(period){
+  var per=document.getElementById("rPeriod");if(per)per.value=period;
+  var rd=document.getElementById("rDate");if(rd)rd.value=todayInputVal();
+  renderReport();
+}
 function reportRange(){
   var period=document.getElementById("rPeriod").value;
   var dval=document.getElementById("rDate").value||todayInputVal();
-  var base=new Date(dval+"T12:00:00");var fromD,toD;
-  if(period==="daily"){fromD=new Date(base);toD=new Date(base)}
+  var base=new Date(dval+"T12:00:00");if(isNaN(base))base=new Date(todayInputVal()+"T12:00:00");
+  var fromD,toD;
+  if(period==="custom"){
+    var fv=(document.getElementById("rFrom")||{}).value||dval;
+    var tv=(document.getElementById("rTo")||{}).value||fv;
+    fromD=new Date(fv+"T12:00:00");toD=new Date(tv+"T12:00:00");
+    if(isNaN(fromD))fromD=new Date(base);
+    if(isNaN(toD))toD=new Date(fromD);
+    if(toD<fromD){var _swap=fromD;fromD=toD;toD=_swap}
+  }
+  else if(period==="daily"){fromD=new Date(base);toD=new Date(base)}
   else if(period==="weekly"){fromD=new Date(base);fromD.setDate(fromD.getDate()-((fromD.getDay()+6)%7));toD=new Date(fromD);toD.setDate(toD.getDate()+6)} /* Mon–Sun, same as schedule */
   else{fromD=new Date(base.getFullYear(),base.getMonth(),1);toD=new Date(base.getFullYear(),base.getMonth()+1,0)}
   return{fromKey:calDateKey(fromD),toKey:calDateKey(toD),from:fromD,to:toD,period:period};
+}
+function syncReportRangeInputs(r){
+  var f=document.getElementById("rFrom"),t=document.getElementById("rTo"),n=document.getElementById("rRangeNote");
+  if(f&&document.activeElement!==f)f.value=r.fromKey;
+  if(t&&document.activeElement!==t)t.value=r.toKey;
+  if(n)n.textContent="Showing: "+fmtDutyDateKey(r.fromKey)+(r.fromKey===r.toKey?"":" to "+fmtDutyDateKey(r.toKey));
+}
+/* Staff Performance entries for the report range + staff/section filter.
+   Loyalty + Behaviour + every board (Automation Closing Grade etc.),
+   unified into one entry list + per-staff totals. Rejected entries are
+   listed with their status but never counted in totals. */
+function reportPerfData(r,staffList,ids){
+  var pf=perfData(),boards=perfBoards();
+  var entries=[];
+  function inR(e){var d=String(e.date||"");return !!ids[e.staffId]&&d>=r.fromKey&&d<=r.toKey}
+  pf.loyalty.filter(inR).forEach(function(e){
+    entries.push({date:e.date,time:e.time||"",staffId:e.staffId,board:"📱 Loyalty",boardId:"loyalty",
+      details:(Number(e.count)||0)+" app download(s)"+(e.note?" — "+e.note:""),
+      value:perfLoyaltyPoints(e),valueLabel:(perfLoyaltyPoints(e)>0?"+":"")+perfLoyaltyPoints(e)+" pts",
+      downloads:Number(e.count)||0,status:e.status||"pending",enteredBy:e.enteredBy||""});
+  });
+  pf.behaviour.filter(inR).forEach(function(e){
+    entries.push({date:e.date,time:e.time||"",staffId:e.staffId,board:"🤝 Behaviour",boardId:"behaviour",
+      details:[e.kind,e.category,e.reason,e.how].filter(Boolean).join(" • "),
+      value:perfBehaviourPoints(e),valueLabel:(perfBehaviourPoints(e)>0?"+":"")+perfBehaviourPoints(e)+" pts",
+      downloads:0,status:e.status||"pending",enteredBy:e.enteredBy||""});
+  });
+  pf.boardEntries.filter(inR).forEach(function(e){
+    var b=perfBoardDef(e.boardId);if(!b)return;
+    var v=perfBoardEntryValue(b,e);
+    var pct=(Number(b.maxScore)>0)?v/(Number(b.maxScore)||100)*100:0;
+    entries.push({date:e.date,time:e.time||"",staffId:e.staffId,board:(b.icon||"🏅")+" "+b.name,boardId:b.id,
+      details:[e.statusLabel,e.note].filter(Boolean).join(" — "),
+      value:v,valueLabel:b.type==="grade"?(Math.round(pct)+"% "+perfStars(pct)):b.type==="count"?String(v):((v>0?"+":"")+v+" pts"),
+      downloads:0,status:e.status||"pending",enteredBy:e.enteredBy||""});
+  });
+  entries.sort(function(a,b){return String(a.date+" "+a.time).localeCompare(String(b.date+" "+b.time))});
+  var totals=staffList.map(function(st){
+    var mine=entries.filter(function(e){return e.staffId===st.id&&e.status!=="rejected"});
+    var loy=mine.filter(function(e){return e.boardId==="loyalty"});
+    var beh=mine.filter(function(e){return e.boardId==="behaviour"});
+    var boardTotals={};
+    boards.forEach(function(b){
+      var list=mine.filter(function(e){return e.boardId===b.id});
+      var total=list.reduce(function(n,e){return n+e.value},0);
+      var avg=list.length?total/list.length:0;
+      var pct=b.type==="grade"?(list.length?avg/(Number(b.maxScore)||100)*100:0):(Number(b.maxScore)>0?total/(Number(b.maxScore)||100)*100:0);
+      boardTotals[b.id]={entries:list.length,total:total,avg:avg,percent:pct,stars:perfStars(pct),
+        pending:list.filter(function(e){return e.status==="pending"}).length};
+    });
+    var loyaltyPts=loy.reduce(function(n,e){return n+e.value},0);
+    var behaviourPts=beh.reduce(function(n,e){return n+e.value},0);
+    return{staff:st,section:sectionOf(st).name,
+      downloads:loy.reduce(function(n,e){return n+(e.downloads||0)},0),
+      loyalty:loyaltyPts,behaviour:behaviourPts,overall:loyaltyPts+behaviourPts,
+      entries:mine.length,pending:mine.filter(function(e){return e.status==="pending"}).length,
+      boards:boardTotals};
+  });
+  return{entries:entries,totals:totals,boards:boards};
 }
 function reportData(){
   var r=reportRange(),secF=document.getElementById("rSection").value,stF=document.getElementById("rStaff").value;
@@ -2517,20 +2621,26 @@ function reportData(){
       breakMins:t.break||0,prayerMins:t.prayer||0,otherMins:t.other||0,
       overBreak:!!overs.break,overPrayer:!!overs.prayer,overOther:!!overs.other};
   });
-  return{range:r,entries:entries,totals:totals};
+  return{range:r,entries:entries,totals:totals,type:reportType(),
+    perf:reportPerfData(r,staffList,ids),staffList:staffList,
+    sectionFilter:secF,staffFilter:stF};
 }
 function renderReport(){
   if(!state)return;
   var ra=document.getElementById("reportActions");if(ra)ra.classList.toggle("hidden",!canReports());
   var rh=document.getElementById("reportLoginHint");if(rh){rh.classList.toggle("hidden",canReports());rh.textContent="🔒 Reports are only for Supervisor / Manager and Admin login."}
   if(!canReports()){
-    var tt=document.getElementById("totalsTable");if(tt)tt.innerHTML="";
-    var et=document.getElementById("entriesTable");if(et)et.innerHTML="";
+    ["totalsTable","entriesTable","perfTotalsTable","perfEntriesTable"].forEach(function(id){
+      var el=document.getElementById(id);if(el)el.innerHTML="";
+    });
     var rn0=document.getElementById("reportRosterNote");if(rn0)rn0.textContent="";
     var rc0=document.getElementById("reportChart");if(rc0)rc0.innerHTML="";
     return;
   }
   var d=reportData();
+  syncReportRangeInputs(d.range);
+  var _tw=document.getElementById("reportTimeTables");if(_tw)_tw.classList.toggle("hidden",!reportIncludesTime());
+  var _pw=document.getElementById("reportPerfTables");if(_pw)_pw.classList.toggle("hidden",!reportIncludesPerf());
   renderReportChart(d);
   var rn=document.getElementById("reportRosterNote");
   if(rn){var rIds=rosterIdsFor(d.range.fromKey);rn.textContent=d.range.period==="daily"?("🏬 "+branchName()+" • 📋 Duty roster "+fmtDutyDateKey(d.range.fromKey)+": "+dutyStaffList(d.range.fromKey).length+" staff on duty"+(rIds?"":" (no roster saved, all active)")):"🏬 "+branchName()}
@@ -2549,6 +2659,23 @@ function renderReport(){
       "</td><td>"+fmtTime(m.inAt)+"</td><td>"+dur+"</td><td>"+esc(m.note||"")+"</td><td>"+esc(m.by||"")+
       "</td><td>"+(isMain()?'<button class="btn ghost sm" onclick="editMovement(\''+m.id+'\')">Edit</button> <button class="btn red sm" onclick="deleteMovement(\''+m.id+'\')">Delete</button>':"")+"</td></tr>";
   }).join(""):'<tr><td colspan="10" class="empty">No entries in this period.</td></tr>');
+  /* Staff Performance totals + entries for the same range/filter */
+  var pf=d.perf;
+  var pth="<tr><th>Staff</th><th>Section</th><th>Downloads</th><th>Loyalty</th><th>Behaviour</th><th>Overall</th>"+
+    pf.boards.map(function(b){return "<th>"+esc(b.icon||"")+" "+esc(b.name)+"</th>"}).join("")+"<th>Entries</th></tr>";
+  document.getElementById("perfTotalsTable").innerHTML=pth+(pf.totals.length?pf.totals.map(function(t){
+    return "<tr><td>"+esc(t.staff.name)+"</td><td>"+esc(t.section)+"</td><td>"+t.downloads+"</td><td>"+t.loyalty+" pts</td><td>"+
+      (t.behaviour>0?"+":"")+t.behaviour+" pts</td><td><b>"+t.overall+" pts</b></td>"+
+      pf.boards.map(function(b){var st=t.boards[b.id];
+        return "<td>"+(st&&st.entries?(b.type==="grade"?Math.round(st.percent)+"% "+st.stars:st.total+" ("+Math.round(st.percent)+"%) "+st.stars):"—")+"</td>"}).join("")+
+      "<td>"+t.entries+(t.pending?" (⏳ "+t.pending+" pending)":"")+"</td></tr>";
+  }).join(""):'<tr><td colspan="'+(7+pf.boards.length)+'" class="empty">No staff.</td></tr>');
+  var peh="<tr><th>Date</th><th>Staff</th><th>Board</th><th>Details</th><th>Value</th><th>Status</th><th>By</th></tr>";
+  document.getElementById("perfEntriesTable").innerHTML=peh+(pf.entries.length?pf.entries.map(function(e){
+    var s2=staffById(e.staffId)||{name:"(deleted)"};
+    return "<tr><td>"+(e.date?fmtDutyDateKey(e.date):"—")+(e.time?" "+esc(e.time):"")+"</td><td>"+esc(s2.name)+"</td><td>"+esc(e.board)+
+      "</td><td>"+esc(e.details||"")+"</td><td>"+esc(e.valueLabel)+"</td><td>"+esc(e.status)+"</td><td>"+esc(e.enteredBy||"")+"</td></tr>";
+  }).join(""):'<tr><td colspan="7" class="empty">No Staff Performance entries in this period.</td></tr>');
 }
 function editMovement(id){
   if(!isMain()){adminButton();return}
@@ -2619,13 +2746,68 @@ function reportChartData(d){
     return{name:t.staff.name,section:t.section,mins:total,overNames:overNames};
   }).filter(function(x){return x.mins>0}).sort(function(a,b){return b.mins-a.mins}).slice(0,10);
   var overList=d.totals.filter(function(t){return activityTypes().some(function(a){return t.overs[a.id]})});
+  /* Staff Performance graph data */
+  var pf=d.perf||{entries:[],totals:[],boards:[]};
+  var perfBoardsGraph=pf.boards.map(function(b){
+    var list=pf.entries.filter(function(e){return e.boardId===b.id&&e.status!=="rejected"});
+    var total=list.reduce(function(n,e){return n+e.value},0);
+    var avg=list.length?total/list.length:0;
+    var pct=b.type==="grade"?(list.length?avg/(Number(b.maxScore)||100)*100:0):null;
+    return{id:b.id,name:b.name,icon:b.icon||"",type:b.type,count:list.length,total:total,avg:avg,percent:pct,
+      value:b.type==="grade"?Math.round(pct||0):Math.abs(total),
+      display:b.type==="grade"?(Math.round(pct||0)+"% ("+list.length+")"):(total+" ("+list.length+")")};
+  });
+  var perfTop=pf.totals.filter(function(t){return t.entries>0})
+    .slice().sort(function(a,b){return b.overall-a.overall||String(a.staff.name).localeCompare(String(b.staff.name))})
+    .slice(0,10).map(function(t){return{name:t.staff.name,section:t.section,overall:t.overall,downloads:t.downloads,entries:t.entries}});
+  var perfTotals={
+    entries:pf.entries.length,
+    downloads:pf.totals.reduce(function(n,t){return n+t.downloads},0),
+    loyalty:pf.totals.reduce(function(n,t){return n+t.loyalty},0),
+    behaviour:pf.totals.reduce(function(n,t){return n+t.behaviour},0),
+    overall:pf.totals.reduce(function(n,t){return n+t.overall},0),
+    pending:pf.entries.filter(function(e){return e.status==="pending"}).length
+  };
+  /* Entries-by-day diagram (Time + Performance); long ranges bucket by week */
+  var dayMap={},dayOrder=[];
+  function addDay(key){if(!key)return;if(!(key in dayMap)){dayMap[key]={key:key,time:0,perf:0,total:0};dayOrder.push(key)}}
+  for(var _dd=new Date(d.range.from);_dd<=d.range.to;_dd.setDate(_dd.getDate()+1))addDay(calDateKey(_dd));
+  d.entries.forEach(function(m){var k=movementDutyDate(m);addDay(k);dayMap[k].time++;dayMap[k].total++});
+  pf.entries.forEach(function(e){addDay(e.date);if(dayMap[e.date]){dayMap[e.date].perf++;dayMap[e.date].total++}});
+  dayOrder.sort();
+  var daySeries=dayOrder.map(function(k){return dayMap[k]});
+  if(daySeries.length>31){
+    var buckets=[];
+    for(var bi=0;bi<daySeries.length;bi+=7){
+      var slice=daySeries.slice(bi,bi+7);
+      buckets.push({key:slice[0].key,time:slice.reduce(function(n,x){return n+x.time},0),
+        perf:slice.reduce(function(n,x){return n+x.perf},0),total:slice.reduce(function(n,x){return n+x.total},0),weekly:true});
+    }
+    daySeries=buckets;
+  }
   return{acts:acts,sections:sections,top:top,overList:overList,
     totalMins:acts.reduce(function(n,a){return n+a.mins},0),
-    stillOut:d.entries.filter(function(m){return !m.inAt}).length};
+    stillOut:d.entries.filter(function(m){return !m.inAt}).length,
+    perfBoards:perfBoardsGraph,perfTop:perfTop,perfTotals:perfTotals,daySeries:daySeries};
 }
 function reportTitle(d){
-  return (d.range.period==="daily"?"Daily Report — "+fmtDutyDateKey(d.range.fromKey):
-    (d.range.period==="weekly"?"Weekly Report":"Monthly Report")+" — "+fmtDutyDateKey(d.range.fromKey)+" to "+fmtDutyDateKey(d.range.toKey));
+  var kind=d.type==="time"?"Time Management Report":d.type==="performance"?"Staff Performance Report":"Staff Report";
+  if(d.range.period==="daily")return "Daily "+kind+" — "+fmtDutyDateKey(d.range.fromKey);
+  var label=d.range.period==="weekly"?"Weekly":d.range.period==="monthly"?"Monthly":"Custom";
+  return label+" "+kind+" — "+fmtDutyDateKey(d.range.fromKey)+" to "+fmtDutyDateKey(d.range.toKey);
+}
+function reportFilterLabel(d){
+  var parts=[branchName()];
+  if(d.staffFilter){var st=staffById(d.staffFilter);if(st)parts.push(st.name+(st.staffId?" (ID "+st.staffId+")":""))}
+  else if(d.sectionFilter){var sec=state.sections.find(function(x){return x.id===d.sectionFilter});if(sec)parts.push(sec.name)}
+  else parts.push("All staff");
+  return parts.join(" • ");
+}
+function repBarValHtml(label,value,max,color,display){
+  var pct=max>0?Math.max(value>0?2:0,Math.round(Math.abs(value)/max*100)):0;
+  return '<div class="repbar"><div class="rl" title="'+esc(label)+'">'+esc(label)+'</div>'+
+    '<div class="rt"><div class="rf" style="width:'+pct+'%;background:'+color+'"></div></div>'+
+    '<div class="rv">'+esc(display)+"</div></div>";
 }
 function repBarHtml(label,mins,max,color,over){
   var pct=max>0?Math.max(mins>0?2:0,Math.round(mins/max*100)):0;
@@ -2635,86 +2817,160 @@ function repBarHtml(label,mins,max,color,over){
 }
 function renderReportChart(d){
   var el=document.getElementById("reportChart");if(!el)return;
-  var c=reportChartData(d);
+  var c=reportChartData(d),showTime=reportIncludesTime(),showPerf=reportIncludesPerf();
   var maxAct=Math.max.apply(null,c.acts.map(function(a){return a.mins}).concat([0]));
   var maxSec=Math.max.apply(null,c.sections.map(function(x){return x.mins}).concat([0]));
   var maxTop=Math.max.apply(null,c.top.map(function(x){return x.mins}).concat([0]));
-  el.innerHTML='<div class="repchart"><h3>📊 '+esc(reportTitle(d))+" • "+esc(branchName())+"</h3>"+
+  var maxDay=Math.max.apply(null,c.daySeries.map(function(x){return x.total}).concat([0]));
+  var maxPerfBoard=Math.max.apply(null,c.perfBoards.map(function(x){return x.value}).concat([0]));
+  var maxPerfTop=Math.max.apply(null,c.perfTop.map(function(x){return Math.abs(x.overall)}).concat([0]));
+  var html='<div class="repchart"><h3>📊 '+esc(reportTitle(d))+" • "+esc(reportFilterLabel(d))+"</h3>"+
     '<div class="repkpis">'+
-    '<div class="repkpi"><b>'+d.totals.length+"</b><span>Staff</span></div>"+
-    '<div class="repkpi"><b>'+d.entries.length+"</b><span>Entries</span></div>"+
+    '<div class="repkpi"><b>'+d.totals.length+"</b><span>Staff</span></div>";
+  if(showTime)html+=
+    '<div class="repkpi"><b>'+d.entries.length+"</b><span>Time entries</span></div>"+
     '<div class="repkpi"><b>'+fmtDur(c.totalMins)+"</b><span>Total time out</span></div>"+
     '<div class="repkpi'+(c.overList.length?" over":"")+'"><b>'+c.overList.length+"</b><span>🔴 Over limit</span></div>"+
-    '<div class="repkpi"><b>'+c.stillOut+"</b><span>Still out</span></div></div>"+
-    "<h3>Time by activity</h3>"+
-    (c.acts.length?c.acts.map(function(a){return repBarHtml((a.icon?a.icon+" ":"")+a.name+" ("+a.count+")",a.mins,maxAct,a.color,a.over>0)}).join(""):'<div class="empty">No activity.</div>')+
-    "<h3>Time by section</h3>"+
-    (c.sections.length?c.sections.map(function(x){return repBarHtml(x.name+" ("+x.staff+")",x.mins,maxSec,"#1d4e89",x.over>0)}).join(""):'<div class="empty">No staff.</div>')+
-    "<h3>Top staff — total time out</h3>"+
-    (c.top.length?c.top.map(function(x){return repBarHtml(x.name,x.mins,maxTop,"#3d6ea5",x.overNames.length>0)}).join(""):'<div class="empty">No entries in this period.</div>')+
-    (c.overList.length?'<p class="note" style="margin-top:8px;color:#b71c1c;font-weight:700">🔴 Over limit: '+c.overList.map(function(t){return esc(t.staff.name)}).join(", ")+"</p>":
-      '<p class="note" style="margin-top:8px;color:#0b6b3a;font-weight:700">✅ Nobody over limit.</p>')+
-    "</div>";
+    '<div class="repkpi"><b>'+c.stillOut+"</b><span>Still out</span></div>";
+  if(showPerf)html+=
+    '<div class="repkpi"><b>'+c.perfTotals.entries+"</b><span>🏆 Performance entries</span></div>"+
+    '<div class="repkpi"><b>'+c.perfTotals.downloads+"</b><span>📱 App downloads</span></div>"+
+    '<div class="repkpi"><b>'+c.perfTotals.overall+" pts</b><span>Loyalty + Behaviour</span></div>"+
+    (c.perfTotals.pending?'<div class="repkpi"><b>⏳ '+c.perfTotals.pending+"</b><span>Pending verify</span></div>":"");
+  html+="</div>";
+  /* Entries-by-day diagram */
+  html+="<h3>📅 Entries by day"+(c.daySeries.length&&c.daySeries[0].weekly?" (weekly totals)":"")+"</h3>"+
+    (c.daySeries.length?c.daySeries.map(function(x){
+      return repBarValHtml(fmtDutyDateKey(x.key),x.total,maxDay,"#123a7a",
+        x.total+(showTime&&showPerf?" (⏰"+x.time+" 🏆"+x.perf+")":""));
+    }).join(""):'<div class="empty">No days in this period.</div>');
+  if(showTime){
+    html+="<h3>⏰ Time by activity</h3>"+
+      (c.acts.length?c.acts.map(function(a){return repBarHtml((a.icon?a.icon+" ":"")+a.name+" ("+a.count+")",a.mins,maxAct,a.color,a.over>0)}).join(""):'<div class="empty">No activity.</div>')+
+      "<h3>⏰ Time by section</h3>"+
+      (c.sections.length?c.sections.map(function(x){return repBarHtml(x.name+" ("+x.staff+")",x.mins,maxSec,"#1d4e89",x.over>0)}).join(""):'<div class="empty">No staff.</div>')+
+      "<h3>⏰ Top staff — total time out</h3>"+
+      (c.top.length?c.top.map(function(x){return repBarHtml(x.name,x.mins,maxTop,"#3d6ea5",x.overNames.length>0)}).join(""):'<div class="empty">No time entries in this period.</div>')+
+      (c.overList.length?'<p class="note" style="margin-top:8px;color:#b71c1c;font-weight:700">🔴 Over limit: '+c.overList.map(function(t){return esc(t.staff.name)}).join(", ")+"</p>":
+        '<p class="note" style="margin-top:8px;color:#0b6b3a;font-weight:700">✅ Nobody over limit.</p>');
+  }
+  if(showPerf){
+    html+="<h3>🏆 Staff Performance by board</h3>"+
+      repBarValHtml("📱 Loyalty ("+c.perfTotals.downloads+" downloads)",Math.abs(c.perfTotals.loyalty),
+        Math.max(maxPerfBoard,Math.abs(c.perfTotals.loyalty),Math.abs(c.perfTotals.behaviour),1),"#0b7a55",c.perfTotals.loyalty+" pts")+
+      repBarValHtml("🤝 Behaviour",Math.abs(c.perfTotals.behaviour),
+        Math.max(maxPerfBoard,Math.abs(c.perfTotals.loyalty),Math.abs(c.perfTotals.behaviour),1),
+        c.perfTotals.behaviour<0?"#c62828":"#6a3fb5",(c.perfTotals.behaviour>0?"+":"")+c.perfTotals.behaviour+" pts")+
+      (c.perfBoards.length?c.perfBoards.map(function(b){
+        return repBarValHtml((b.icon?b.icon+" ":"")+b.name,b.value,
+          Math.max(maxPerfBoard,Math.abs(c.perfTotals.loyalty),Math.abs(c.perfTotals.behaviour),1),"#d99a00",b.display);
+      }).join(""):"")+
+      "<h3>🏆 Top staff — Loyalty + Behaviour points</h3>"+
+      (c.perfTop.length?c.perfTop.map(function(x){
+        return repBarValHtml(x.name,Math.abs(x.overall),maxPerfTop,x.overall<0?"#c62828":"#0b7a55",
+          x.overall+" pts • 📱"+x.downloads);
+      }).join(""):'<div class="empty">No Staff Performance entries in this period.</div>');
+  }
+  el.innerHTML=html+"</div>";
 }
 function reportSummaryText(d){
-  var c=reportChartData(d);
-  var lines=["*Staff Hub "+reportTitle(d)+" — "+branchName()+"*",
-    "Staff: "+d.totals.length+" • Entries: "+d.entries.length+" • Total time out: "+fmtDur(c.totalMins),
-    "📊 "+c.acts.map(function(a){return a.name+" "+fmtDur(a.mins)+" ("+a.count+")"}).join(" • "),
-    (c.overList.length?"🔴 Over limit ("+c.overList.length+"): "+c.overList.map(function(t){return t.staff.name}).join(", "):"✅ Nobody over limit"),""];
-  d.totals.forEach(function(t){
-    var overNames=activityTypes().filter(function(a){return t.overs[a.id]}).map(function(a){return "OVER "+a.name.toUpperCase()});
-    lines.push((overNames.length?"🔴 ":"• ")+t.staff.name+" ("+t.section+") — "+activityTypes().map(function(a){return a.name+" "+fmtDur(t.mins[a.id]||0)}).join(", ")+(overNames.length?" — "+overNames.join(", "):""));
+  var c=reportChartData(d),showTime=reportIncludesTime(),showPerf=reportIncludesPerf();
+  var lines=["*Staff Hub "+reportTitle(d)+" — "+reportFilterLabel(d)+"*","Staff: "+d.totals.length];
+  if(showTime){
+    lines.push("⏰ Time entries: "+d.entries.length+" • Total time out: "+fmtDur(c.totalMins));
+    lines.push("📊 "+c.acts.map(function(a){return a.name+" "+fmtDur(a.mins)+" ("+a.count+")"}).join(" • "));
+    lines.push(c.overList.length?"🔴 Over limit ("+c.overList.length+"): "+c.overList.map(function(t){return t.staff.name}).join(", "):"✅ Nobody over limit");
+  }
+  if(showPerf){
+    lines.push("🏆 Performance entries: "+c.perfTotals.entries+" • 📱 Downloads: "+c.perfTotals.downloads+
+      " • Loyalty "+c.perfTotals.loyalty+" pts • Behaviour "+(c.perfTotals.behaviour>0?"+":"")+c.perfTotals.behaviour+" pts");
+    if(c.perfBoards.length)lines.push("🏅 "+c.perfBoards.map(function(b){return b.name+" "+b.display}).join(" • "));
+    if(c.perfTop.length)lines.push("🏆 Top: "+c.perfTop.slice(0,5).map(function(x){return x.name+" "+x.overall+" pts"}).join(", "));
+  }
+  lines.push("");
+  d.totals.forEach(function(t,i){
+    var parts=[];
+    if(showTime){
+      var overNames=activityTypes().filter(function(a){return t.overs[a.id]}).map(function(a){return "OVER "+a.name.toUpperCase()});
+      parts.push(activityTypes().map(function(a){return a.name+" "+fmtDur(t.mins[a.id]||0)}).join(", ")+(overNames.length?" — "+overNames.join(", "):""));
+    }
+    if(showPerf){
+      var pt=d.perf.totals[i];
+      if(pt)parts.push("🏆 Downloads "+pt.downloads+", Loyalty "+pt.loyalty+" pts, Behaviour "+(pt.behaviour>0?"+":"")+pt.behaviour+" pts, Overall "+pt.overall+" pts"+
+        d.perf.boards.map(function(b){var st=pt.boards[b.id];return st&&st.entries?", "+b.name+" "+(b.type==="grade"?Math.round(st.percent)+"% "+st.stars:st.total):""}).join(""));
+    }
+    lines.push("• "+t.staff.name+" ("+t.section+") — "+parts.join(" | "));
   });
   if(!d.totals.length)lines.push("No staff data.");
   return lines.join("\n");
 }
 function reportChartCanvas(d){
-  var c=reportChartData(d),W=1080,M=48;
-  var rows=c.acts.length+c.sections.length+Math.max(c.top.length,1);
-  var H=300+rows*54+3*64+130;
+  var c=reportChartData(d),W=1080,M=48,showTime=reportIncludesTime(),showPerf=reportIncludesPerf();
+  var sections=[];
+  sections.push({title:"📅 Entries by day"+(c.daySeries.length&&c.daySeries[0].weekly?" (weekly totals)":""),
+    items:c.daySeries.map(function(x){return{label:fmtDutyDateKey(x.key),value:x.total,color:"#123a7a",
+      display:String(x.total)+(showTime&&showPerf?" (⏰"+x.time+" 🏆"+x.perf+")":"")}})});
+  if(showTime){
+    sections.push({title:"⏰ Time by activity",items:c.acts.map(function(a){return{label:a.name+" ("+a.count+")",value:a.mins,color:a.color,over:a.over>0,display:fmtDur(a.mins)+(a.over>0?" 🔴":"")}})});
+    sections.push({title:"⏰ Time by section",items:c.sections.map(function(s2){return{label:s2.name+" ("+s2.staff+")",value:s2.mins,color:"#1d4e89",over:s2.over>0,display:fmtDur(s2.mins)+(s2.over>0?" 🔴":"")}})});
+    sections.push({title:"⏰ Top staff — total time out",items:c.top.map(function(t){return{label:t.name,value:t.mins,color:"#3d6ea5",over:t.overNames.length>0,display:fmtDur(t.mins)+(t.overNames.length?" 🔴":"")}})});
+  }
+  if(showPerf){
+    var perfItems=[
+      {label:"📱 Loyalty ("+c.perfTotals.downloads+" downloads)",value:Math.abs(c.perfTotals.loyalty),color:"#0b7a55",display:c.perfTotals.loyalty+" pts"},
+      {label:"🤝 Behaviour",value:Math.abs(c.perfTotals.behaviour),color:c.perfTotals.behaviour<0?"#c62828":"#6a3fb5",display:(c.perfTotals.behaviour>0?"+":"")+c.perfTotals.behaviour+" pts"}
+    ].concat(c.perfBoards.map(function(b){return{label:b.name,value:b.value,color:"#d99a00",display:b.display}}));
+    sections.push({title:"🏆 Staff Performance by board",items:perfItems});
+    sections.push({title:"🏆 Top staff — Loyalty + Behaviour points",
+      items:c.perfTop.map(function(x){return{label:x.name,value:Math.abs(x.overall),color:x.overall<0?"#c62828":"#0b7a55",display:x.overall+" pts"}})});
+  }
+  var rows=sections.reduce(function(n,sec){return n+Math.max(sec.items.length,1)},0);
+  var H=300+rows*54+sections.length*64+150;
   var cv=document.createElement("canvas");cv.width=W;cv.height=H;
   var x=cv.getContext("2d");
   function rr(px,py,w,h,r){x.beginPath();if(x.roundRect)x.roundRect(px,py,w,h,r);else x.rect(px,py,w,h);x.fill()}
   function trunc(t,maxW){t=String(t);if(x.measureText(t).width<=maxW)return t;while(t.length>1&&x.measureText(t+"…").width>maxW)t=t.slice(0,-1);return t+"…"}
   x.fillStyle="#ffffff";x.fillRect(0,0,W,H);
   x.fillStyle="#123a7a";x.fillRect(0,0,W,132);
-  x.fillStyle="#ffffff";x.font="bold 40px Arial";x.textBaseline="alphabetic";
+  x.fillStyle="#ffffff";x.font="bold 38px Arial";x.textBaseline="alphabetic";
   x.fillText(trunc("📊 Staff Hub "+reportTitle(d),W-M*2),M,58);
-  x.font="28px Arial";x.fillStyle="#c3d4ea";
-  x.fillText(trunc(branchName()+"  •  Staff "+d.totals.length+"  •  Entries "+d.entries.length+"  •  Total "+fmtDur(c.totalMins),W-M*2),M,102);
+  x.font="27px Arial";x.fillStyle="#c3d4ea";
+  x.fillText(trunc(reportFilterLabel(d)+"  •  Staff "+d.totals.length+
+    (showTime?"  •  ⏰ "+d.entries.length+" entries • "+fmtDur(c.totalMins):"")+
+    (showPerf?"  •  🏆 "+c.perfTotals.entries+" entries • 📱 "+c.perfTotals.downloads:""),W-M*2),M,102);
   var y=132+26;
-  var kpis=[[String(d.totals.length),"STAFF"],[String(d.entries.length),"ENTRIES"],[fmtDur(c.totalMins),"TOTAL TIME OUT"],[String(c.overList.length),"OVER LIMIT"],[String(c.stillOut),"STILL OUT"]];
-  var kw=(W-M*2-4*14)/5;
+  var kpis=[[String(d.totals.length),"STAFF"]];
+  if(showTime)kpis.push([String(d.entries.length),"TIME ENTRIES"],[fmtDur(c.totalMins),"TOTAL TIME OUT"],[String(c.overList.length),"OVER LIMIT"],[String(c.stillOut),"STILL OUT"]);
+  if(showPerf)kpis.push([String(c.perfTotals.entries),"🏆 PERF ENTRIES"],[String(c.perfTotals.downloads),"📱 DOWNLOADS"],[c.perfTotals.overall+" pts","LOYALTY+BEHAVIOUR"]);
+  var kw=(W-M*2-(kpis.length-1)*14)/kpis.length;
   kpis.forEach(function(k,i){
-    var px=M+i*(kw+14);
-    x.fillStyle=(i===3&&c.overList.length)?"#fdecec":"#eef4fb";rr(px,y,kw,92,14);
-    x.fillStyle=(i===3&&c.overList.length)?"#b71c1c":"#123a7a";x.font="bold 36px Arial";x.textAlign="center";
-    x.fillText(k[0],px+kw/2,y+44);
-    x.fillStyle="#6b7885";x.font="bold 17px Arial";x.fillText(k[1],px+kw/2,y+74);x.textAlign="left";
+    var px=M+i*(kw+14),isOver=k[1]==="OVER LIMIT"&&c.overList.length;
+    x.fillStyle=isOver?"#fdecec":"#eef4fb";rr(px,y,kw,92,14);
+    x.fillStyle=isOver?"#b71c1c":"#123a7a";x.font="bold 32px Arial";x.textAlign="center";
+    x.fillText(trunc(k[0],kw-12),px+kw/2,y+44);
+    x.fillStyle="#6b7885";x.font="bold 15px Arial";x.fillText(trunc(k[1],kw-10),px+kw/2,y+74);x.textAlign="left";
   });
   y+=92+18;
-  function section(title,items){
-    x.fillStyle="#1c2733";x.font="bold 30px Arial";x.fillText(title,M,y+32);y+=64;
-    if(!items.length){x.fillStyle="#6b7885";x.font="26px Arial";x.fillText("No entries in this period.",M,y+30);y+=54;return}
-    var max=Math.max.apply(null,items.map(function(i){return i.mins}).concat([0]));
-    items.forEach(function(i){
+  sections.forEach(function(sec){
+    x.fillStyle="#1c2733";x.font="bold 30px Arial";x.fillText(trunc(sec.title,W-M*2),M,y+32);y+=64;
+    if(!sec.items.length){x.fillStyle="#6b7885";x.font="26px Arial";x.fillText("No entries in this period.",M,y+30);y+=54;return}
+    var max=Math.max.apply(null,sec.items.map(function(i){return Math.abs(i.value)}).concat([0]));
+    sec.items.forEach(function(i){
       x.fillStyle=i.over?"#b71c1c":"#1c2733";x.font="bold 25px Arial";
-      x.fillText(trunc(i.label,330),M,y+30);
-      var bx=M+350,bw=W-M*2-350-150;
+      x.fillText(trunc(i.label,360),M,y+30);
+      var bx=M+380,bw=W-M*2-380-190;
       x.fillStyle="#eef1f4";rr(bx,y+2,bw,30,15);
-      if(i.mins>0&&max>0){x.fillStyle=i.over?"#c62828":i.color;rr(bx,y+2,Math.max(30,bw*i.mins/max),30,15)}
-      x.fillStyle=i.over?"#b71c1c":"#1c2733";x.font="bold 25px Arial";x.textAlign="right";
-      x.fillText(fmtDur(i.mins)+(i.over?" 🔴":""),W-M,y+30);x.textAlign="left";
+      if(i.value>0&&max>0){x.fillStyle=i.over?"#c62828":i.color;rr(bx,y+2,Math.max(30,bw*Math.abs(i.value)/max),30,15)}
+      x.fillStyle=i.over?"#b71c1c":"#1c2733";x.font="bold 24px Arial";x.textAlign="right";
+      x.fillText(trunc(i.display,185),W-M,y+30);x.textAlign="left";
       y+=54;
     });
+  });
+  if(showTime){
+    y+=14;x.font="bold 25px Arial";
+    x.fillStyle=c.overList.length?"#b71c1c":"#0b6b3a";
+    x.fillText(trunc(c.overList.length?("🔴 Over limit: "+c.overList.map(function(t){return t.staff.name}).join(", ")):"✅ Nobody over limit.",W-M*2),M,y+30);
   }
-  section("Time by activity",c.acts.map(function(a){return{label:a.name+" ("+a.count+")",mins:a.mins,color:a.color,over:a.over>0}}));
-  section("Time by section",c.sections.map(function(s2){return{label:s2.name+" ("+s2.staff+")",mins:s2.mins,color:"#1d4e89",over:s2.over>0}}));
-  section("Top staff — total time out",c.top.map(function(t){return{label:t.name,mins:t.mins,color:"#3d6ea5",over:t.overNames.length>0}}));
-  y+=14;x.font="bold 25px Arial";
-  x.fillStyle=c.overList.length?"#b71c1c":"#0b6b3a";
-  x.fillText(trunc(c.overList.length?("🔴 Over limit: "+c.overList.map(function(t){return t.staff.name}).join(", ")):"✅ Nobody over limit.",W-M*2),M,y+30);
   x.fillStyle="#6b7885";x.font="21px Arial";
   x.fillText("Staff Hub • Retail & Wholesale",M,H-34);
   return cv;
@@ -2763,39 +3019,128 @@ function downloadBlob(content,type,filename){
   setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
 }
 function reportRows(){
-  var d=reportData();
-  var rows=[["Branch: "+branchName()],[],["Staff","Section","Duty Hours"].concat(activityTypes().map(function(a){return a.name})).concat(["Over Limit"])];
-  if(d.range.period==="daily"){var rIds2=rosterIdsFor(d.range.fromKey);rows.splice(2,0,["Duty roster "+fmtDutyDateKey(d.range.fromKey)+": "+dutyStaffList(d.range.fromKey).length+" staff on duty"+(rIds2?"":" (all active, no roster saved)")],[])}
-  d.totals.forEach(function(t){rows.push([t.staff.name,t.section,t.duty].concat(activityTypes().map(function(a){return fmtDur(t.mins[a.id]||0)})).concat([activityTypes().some(function(a){return t.overs[a.id]})?"YES":"No"]))});
-  rows.push([]);rows.push(["Date","Staff","Type","Went","Came Back","Duration","Note","Entered By"]);
-  d.entries.forEach(function(m){var s=staffById(m.staffId)||{name:""};
-    rows.push([fmtDutyDateKey(movementDutyDate(m)),s.name,activityLabel(m.type),fmtTime(m.outAt),fmtTime(m.inAt),m.inAt?fmtDur(durMins(m.outAt,m.inAt)):"Still out",m.note||"",m.by||""])});
+  var d=reportData(),rows=[];
+  rows.push(["Staff Hub "+reportTitle(d)],["Branch / Filter: "+reportFilterLabel(d)],
+    ["Period: "+fmtDutyDateKey(d.range.fromKey)+" to "+fmtDutyDateKey(d.range.toKey)],[]);
+  if(reportIncludesTime()){
+    rows.push(["⏰ TIME MANAGEMENT — TOTALS PER STAFF"]);
+    if(d.range.period==="daily"){var rIds2=rosterIdsFor(d.range.fromKey);
+      rows.push(["Duty roster "+fmtDutyDateKey(d.range.fromKey)+": "+dutyStaffList(d.range.fromKey).length+" staff on duty"+(rIds2?"":" (all active, no roster saved)")])}
+    rows.push(["Staff","Section","Duty Hours"].concat(activityTypes().map(function(a){return a.name})).concat(["Over Limit"]));
+    d.totals.forEach(function(t){rows.push([t.staff.name,t.section,t.duty].concat(activityTypes().map(function(a){return fmtDur(t.mins[a.id]||0)})).concat([activityTypes().some(function(a){return t.overs[a.id]})?"YES":"No"]))});
+    rows.push([],["⏰ TIME MANAGEMENT — ENTRIES"],
+      ["Date","Staff","Type","Went","Came Back","Duration","Note","Entered By"]);
+    d.entries.forEach(function(m){var s=staffById(m.staffId)||{name:""};
+      rows.push([fmtDutyDateKey(movementDutyDate(m)),s.name,activityLabel(m.type),fmtTime(m.outAt),fmtTime(m.inAt),m.inAt?fmtDur(durMins(m.outAt,m.inAt)):"Still out",m.note||"",m.by||""])});
+    if(!d.entries.length)rows.push(["No time entries in this period."]);
+    rows.push([]);
+  }
+  if(reportIncludesPerf()){
+    rows.push(["🏆 STAFF PERFORMANCE — TOTALS PER STAFF"],
+      ["Staff","Section","Downloads","Loyalty Points","Behaviour Points","Overall Points"]
+        .concat(d.perf.boards.map(function(b){return b.name})).concat(["Entries","Pending"]));
+    d.perf.totals.forEach(function(t){
+      rows.push([t.staff.name,t.section,t.downloads,t.loyalty,t.behaviour,t.overall]
+        .concat(d.perf.boards.map(function(b){var st=t.boards[b.id];
+          return st&&st.entries?(b.type==="grade"?Math.round(st.percent)+"% "+st.stars:st.total+" ("+Math.round(st.percent)+"%) "+st.stars):"—"}))
+        .concat([t.entries,t.pending]));
+    });
+    rows.push([],["🏆 STAFF PERFORMANCE — ENTRIES"],
+      ["Date","Time","Staff","Board","Details","Value","Status","Entered By"]);
+    d.perf.entries.forEach(function(e){var s=staffById(e.staffId)||{name:""};
+      rows.push([e.date?fmtDutyDateKey(e.date):"",e.time||"",s.name,e.board,e.details||"",e.valueLabel,e.status,e.enteredBy||""])});
+    if(!d.perf.entries.length)rows.push(["No Staff Performance entries in this period."]);
+    rows.push([]);
+  }
   return{rows:rows,data:d};
 }
 function fileStamp(){try{var r=reportRange();return r.period==="daily"?r.fromKey:r.fromKey+"_to_"+r.toKey}catch(e){return todayInputVal()}}
+function reportFileBase(){
+  var d=null;try{d=reportData()}catch(e){}
+  var who="";
+  if(d&&d.staffFilter){var st=staffById(d.staffFilter);if(st)who="-"+st.name.replace(/[^A-Za-z0-9]+/g,"-")}
+  else if(d&&d.sectionFilter){var sec=state.sections.find(function(x){return x.id===d.sectionFilter});if(sec)who="-"+sec.name.replace(/[^A-Za-z0-9]+/g,"-")}
+  return "staff-hub-report-"+branchName().replace(/[^A-Za-z0-9]+/g,"-")+who+"-"+fileStamp();
+}
+function reportTableHtml(headers,rows){
+  return "<table><tr>"+headers.map(function(h){return "<th>"+esc(h)+"</th>"}).join("")+"</tr>"+
+    (rows.length?rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")
+      :'<tr><td colspan="'+headers.length+'">No entries in this period.</td></tr>')+"</table>";
+}
+/* Structured report body shared by Excel / Word / PDF: graph + tables. */
+function reportBodyHtml(d,includeChart){
+  var c=reportChartData(d),html="";
+  html+="<h2>📊 Staff Hub "+esc(reportTitle(d))+"</h2>"+
+    "<p>"+esc(reportFilterLabel(d))+" • "+esc(fmtDutyDateKey(d.range.fromKey))+" to "+esc(fmtDutyDateKey(d.range.toKey))+"</p>"+
+    "<p>Staff: "+d.totals.length+
+    (reportIncludesTime()?" • ⏰ Time entries: "+d.entries.length+" • Total time out: "+fmtDur(c.totalMins)+" • 🔴 Over limit: "+c.overList.length:"")+
+    (reportIncludesPerf()?" • 🏆 Performance entries: "+c.perfTotals.entries+" • 📱 Downloads: "+c.perfTotals.downloads+
+      " • Loyalty "+c.perfTotals.loyalty+" pts • Behaviour "+(c.perfTotals.behaviour>0?"+":"")+c.perfTotals.behaviour+" pts":"")+"</p>";
+  if(includeChart){
+    try{html+="<img src='"+reportChartCanvas(d).toDataURL("image/jpeg",0.9)+"' style='width:100%;max-width:760px;display:block;margin:10px auto'>"}catch(e){}
+  }
+  if(reportIncludesTime()){
+    html+="<h3>⏰ Time Management — Totals per staff</h3>"+
+      reportTableHtml(["Staff","Section","Duty Hours"].concat(activityTypes().map(function(a){return a.name})).concat(["Over Limit"]),
+        d.totals.map(function(t){return [t.staff.name,t.section,t.duty+"h"]
+          .concat(activityTypes().map(function(a){return fmtDur(t.mins[a.id]||0)}))
+          .concat([activityTypes().some(function(a){return t.overs[a.id]})?"YES":"No"])}));
+    html+="<h3>⏰ Time Management — Entries</h3>"+
+      reportTableHtml(["Date","Staff","Type","Went","Came Back","Duration","Note","Entered By"],
+        d.entries.map(function(m){var s=staffById(m.staffId)||{name:""};
+          return [fmtDutyDateKey(movementDutyDate(m)),s.name,activityLabel(m.type),fmtTime(m.outAt),fmtTime(m.inAt),
+            m.inAt?fmtDur(durMins(m.outAt,m.inAt)):"Still out",m.note||"",m.by||""]}));
+  }
+  if(reportIncludesPerf()){
+    html+="<h3>🏆 Staff Performance — Totals per staff</h3>"+
+      reportTableHtml(["Staff","Section","Downloads","Loyalty","Behaviour","Overall"]
+          .concat(d.perf.boards.map(function(b){return b.name})).concat(["Entries"]),
+        d.perf.totals.map(function(t){return [t.staff.name,t.section,t.downloads,t.loyalty+" pts",
+            (t.behaviour>0?"+":"")+t.behaviour+" pts",t.overall+" pts"]
+          .concat(d.perf.boards.map(function(b){var st=t.boards[b.id];
+            return st&&st.entries?(b.type==="grade"?Math.round(st.percent)+"% "+st.stars:st.total+" ("+Math.round(st.percent)+"%) "+st.stars):"—"}))
+          .concat([t.entries+(t.pending?" (⏳ "+t.pending+" pending)":"")])}));
+    html+="<h3>🏆 Staff Performance — Entries</h3>"+
+      reportTableHtml(["Date","Staff","Board","Details","Value","Status","Entered By"],
+        d.perf.entries.map(function(e){var s=staffById(e.staffId)||{name:""};
+          return [(e.date?fmtDutyDateKey(e.date):"—")+(e.time?" "+e.time:""),s.name,e.board,e.details||"",e.valueLabel,e.status,e.enteredBy||""]}));
+  }
+  return html;
+}
+var REPORT_DOC_CSS="body{font-family:Arial,sans-serif;color:#1c2733}table{border-collapse:collapse;width:100%;margin:8px 0 18px;font-size:12px}td,th{border:1px solid #999;padding:5px;text-align:left}th{background:#123a7a;color:#fff}h2{color:#123a7a;margin-bottom:4px}h3{color:#123a7a;margin:16px 0 4px}";
 function downloadCSV(){
   if(!requireReports())return;
   var r=reportRows();
   var csv=r.rows.map(function(row){return row.map(function(c){return '"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\r\n");
-  downloadBlob("﻿"+csv,"text/csv","staff-time-report-"+branchName().replace(/[^A-Za-z0-9]+/g,"-")+"-"+fileStamp()+".csv");
+  downloadBlob("﻿"+csv,"text/csv",reportFileBase()+".csv");
 }
 function downloadExcel(){
   if(!requireReports())return;
-  var r=reportRows();
-  var html="<html><head><meta charset='UTF-8'></head><body><h2>Staff Hub Report — "+esc(branchName())+" — Duty date "+esc(fmtDutyDateKey(dutyTodayKey()))+"</h2><table border='1'>"+
-    r.rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table></body></html>";
-  downloadBlob(html,"application/vnd.ms-excel","staff-time-report-"+branchName().replace(/[^A-Za-z0-9]+/g,"-")+"-"+fileStamp()+".xls");
+  var d=reportData();
+  var html="<html xmlns:x='urn:schemas-microsoft-com:office:excel'><head><meta charset='UTF-8'><style>"+REPORT_DOC_CSS+"</style></head><body>"+
+    reportBodyHtml(d,true)+"</body></html>";
+  downloadBlob("﻿"+html,"application/vnd.ms-excel",reportFileBase()+".xls");
+}
+function downloadWord(){
+  if(!requireReports())return;
+  var d=reportData();
+  var html="<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>"+
+    "<head><meta charset='UTF-8'><title>Staff Hub "+esc(reportTitle(d))+"</title>"+
+    "<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->"+
+    "<style>@page{size:A4;margin:1.4cm}"+REPORT_DOC_CSS+"</style></head><body>"+
+    reportBodyHtml(d,true)+
+    "<p style='color:#6b7885;font-size:11px'>Staff Hub • Retail &amp; Wholesale</p></body></html>";
+  downloadBlob("﻿"+html,"application/msword",reportFileBase()+".doc");
 }
 function downloadPDF(){
   if(!requireReports())return;
-  var r=reportRows();
+  var d=reportData();
   var w=window.open("","_blank");
   if(!w){alert("Please allow pop-ups to download PDF.");return}
-  w.document.write("<html><head><title>Staff Hub Report</title><style>body{font-family:Arial}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #999;padding:5px;text-align:left}h2{margin-bottom:4px}</style></head><body>"+
-    "<h2>Staff Hub Report — "+esc(branchName())+"</h2><p>"+esc(r.data.range.period)+" • "+esc(fmtDutyDateKey(r.data.range.fromKey))+" to "+esc(fmtDutyDateKey(r.data.range.toKey))+"</p>"+
-    "<img src='"+reportChartCanvas(r.data).toDataURL("image/jpeg",0.92)+"' style='width:100%;max-width:760px;display:block;margin:10px auto'><table>"+
-    r.rows.map(function(row,i){return "<tr>"+row.map(function(c){return (i===0?"<th>":"<td>")+esc(c)+(i===0?"</th>":"</td>")}).join("")+"</tr>"}).join("")+
-    "</table><scr"+"ipt>window.onload=function(){window.print()}<\/scr"+"ipt></body></html>");
+  w.document.write("<html><head><title>Staff Hub "+esc(reportTitle(d))+"</title><style>"+REPORT_DOC_CSS+
+    "@media print{h3{page-break-after:avoid}table{page-break-inside:auto}tr{page-break-inside:avoid}}</style></head><body>"+
+    reportBodyHtml(d,true)+
+    "<scr"+"ipt>window.onload=function(){window.print()}<\/scr"+"ipt></body></html>");
   w.document.close();
 }
 function shareWhatsApp(){
@@ -3133,7 +3478,7 @@ function saveSettings(){
   if(!ds||!dc){alert("Set duty start and duty end / cutoff time.");return}
   state.settings.dutyStart=ds;state.settings.dutyCutoff=dc;state.settings.dutyCutoffUserSet=true;
   audit("Settings changed","Duty "+fmtHM(ds)+" to "+fmtHM(dc)+" next day");
-  document.getElementById("rDate").value=todayInputVal();document.getElementById("mDate").value=todayInputVal();
+  document.getElementById("rDate").value=todayInputVal();var _rf=document.getElementById("rFrom"),_rt=document.getElementById("rTo");if(_rf)_rf.value=todayInputVal();if(_rt)_rt.value=todayInputVal();document.getElementById("mDate").value=todayInputVal();
   save();renderAll();msg("appMsg","Settings saved.");
 }
 function addManager(){
