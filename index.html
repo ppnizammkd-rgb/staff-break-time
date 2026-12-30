@@ -494,7 +494,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
 
 <footer>
   Staff Hub • Retail &amp; Wholesale<br>
-  ☁️ Data is stored in a <b>cloud database</b> — same data in every browser/device. Public view is view only. Customer Service login is for Time Management noting only; Supervisor / Manager login also edits Cash Card Difference, Schedule, Notice Board and Reports; Admin login is for corrections and management. Staff Performance ranking / best performer / loyalty &amp; behaviour leaderboard are public; adding, editing, entry details and evidence are only for Supervisor / Manager and Admin.
+  ☁️ Data is stored in a <b>cloud database</b> — same data in every browser/device. Public view is view only. Staff Login (username = Staff ID) shows only that staff member's own Performance, Time, Schedule and Cash Card Difference. Action Login is for Customer Service (Time Management noting only) and Supervisor / Manager (also edits Cash Card Difference, Schedule, Notice Board and Reports); Admin login is for corrections and management. Staff Performance ranking / best performer / loyalty &amp; behaviour leaderboard are public; adding, editing, entry details and evidence are only for Supervisor / Manager and Admin.
 </footer>
 </div>
 
@@ -660,7 +660,7 @@ async function defaultState(){
     admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true,branchId:""}],
     sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours,branchId:"branch-main"}}),
     staff:[],movements:[],approvals:[],audit:[],notices:[],cashDiff:{month:"",rows:[]},schedule:{rows:[],imageDataUrl:"",pdfDataUrl:"",pdfName:"",title:""},schedules:{},
-    activityTypes:defaultActivityTypes(),activityAllowances:{},settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,scheduleShowTiming:false,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{},dutyRosterOverride:{},dutyStatusMarks:{},performance:defaultPerformance()
+    activityTypes:defaultActivityTypes(),activityAllowances:{},staffLoginPasswords:{},settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,scheduleShowTiming:false,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{},dutyRosterOverride:{},dutyStatusMarks:{},performance:defaultPerformance()
   };
 }
 function setSync(text){var el=document.getElementById("syncStatus");if(el)el.textContent=text}
@@ -673,7 +673,7 @@ function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e
 function saveSession(){
   try{
     if(!me){localStorage.removeItem(SESSION_KEY);return}
-    localStorage.setItem(SESSION_KEY,JSON.stringify({id:me.id,username:me.username,role:me.role,passHash:me.pass}));
+    localStorage.setItem(SESSION_KEY,JSON.stringify({id:me.id,username:me.username,role:me.role,passHash:me.pass,staffRefId:me.staffRefId||"",defaultPassword:!!me.defaultPassword}));
   }catch(e){}
 }
 function clearSession(){try{localStorage.removeItem(SESSION_KEY)}catch(e){}}
@@ -683,6 +683,15 @@ function restoreSession(){
   if(!raw||!state||!Array.isArray(state.admins))return;
   var sess=null;try{sess=JSON.parse(raw)}catch(e){}
   if(!sess||!sess.id||!sess.passHash){clearSession();return}
+  if(sess.role==="staff"){
+    var st=(state.staff||[]).find(function(x){return x.id===sess.staffRefId});
+    if(!st||st.active===false||!String(st.staffId||"").trim()||String(st.staffId).trim()!==String(sess.username||"").trim()){clearSession();return}
+    var rec=staffLoginRecord(st);
+    if(rec){if(sess.defaultPassword||rec.pass!==sess.passHash){clearSession();return}}
+    else if(!sess.defaultPassword){clearSession();return}
+    me={id:"stafflogin:"+st.id,username:String(st.staffId).trim(),role:"staff",staffRefId:st.id,branchId:st.branchId||"",pass:sess.passHash,defaultPassword:!rec};
+    return;
+  }
   var found=null;
   state.admins.forEach(function(a){
     if(a.id!==sess.id)return;
@@ -756,6 +765,7 @@ function normalizeState(){
     if(!state.activityTypes.length)state.activityTypes=defaultActivityTypes();
   }
   syncActivitySettings();
+  if(!state.staffLoginPasswords||typeof state.staffLoginPasswords!=="object"||Array.isArray(state.staffLoginPasswords))state.staffLoginPasswords={};
   if(!state.dutyRoster||typeof state.dutyRoster!=="object"||Array.isArray(state.dutyRoster))state.dutyRoster={};
   if(!state.dutyRosterOverride||typeof state.dutyRosterOverride!=="object"||Array.isArray(state.dutyRosterOverride))state.dutyRosterOverride={};
   if(!state.dutyStatusMarks||typeof state.dutyStatusMarks!=="object"||Array.isArray(state.dutyStatusMarks))state.dutyStatusMarks={};
@@ -954,12 +964,13 @@ function msg(id,text,cls){var el=document.getElementById(id);if(el)el.innerHTML=
 var toastTimer=null;
 function showToast(text){var el=document.getElementById("toast");if(!el)return;el.textContent=text||"✅ Data Saved";el.classList.add("show");if(toastTimer)clearTimeout(toastTimer);toastTimer=setTimeout(function(){el.classList.remove("show")},2600)}
 function updateAuthUI(){
-  var admin=isMain(),action=isAction();
-  renderBranchSelector();document.getElementById("whoami").textContent=admin?("👤 "+me.username+" • Admin (full access) • "+branchName()):action?("👤 "+me.username+" • "+(isSupervisor()?"Supervisor / Manager":"Customer Service (Time only)")+" • "+branchName()):"👀 Public view — view only, login to note time";
+  var admin=isMain(),action=isAction(),staff=isStaff(),my=myStaff();
+  renderBranchSelector();document.getElementById("whoami").textContent=admin?("👤 "+me.username+" • Admin (full access) • "+branchName()):action?("👤 "+me.username+" • Action Login — "+(isSupervisor()?"Supervisor / Manager":"Customer Service (Time only)")+" • "+branchName()):staff?("👤 "+(my?my.name:me.username)+" • Staff Login • "+branchName()):"👀 Public view — view only, login to note time";
   var rt=document.getElementById("tab-reports");if(rt)rt.classList.toggle("hidden",!canReports());
   var at=document.getElementById("tab-admin");if(at)at.classList.toggle("hidden",!admin);
   var lib=document.getElementById("loginIconBtn");
-  if(lib)lib.textContent=me?("👤 "+me.username):"🔐 Login";
+  if(lib)lib.textContent=me?("👤 "+(staff&&my?my.name:me.username)):"🔐 Login";
+  var mt=document.getElementById("tab-manual");if(mt)mt.classList.toggle("hidden",staff);
   document.getElementById("logoutBtn").classList.toggle("hidden",!me);
   document.getElementById("changePwBtn").classList.toggle("hidden",!admin);
   updatePendingBadge();
@@ -968,8 +979,12 @@ function updateAuthUI(){
 var pendingLoginKind="admin";
 function adminButton(){
   if(isMain()){showTab("admin");return}
-  if(me){alert("You are logged in with Staff Login. Logout first to use Admin login.");return}
+  if(me){alert("You are already logged in. Logout first to use Admin login.");return}
   loginModal("admin");
+}
+function actionButton(){
+  if(me)return;
+  loginModal("action");
 }
 function staffButton(){
   if(me)return;
@@ -977,10 +992,10 @@ function staffButton(){
 }
 function loginModal(kind){
   pendingLoginKind=kind;
-  var isAdminKind=kind==="admin";
-  openModal("<h2>"+(isAdminKind?"🛠️ Admin Login":"👥 Staff Login")+"</h2><p class=\"note\">"+(isAdminKind?"Admin login is for corrections and management: staff, sections, settings and approvals.":"For Customer Service / Supervisor / Manager to note break, prayer and other time. Public view needs no login.")+"</p>"+
+  var isAdminKind=kind==="admin",isStaffKind=kind==="staff";
+  openModal("<h2>"+(isAdminKind?"🛠️ Admin Login":isStaffKind?"👥 Staff Login":"⚡ Action Login")+"</h2><p class=\"note\">"+(isAdminKind?"Admin login is for corrections and management: staff, sections, settings and approvals.":isStaffKind?"For each staff member: username is your <b>Staff ID</b> and password is your <b>Staff ID</b> (until Admin changes it). You will see only your own Performance, Time, Schedule and Cash Card Difference.":"Action Login is for Customer Service / Supervisor / Manager to note break, prayer and other time. Public view needs no login.")+"</p>"+
     '<div id="loginMsg" style="margin-top:10px"></div>'+
-    '<label>Username</label><input id="liUser" autocomplete="username" placeholder="'+(isAdminKind?"admin":"e.g. csd")+'">'+
+    '<label>'+(isStaffKind?"Staff ID (username)":"Username")+'</label><input id="liUser" autocomplete="username" placeholder="'+(isAdminKind?"admin":isStaffKind?"Enter your Staff ID":"e.g. csd")+'">'+
     '<label>Password</label><input id="liPass" type="password" autocomplete="current-password" placeholder="Password">'+
     '<div style="height:16px"></div><div class="row"><button class="btn" id="loginBtn" onclick="doLogin()"'+(cloudReady?"":" disabled")+">"+(cloudReady?"Login":"Loading cloud data...")+"</button>"+
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>'+
@@ -991,24 +1006,39 @@ function loginModal(kind){
 }
 async function doLogin(){
   if(!cloudReady||!state){msg("loginMsg","Loading cloud data, please wait...","alert");return}
-  var u=document.getElementById("liUser").value.trim().toLowerCase();
+  var uRaw=document.getElementById("liUser").value.trim();
+  var u=uRaw.toLowerCase();
   var p=document.getElementById("liPass").value;
   var h=await hashPw(p);
+  if(pendingLoginKind==="staff"){
+    var matches=(state.staff||[]).filter(function(st){return st.active!==false&&String(st.staffId||"").trim()&&cashNormId(st.staffId)===cashNormId(uRaw)});
+    if(matches.length>1){msg("loginMsg","More than one staff has this Staff ID. Ask Admin to fix the duplicate Staff ID in Admin Panel.","alert");return}
+    var st=matches[0]||null;
+    if(!st){msg("loginMsg","Wrong Staff ID or password. Username and first password are both your Staff ID.","alert");return}
+    var rec=staffLoginRecord(st);
+    var ok=rec?(rec.pass===h):(cashNormId(p)===cashNormId(st.staffId));
+    if(!ok){msg("loginMsg","Wrong Staff ID or password. Username and first password are both your Staff ID, unless Admin changed your password.","alert");return}
+    me={id:"stafflogin:"+st.id,username:String(st.staffId).trim(),role:"staff",staffRefId:st.id,branchId:st.branchId||"",pass:h,defaultPassword:!rec};
+    saveSession();closeModal();currentBranch();rosterDraft=null;rosterExpanded=null;cashLookupResult=null;updateAuthUI();refreshFilters();renderAll();
+    showSection("home");
+    msg("appMsg","Staff Login on — welcome "+st.name+". Showing only your own Performance, Time, Schedule and Cash Card Difference.");
+    return;
+  }
   var found=null;
   state.admins.forEach(function(a){
     if(a.username.toLowerCase()!==u||a.pass!==h)return;
     if(pendingLoginKind==="admin"&&a.role==="main")found=a;
-    if(pendingLoginKind==="staff"&&(a.role==="action"||a.role==="sub"))found=a;
+    if(pendingLoginKind==="action"&&(a.role==="action"||a.role==="sub"))found=a;
   });
-  if(!found){msg("loginMsg",pendingLoginKind==="admin"?"Wrong admin username or password.":"Wrong staff username or password. Ask Admin to create your Staff Login.","alert");return}
+  if(!found){msg("loginMsg",pendingLoginKind==="admin"?"Wrong admin username or password.":"Wrong Action Login username or password. Ask Admin to create your Action Login.","alert");return}
   if(found.role==="sub")found.role="action";
   me=found;saveSession();closeModal();currentBranch();rosterDraft=null;rosterExpanded=null;updateAuthUI();refreshFilters();renderAll();
   showSection("home");
-  msg("appMsg",isMain()?"Admin mode on. Home first — Admin Panel is in Time Management.":isSupervisor()?"Supervisor / Manager login on — Time, Cash Card Difference, Schedule, Notice Board and Reports.":"Customer Service login on — Time Management noting only.");
+  msg("appMsg",isMain()?"Admin mode on. Home first — Admin Panel is in Time Management.":isSupervisor()?"Action Login on (Supervisor / Manager) — Time, Cash Card Difference, Schedule, Notice Board and Reports.":"Action Login on (Customer Service) — Time Management noting only.");
   if(me.mustChange)openChangePassword(true);
 }
 function logout(){
-  me=null;clearSession();rosterDraft=null;rosterExpanded=null;currentTimeTab="dashboard";
+  me=null;clearSession();try{cashLookupResult=null}catch(e){}rosterDraft=null;rosterExpanded=null;currentTimeTab="dashboard";
   try{closeModal()}catch(e){}
   try{closeMenu()}catch(e){}
   try{updateAuthUI()}catch(e){}
@@ -1112,7 +1142,7 @@ function saveRecoveryEmails(){
   msg("recMsg","Recovery email(s) saved: "+vals.join(", ")+". Now click 'Register recovery email' for each new email and confirm it from the inbox.");
 }
 function openChangePassword(forced){
-  if(isAction()){alert("Staff Login cannot change any password. Ask Admin to set your password in Admin Panel.");return}
+  if(isAction()||isStaff()){alert("Action Login / Staff Login cannot change any password. Ask Admin to set your password in Admin Panel.");return}
   if(!isMain()){adminButton();return}
   var recs=recoveryEmails();
   openModal("<h2>🔑 Change Admin password by email link</h2>"+
@@ -1125,7 +1155,7 @@ function openChangePassword(forced){
     (forced?"":'<button class="btn ghost" onclick="closeModal()">Cancel</button>')+"</div>");
 }
 function savePassword(){
-  alert("Admin password can only be changed through the recovery email link. Staff passwords are set by Admin in Admin Panel.");
+  alert("Admin password can only be changed through the recovery email link. Action Login and Staff Login passwords are set by Admin in Admin Panel.");
 }
 function openRecoveryPasswordForm(){
   openModal("<h2>🔑 Set new Admin password</h2>"+
@@ -1156,6 +1186,13 @@ async function saveRecoveryPassword(){
 }
 function isMain(){return !!(me&&me.role==="main")}
 function isAction(){return !!(me&&(me.role==="action"||me.role==="sub"))}
+function isStaff(){return !!(me&&me.role==="staff")}
+function myStaff(){if(!isStaff()||!state)return null;return (state.staff||[]).find(function(st){return st.id===me.staffRefId})||null}
+function staffLoginRecord(st){
+  if(!st||!state||!state.staffLoginPasswords)return null;
+  var rec=state.staffLoginPasswords[st.id];
+  return (rec&&rec.pass)?rec:null;
+}
 function canAct(){return isMain()||isAction()}
 function accountType(a){return a&&a.type==="customerservice"?"customerservice":"supervisor"}
 function isSupervisor(){return isAction()&&accountType(me)==="supervisor"}
@@ -1163,9 +1200,9 @@ function isCustomerService(){return isAction()&&accountType(me)==="customerservi
 function canSupervisor(){return isMain()||isSupervisor()}
 function canReports(){return canSupervisor()}
 function requireAdmin(){if(isMain())return true;if(me){alert("Admin login needed for this.");return false}adminButton();return false}
-function requireAction(){if(canAct())return true;staffButton();return false}
-function requireSupervisor(){if(canSupervisor())return true;if(me){alert("Supervisor / Manager or Admin login needed for this. Customer Service login is only for Time Management noting.");return false}staffButton();return false}
-function requireReports(){if(canReports())return true;if(me){alert("Reports are only for Supervisor / Manager and Admin login.");return false}staffButton();return false}
+function requireAction(){if(canAct())return true;if(me){alert("Action Login needed for this. Staff Login is view-only for your own details.");return false}actionButton();return false}
+function requireSupervisor(){if(canSupervisor())return true;if(me){alert("Action Login (Supervisor / Manager) or Admin login needed for this.");return false}actionButton();return false}
+function requireReports(){if(canReports())return true;if(me){alert("Reports are only for Action Login (Supervisor / Manager) and Admin login.");return false}actionButton();return false}
 /* ============ Branches ============ */
 var currentBranchId="";
 try{currentBranchId=localStorage.getItem("sbt_branch")||""}catch(e){}
@@ -1173,7 +1210,7 @@ function branchesList(){return state&&Array.isArray(state.branches)&&state.branc
 function defaultBranchId(){return branchesList()[0].id}
 function branchById(id){return branchesList().find(function(b){return b.id===id})||branchesList()[0]}
 function branchName(id){return branchById(id||currentBranch()).name}
-function assignedBranchId(){return me&&(me.role==="action"||me.role==="sub")&&me.branchId?me.branchId:""}
+function assignedBranchId(){if(isStaff()){var my=myStaff();return my&&my.branchId?my.branchId:(me.branchId||"")}return me&&(me.role==="action"||me.role==="sub")&&me.branchId?me.branchId:""}
 function currentBranch(){
   var assigned=assignedBranchId();
   if(assigned&&branchesList().some(function(b){return b.id===assigned})){currentBranchId=assigned;return assigned}
@@ -1185,7 +1222,7 @@ function renderBranchSelector(){
   var cur=currentBranch(),assigned=assignedBranchId();
   el.innerHTML=branchesList().map(function(b){return '<option value="'+esc(b.id)+'"'+(b.id===cur?" selected":"")+">"+esc(b.name)+"</option>"}).join("");
   el.disabled=!!assigned;
-  el.title=assigned?"Your Staff Login is assigned to this branch":"Select branch";
+  el.title=assigned?(isStaff()?"Your Staff Login branch":"Your Action Login is assigned to this branch"):"Select branch";
 }
 function switchBranch(id){
   if(assignedBranchId()){renderBranchSelector();return}
@@ -1208,7 +1245,8 @@ function guardStaffBranch(staffId){
 }
 /* ============ Tabs ============ */
 function showTab(t){
-  if(t==="reports"&&!canReports()){t="dashboard";if(state)msg("appMsg","Reports are only for Supervisor / Manager and Admin login.","alert")}
+  if(t==="reports"&&!canReports()){t="dashboard";if(state)msg("appMsg","Reports are only for Action Login (Supervisor / Manager) and Admin login.","alert")}
+  if(t==="manual"&&isStaff()){t="dashboard";if(state)msg("appMsg","Staff Login shows only your own time. Manual entry needs Action Login.","alert")}
   if(t==="admin"&&!isMain()){t="dashboard";if(state)msg("appMsg","Admin Panel is only for Admin login.","alert")}
   currentTimeTab=t;currentSection="time";
   ["home","time","cash","schedule","performance"].forEach(function(x){var b=document.getElementById("sec-"+x);if(b)b.classList.toggle("on",x==="time")});
@@ -1263,6 +1301,7 @@ function homeBreakHtml(active,dk){
 }
 function renderHome(){
   var el=document.getElementById("homeSummary");if(!el||!state)return;
+  if(isStaff()){el.innerHTML=myHomeHtml();return}
   var dk=dutyTodayKey(),active=dutyStaffList(dk),out={},over={},outCount=0;
   activityTypes().forEach(function(a){out[a.id]=0;over[a.id]=0});
   active.forEach(function(st){
@@ -1309,6 +1348,113 @@ function renderHome(){
     '<div class="row" style="margin-top:10px;justify-content:center"><button class="btn ghost sm" onclick="showSection(\'time\')">⏰ Time Management — full details</button>'+
     '<button class="btn ghost sm" onclick="showSection(\'schedule\')">📅 Schedule — select dates</button></div></div>';
 }
+
+/* ===== Staff Login: own details only ===== */
+function myMonthRange(){
+  var now=new Date(),first=new Date(now.getFullYear(),now.getMonth(),1),last=new Date(now.getFullYear(),now.getMonth()+1,0);
+  return {from:calDateKey(first),to:calDateKey(last),label:first.toLocaleDateString("en-GB",{month:"long",year:"numeric"})};
+}
+function myCashRows(){
+  var my=myStaff();if(!my)return [];
+  return cashData().rows.filter(function(r){return cashNormId(r.staffId)===cashNormId(my.staffId)})
+    .slice().sort(function(a,b){return String(a.date).localeCompare(String(b.date))});
+}
+function myCashHtml(){
+  var my=myStaff();if(!my)return '<div class="card"><p class="note">Staff record not found. Ask Admin.</p></div>';
+  var rows=myCashRows(),t=cashRowTotals(rows),cd=cashData();
+  var label=t.net>0?"Excess":t.net<0?"Short":"No difference";
+  return '<div class="card"><h2>💵 My Cash Card Difference'+(cd.month?" — "+esc(cd.month):"")+'</h2>'+
+    '<p class="note"><b>'+esc(my.name)+'</b> — only your own difference is shown.</p>'+
+    (rows.length?
+      '<div class="ok" style="text-align:center;font-size:18px">Total Net Difference<br><b style="font-size:34px">'+fmtMoney(t.net)+'</b> '+label+
+      '<br><span class="note">Cash Difference: <b>'+(t.hasCash?fmtMoney(t.cash):"—")+'</b> • Visa/Card Difference: <b>'+(t.hasVisa?fmtMoney(t.visa):"—")+'</b></span></div>'+
+      '<div style="height:12px"></div><div class="tblwrap"><table><tr><th>Date</th><th>Cash Difference</th><th>Visa/Card Difference</th><th>Net Difference</th></tr>'+
+      rows.map(function(r){return '<tr><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td>'+fmtCashComp(r.cash)+'</td><td>'+fmtCashComp(r.visa)+'</td><td><b>'+fmtMoney(r.amount)+'</b> '+(Number(r.amount)>0?"Excess":Number(r.amount)<0?"Short":"")+'</td></tr>'}).join("")+
+      '<tr><td><b>Month Total</b></td><td><b>'+(t.hasCash?fmtMoney(t.cash):"—")+'</b></td><td><b>'+(t.hasVisa?fmtMoney(t.visa):"—")+'</b></td><td><b>'+fmtMoney(t.net)+'</b></td></tr></table></div>'
+      :'<p class="note">No cash card difference found for you in '+(esc(cd.month||"this month"))+'.</p>')+'</div>';
+}
+function myTimeEntriesHtml(){
+  var my=myStaff();if(!my)return '<div class="empty">Staff record not found.</div>';
+  var list=state.movements.filter(function(m){return m.staffId===my.id})
+    .slice().sort(function(a,b){return new Date(b.outAt)-new Date(a.outAt)}).slice(0,50);
+  if(!list.length)return '<div class="empty">No time entries yet.</div>';
+  return '<div class="tblwrap"><table><tr><th>Duty Date</th><th>Activity</th><th>Went</th><th>Came Back</th><th>Total</th></tr>'+
+    list.map(function(m){
+      var end=m.inAt?new Date(m.inAt):new Date();
+      return '<tr><td>'+esc(fmtDutyDateKey(movementDutyDate(m)))+'</td><td>'+esc(activityIcon(m.type)+" "+activityLabel(m.type))+'</td><td>'+fmtTime(m.outAt)+'</td><td>'+(m.inAt?fmtTime(m.inAt):"Still out")+'</td><td><b>'+fmtDur(Math.max(0,(end-new Date(m.outAt))/60000))+'</b></td></tr>';
+    }).join("")+'</table></div>';
+}
+function myTodayTimeText(){
+  var my=myStaff();if(!my)return "—";
+  var dk=dutyTodayKey(),t=totalsForDuty(my.id,dk,dk);
+  return activityTypes().map(function(a){return a.name+": "+fmtDur(t[a.id]||0)+" / "+fmtDur(allowanceForType(my.id,a.id,dk))}).join(" • ");
+}
+function myScheduleHtml(){
+  var my=myStaff();if(!my)return '<div class="card"><p class="note">Staff record not found. Ask Admin.</p></div>';
+  var now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  var disp=(typeof scheduleDisplayGridForDate==="function")?scheduleDisplayGridForDate(today):null;
+  var grid=disp?disp.grid:null,row=grid?scheduleRowForStaff(grid,my):null;
+  var html='<div class="card"><h2>📅 My Schedule</h2><p class="note"><b>'+esc(my.name)+'</b> — only your own schedule is shown. Today: <b>'+esc(todayScheduleStatusForStaff(my))+'</b></p>';
+  if(disp&&disp.fallback)html+=scheduleFallbackBanner(disp.weekStart);
+  if(grid&&row){
+    html+='<div class="tblwrap"><table><tr>'+grid[0].slice(2).map(function(c){return '<th>'+esc(c)+'</th>'}).join("")+'</tr><tr>'+
+      row.slice(2).map(function(c){return '<td class="st-'+schedStatus(c)+'" style="text-align:center;font-weight:700">'+esc(schedDisplayLabel(c))+'</td>'}).join("")+'</tr></table></div>';
+  }else{
+    html+='<p class="note">Your timetable row is not available yet. Ask Supervisor / Admin to update the schedule.</p>';
+  }
+  return html+'</div>';
+}
+function myPerformanceData(){
+  var my=myStaff(),r=myMonthRange(),pf=perfData(),ids={};
+  if(my)ids[my.id]=true;
+  var loy=0,beh=0,downloads=0;
+  if(my){
+    pf.loyalty.forEach(function(e){if(e.staffId===my.id&&perfInRange(e,r)&&e.status!=="rejected"){loy+=perfLoyaltyPoints(e);downloads+=Number(e.count)||0}});
+    pf.behaviour.forEach(function(e){if(e.staffId===my.id&&perfInRange(e,r)&&e.status!=="rejected")beh+=perfBehaviourPoints(e)});
+  }
+  return {my:my,r:r,pf:pf,ids:ids,loyalty:loy,behaviour:beh,downloads:downloads,overall:loy+beh};
+}
+function myPerformanceHtml(){
+  var d=myPerformanceData(),my=d.my;
+  if(!my)return '<div class="card"><p class="note">Staff record not found. Ask Admin.</p></div>';
+  var html='<div class="card"><h2>🏆 My Performance — '+esc(d.r.label)+'</h2>'+
+    '<p class="note"><b>'+esc(my.name)+'</b> — only your own performance is shown.</p>'+
+    '<div class="tblwrap"><table><tr><th>Board</th><th>My Score</th></tr>'+
+    '<tr><td>📱 Loyalty</td><td><b>'+d.downloads+'</b> downloads • '+d.loyalty+' pts</td></tr>'+
+    '<tr><td>⭐ Behaviour</td><td><b>'+(d.behaviour>0?"+":"")+d.behaviour+' pts</b></td></tr>'+
+    perfBoards().map(function(b){
+      var st=perfBoardStats(b,my.id,d.r,d.ids);
+      return '<tr><td>'+esc((b.icon||"🏅")+" "+b.name)+'</td><td>'+perfBoardValueHtml(b,st)+'</td></tr>';
+    }).join("")+
+    '<tr><td><b>Overall (Loyalty + Behaviour)</b></td><td><b>'+(d.overall>0?"+":"")+d.overall+' pts</b></td></tr></table></div>';
+  var entries=[];
+  d.pf.loyalty.forEach(function(e){if(e.staffId===my.id&&perfInRange(e,d.r))entries.push({date:e.date,time:e.time||"",board:"📱 Loyalty",detail:(e.count||0)+" download(s)"+(e.note?" • "+e.note:""),status:e.status})});
+  d.pf.behaviour.forEach(function(e){if(e.staffId===my.id&&perfInRange(e,d.r))entries.push({date:e.date,time:e.time||"",board:"⭐ Behaviour",detail:(e.kind||"")+" • "+(e.category||"")+" • "+(e.reason||"")+" • "+(Number(e.points)>0?"+":"")+(e.points||0)+" pts",status:e.status})});
+  d.pf.boardEntries.forEach(function(e){if(e.staffId===my.id&&perfInRange(e,d.r)){var b=perfBoardDef(e.boardId);entries.push({date:e.date,time:e.time||"",board:b?(b.icon+" "+b.name):"Board",detail:perfBoardEntryDisplay(b,e)+(e.note?" • "+e.note:""),status:e.status})}});
+  entries.sort(function(a,b){return String(b.date+" "+b.time).localeCompare(String(a.date+" "+a.time))});
+  html+='<h3>My entries this month ('+entries.length+')</h3>'+
+    (entries.length?'<div class="tblwrap"><table><tr><th>Date</th><th>Board</th><th>Details</th><th>Status</th></tr>'+
+      entries.map(function(e){return '<tr><td>'+esc(e.date?fmtDutyDateKey(e.date):"—")+'</td><td>'+esc(e.board)+'</td><td>'+esc(e.detail)+'</td><td>'+esc(e.status)+'</td></tr>'}).join("")+'</table></div>'
+      :'<p class="note">No performance entries yet this month.</p>');
+  return html+'</div>';
+}
+function myHomeHtml(){
+  var my=myStaff();
+  if(!my)return '<div class="card homecard"><p class="note">Staff record not found. Ask Admin.</p></div>';
+  var cashT=cashRowTotals(myCashRows()),perf=myPerformanceData();
+  function card(icon,title,body,sec,btn){
+    return '<div class="card" style="margin:0"><h2>'+icon+" "+title+'</h2><p class="note" style="font-size:16px">'+body+'</p>'+
+      '<button class="btn sm" onclick="showSection(\''+sec+'\')">'+btn+'</button></div>';
+  }
+  return '<div class="card homecard"><h2>👋 '+esc(my.name)+'</h2>'+
+    '<p class="note">Staff Login • '+esc(sectionOf(my).name)+' • '+esc(branchName(my.branchId))+'<br>Only your own details are shown.</p></div>'+
+    '<div class="grid2" style="align-items:start">'+
+    card("📅","My Schedule","Today: <b>"+esc(todayScheduleStatusForStaff(my))+"</b>","schedule","View My Schedule")+
+    card("⏰","My Time Today",esc(myTodayTimeText()),"time","View My Time")+
+    card("🏆","My Performance",esc(perf.r.label)+": <b>"+(perf.overall>0?"+":"")+perf.overall+" pts</b> • "+perf.downloads+" downloads","performance","View My Performance")+
+    card("💵","My Cash Card Difference",(cashData().month?esc(cashData().month)+": ":"")+"Net <b>"+fmtMoney(cashT.net)+"</b>","cash","View My Difference")+
+    '</div>';
+}
 function renderAll(){renderHome();renderDashboard();renderReport();renderAdmin();renderManual();renderCash();renderSchedule();renderPerformance();updatePendingBadge()}
 function updatePendingBadge(){
   var n=state.approvals.filter(function(a){return a.status==="pending"}).length;
@@ -1317,6 +1463,16 @@ function updatePendingBadge(){
 }
 function refreshFilters(){
   renderBranchSelector();
+  if(isStaff()){
+    var my=myStaff();
+    document.getElementById("sectionFilter").innerHTML=my?'<option value="'+esc(my.sectionId)+'">'+esc(sectionOf(my).name)+'</option>':"";
+    document.getElementById("rSection").innerHTML=document.getElementById("sectionFilter").innerHTML;
+    var ownOpt=my?'<option value="'+esc(my.id)+'">'+esc(my.name)+'</option>':"";
+    var rs=document.getElementById("rStaff");rs.innerHTML=ownOpt;rs._staffSearchCache=null;
+    var ms=document.getElementById("mStaff");ms.innerHTML=ownOpt;ms._staffSearchCache=null;
+    document.getElementById("waManager").innerHTML="";
+    return;
+  }
   var secOpts='<option value="">All categories (Mixed — everyone)</option>'+branchSections().map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+"</option>"}).join("");
   document.getElementById("sectionFilter").innerHTML=secOpts;
   var _rsec=document.getElementById("rSection"),_rsecPrev=_rsec.value;
@@ -1333,7 +1489,7 @@ function refreshFilters(){
 }
 
 /* ===== Universal staff search: ID or name in the same box =====
-   Logged in (Customer Service / Supervisor / Admin): typing Staff ID
+   Logged in (Action Login / Admin): typing Staff ID
    OR name finds the staff. Public: name only, Staff ID never used/shown. */
 function staffMatchesSearch(st,q){
   q=String(q||"").trim().toLowerCase();if(!q)return true;
@@ -1964,6 +2120,7 @@ function sectionChipsHtml(duty){
   return chips.join("");
 }
 function showOverList(type){
+  if(isStaff())return;
   if(!state)return;
   var label=activityLabel(type),icon=activityIcon(type),dk=dutyTodayKey(),rows=[];
   dutyStaffList(dk).forEach(function(st){
@@ -2003,6 +2160,7 @@ function showOverList(type){
     '<div style="height:8px"></div><button class="btn ghost" onclick="closeModal()">Close</button>');
 }
 function showOnList(type){
+  if(isStaff())return;
   if(!state)return;
   var label=activityLabel(type),icon=activityIcon(type),dk=dutyTodayKey(),rows=[];
   dutyStaffList(dk).forEach(function(st){
@@ -2287,6 +2445,18 @@ function runAiCommand(){
 function renderDashboard(){
   if(!state)return;
   var db=document.getElementById("dutyBanner");if(db)db.textContent=dutyBannerText();
+  if(isStaff()){
+    var my=myStaff();
+    ["rosterCard","aiCard","highlightPanels"].forEach(function(id){var e=document.getElementById(id);if(e){e.innerHTML="";e.classList.add("hidden")}});
+    var sb=document.getElementById("searchBox");if(sb&&sb.parentElement)sb.parentElement.classList.add("hidden");
+    var bt0=document.getElementById("boardTitle");if(bt0)bt0.textContent="⏰ My Time"+(my?" — "+my.name:"");
+    var idb=document.getElementById("idSearchResult");if(idb)idb.innerHTML="";
+    document.getElementById("summaryCard").innerHTML='<div class="sumline">⏰ Today — '+esc(myTodayTimeText())+'</div>';
+    document.getElementById("staffGrid").innerHTML=myTimeEntriesHtml();
+    updateTimers();return;
+  }
+  ["rosterCard","aiCard","highlightPanels"].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove("hidden")});
+  var sb2=document.getElementById("searchBox");if(sb2&&sb2.parentElement)sb2.parentElement.classList.remove("hidden");
   var searchEl=document.getElementById("searchBox");
   if(searchEl)searchEl.placeholder=canAct()?"🔎 Search Staff ID or name":"🔎 Search name";
   var q=(searchEl?searchEl.value||"":"").trim().toLowerCase();
@@ -2467,7 +2637,7 @@ function renderManual(){
   var mt=document.getElementById("mType"),curType=mt?mt.value:"";
   if(mt)mt.innerHTML=activityTypes().map(function(a){return '<option value="'+a.id+'"'+(a.id===curType?" selected":"")+">"+esc(a.icon||"")+" "+esc(a.name)+"</option>"}).join("");
   document.getElementById("manualNote").textContent=!canAct()?
-    "🔒 Public view is view only. Staff Login (Customer Service / Supervisor / Manager) or Admin login is needed to add a manual entry.":
+    isStaff()?"🔒 Staff Login shows only your own time. Manual entry needs Action Login.":"🔒 Public view is view only. Action Login (Customer Service / Supervisor / Manager) or Admin login is needed to add a manual entry.":
     isMain()?"Admin manual entries apply directly.":
     "Manual entries need Admin approval before they appear in reports.";
   document.querySelectorAll("#view-manual input,#view-manual select,#manualSaveBtn").forEach(function(el){el.disabled=!canAct()});
@@ -2701,7 +2871,7 @@ function reportData(){
 function renderReport(){
   if(!state)return;
   var ra=document.getElementById("reportActions");if(ra)ra.classList.toggle("hidden",!canReports());
-  var rh=document.getElementById("reportLoginHint");if(rh){rh.classList.toggle("hidden",canReports());rh.textContent="🔒 Reports are only for Supervisor / Manager and Admin login."}
+  var rh=document.getElementById("reportLoginHint");if(rh){rh.classList.toggle("hidden",canReports());rh.textContent="🔒 Reports are only for Action Login (Supervisor / Manager) and Admin login."}
   if(!canReports()){
     ["totalsTable","entriesTable","perfTotalsTable","perfEntriesTable","cashTotalsTable","cashEntriesTable","schedSummaryTable","schedEntriesTable"].forEach(function(id){
       var el=document.getElementById(id);if(el)el.innerHTML="";
@@ -3737,7 +3907,7 @@ function renderAdmin(){
   updatePendingBadge();
   var el=document.getElementById("adminContent");
   if(!isMain()){
-    el.innerHTML='<div class="card"><h2>🛠️ Admin Panel</h2><p class="note">Admin login is for corrections and management: staff, sections, settings, Staff Login accounts, entry edit/delete and approvals. Staff Login is for noting time. Public view is view only.</p><div style="height:12px"></div><button class="btn" onclick="adminButton()">Admin Login</button></div>';
+    el.innerHTML='<div class="card"><h2>🛠️ Admin Panel</h2><p class="note">Admin login is for corrections and management: staff, sections, settings, Action Login and Staff Login passwords, entry edit/delete and approvals. Action Login is for noting time; Staff Login shows each staff member only their own details. Public view is view only.</p><div style="height:12px"></div><button class="btn" onclick="adminButton()">Admin Login</button></div>';
     return;
   }
   var pending=state.approvals.filter(function(a){return a.status==="pending"});
@@ -3826,7 +3996,7 @@ function renderAdmin(){
     '<div style="height:10px"></div><div class="tblwrap"><table><tr><th>Username</th><th>Role</th></tr>'+
     state.admins.filter(function(a){return a.role==="main"}).map(function(a){return "<tr><td>"+esc(a.username)+"</td><td>Admin</td></tr>"}).join("")+
     '</table></div><h3>🔑 Main Admin Password (email link only)</h3>'+
-    '<p class="note">Main Admin password cannot be changed directly here. It can only be changed through a link sent to the recovery email. Staff passwords are set by Admin below — Staff Login cannot change any password.</p>'+
+    '<p class="note">Main Admin password cannot be changed directly here. It can only be changed through a link sent to the recovery email. Action Login and Staff Login passwords are set by Admin below — neither can change any password.</p>'+
     '<label>Recovery email 1</label><input id="recEmail1" type="email" autocapitalize="none" value="'+esc(recoveryEmails()[0]||"")+'">'+
     '<label>Recovery email 2</label><input id="recEmail2" type="email" autocapitalize="none" value="'+esc(recoveryEmails()[1]||"")+'">'+
     '<label>Recovery email 3 (Outlook / work email)</label><input id="recEmail3" type="email" autocapitalize="none" value="'+esc(recoveryEmails()[2]||"")+'">'+
@@ -3835,9 +4005,10 @@ function renderAdmin(){
     '<div id="recMsg" style="margin-top:10px"></div>'+
     recoveryEmails().map(function(email){return '<div style="height:10px"></div><div class="note"><b>'+esc(email)+'</b></div><div class="row" style="margin-top:6px"><button class="btn sm" onclick="sendAdminPasswordLink(\''+esc(email)+'\')">📧 Send password change link</button><button class="btn ghost sm" onclick="registerRecoveryEmail(\''+esc(email)+'\')">Register recovery email</button></div>'}).join("")+
     '<p class="note" style="margin-top:10px">First time for an email: click <b>Register recovery email</b>, open the confirmation mail and confirm. After that, <b>Send password change link</b> mails a link; opening it lets you set the new Admin password.</p></div>';
-  /* Staff login accounts: Supervisor/Manager and Customer Service, separate cards */
-  html+=loginAccountsCard("supervisor","👔 Supervisor / Manager Login Accounts","Full daily access: Time Management, Cash Card Difference upload/edit, Schedule edit, Notice Board and Reports view/download. They cannot open Admin Panel management and cannot change any password — only Admin sets/changes passwords here.","e.g. supervisor1");
-  html+=loginAccountsCard("customerservice","🧾 Customer Service Login Accounts","Time Management daily noting and manual entry ONLY. No Reports, no Cash Card Difference edit, no Schedule edit, no Notice Board edit. Create one login, e.g. username <b>csd</b>, and give it to Customer Service.","e.g. csd");
+  /* Action Login accounts: Supervisor/Manager and Customer Service, separate cards */
+  html+=loginAccountsCard("supervisor","⚡ Action Login — 👔 Supervisor / Manager Accounts","Full daily access: Time Management, Cash Card Difference upload/edit, Schedule edit, Notice Board and Reports view/download. They cannot open Admin Panel management and cannot change any password — only Admin sets/changes passwords here.","e.g. supervisor1");
+  html+=loginAccountsCard("customerservice","⚡ Action Login — 🧾 Customer Service Accounts","Time Management daily noting and manual entry ONLY. No Reports, no Cash Card Difference edit, no Schedule edit, no Notice Board edit. Create one login, e.g. username <b>csd</b>, and give it to Customer Service.","e.g. csd");
+  html+=staffLoginPasswordsCard();
   html+='<div class="card"><h2>⚙️ Settings</h2>'+
     '<p class="note">Default activity limits are set in <b>🏷️ Activity Types</b> above. Per-staff daily limits can be edited on each staff card.</p>'+
     '<label>Duty start time</label><input id="setDutyStart" type="time" value="'+esc(state.settings.dutyStart||"08:00")+'">'+
@@ -3949,7 +4120,7 @@ function setActionBranch(id,branchId){
   if(!requireAdmin())return;
   var a=state.admins.find(function(x){return x.id===id});if(!a)return;
   a.branchId=branchId||"";
-  audit("Staff Login branch changed",a.username+" — "+(branchId?branchName(branchId):"All branches"));
+  audit("Action Login branch changed",a.username+" — "+(branchId?branchName(branchId):"All branches"));
   save();renderAdmin();msg("appMsg",a.username+" branch: "+(branchId?branchName(branchId):"All branches"));
 }
 function staffFormBranchChanged(){
@@ -4013,6 +4184,7 @@ function deleteStaff(id){
   Object.keys(state.dutyStatusMarks||{}).forEach(function(k){if(state.dutyStatusMarks[k])delete state.dutyStatusMarks[k][id]});
   ["allowances","prayerAllowances","otherAllowances","activityAllowances"].forEach(function(key){Object.keys(state[key]||{}).forEach(function(k){if(state[key][k]&&typeof state[key][k]==="object")delete state[key][k][id]})});
   state.approvals=(state.approvals||[]).filter(function(a){return !(a.payload&&a.payload.staffId===id)});
+  if(state.staffLoginPasswords)delete state.staffLoginPasswords[id];
   if(state.performance){["loyalty","behaviour","boardEntries"].forEach(function(k){if(Array.isArray(state.performance[k]))state.performance[k]=state.performance[k].filter(function(e){return e.staffId!==id})})}
   audit("Staff deleted",s.name);save();refreshFilters();renderAll();
 }
@@ -4076,8 +4248,8 @@ function deleteManager(i){
 function showStaffLoginOnce(username,pw,heading){
   var text="Username: "+username+"\nPassword: "+pw;
   openModal("<h2>✅ "+esc(heading)+"</h2>"+
-    '<p class="note">Give this username and password to Customer Service / Supervisor / Manager. The password is shown only now — after you close this, it is hidden and cannot be viewed again. Set a new password if you need to share it again.</p>'+
-    '<label>Staff Login (tap to select, then copy)</label>'+
+    '<p class="note">Give this username and password to the staff member. The password is shown only now — after you close this, it is hidden and cannot be viewed again. Set a new password if you need to share it again.</p>'+
+    '<label>Login details (tap to select, then copy)</label>'+
     '<textarea id="staffLoginOnce" rows="2" readonly onclick="this.select()">'+esc(text)+'</textarea>'+
     '<div id="staffLoginCopyMsg" style="margin-top:10px"></div>'+
     '<div style="height:16px"></div><div class="row"><button class="btn teal" onclick="copyStaffLoginOnce()">Copy</button>'+
@@ -4089,6 +4261,58 @@ async function copyStaffLoginOnce(){
   box.focus();box.select();
   try{await navigator.clipboard.writeText(box.value);msg("staffLoginCopyMsg","Copied. Paste it in WhatsApp or give it to staff.")}
   catch(e){try{document.execCommand("copy");msg("staffLoginCopyMsg","Copied. Paste it in WhatsApp or give it to staff.")}catch(e2){msg("staffLoginCopyMsg","Text is selected — long-press / right-click to copy.","alert")}}
+}
+
+function staffLoginPasswordsCard(){
+  var list=state.staff.slice().sort(function(a,b){
+    return branchName(a.branchId).localeCompare(branchName(b.branchId))||sectionOf(a).name.localeCompare(sectionOf(b).name)||String(a.name).localeCompare(String(b.name));
+  });
+  var h='<div class="card" id="staffLoginPasswordsCard"><h2>👥 Staff Login Passwords (individual)</h2>'+
+    '<p class="note">Every staff member can login with <b>Staff Login</b>: username = <b>Staff ID</b>, first password = <b>Staff ID</b>. They see only their own Performance, Time, Schedule and Cash Card Difference. Admin can change each password here, or reset it back to the Staff ID. Staff cannot change their own password.</p>'+
+    '<input autocomplete="off" placeholder="🔎 Search Staff ID or name" style="margin:8px 0" oninput="filterStaffRows(this,\'#staffLoginPasswordsCard\')">'+
+    '<div class="tblwrap"><table><tr><th>Staff</th><th>Staff ID (username)</th><th>Branch / Section</th><th>Password</th><th>Actions</th></tr>';
+  if(!list.length)h+='<tr><td colspan="5" class="empty">No staff yet.</td></tr>';
+  h+=list.map(function(st){
+    var rec=staffLoginRecord(st),hasId=!!String(st.staffId||"").trim();
+    return '<tr data-staff-search="'+esc(st.name+" "+(st.staffId||""))+'"><td><b>'+esc(st.name)+'</b>'+(st.active===false?' <span class="badge">Inactive</span>':"")+'</td>'+
+      '<td>'+(hasId?esc(st.staffId):'<span class="note">No ID — add Staff ID first</span>')+'</td>'+
+      '<td>'+esc(branchName(st.branchId))+'<br><span class="note">'+esc(sectionOf(st).name)+'</span></td>'+
+      '<td>'+(!hasId?"—":rec?'••••••<br><span class="note">Changed by Admin</span>':'<span class="note">Default = Staff ID</span>')+'</td>'+
+      '<td>'+(hasId?'<button class="btn teal sm" onclick="openSetStaffPassword(\''+st.id+'\')">Set Password</button> '+
+        (rec?'<button class="btn ghost sm" onclick="resetStaffPassword(\''+st.id+'\')">Reset to Staff ID</button>':""):"")+'</td></tr>';
+  }).join("");
+  return h+'</table></div></div>';
+}
+function openSetStaffPassword(staffRefId){
+  if(!requireAdmin())return;
+  var st=staffById(staffRefId);if(!st)return;
+  openModal("<h2>🔑 Set Staff Login Password</h2>"+
+    '<p class="note"><b>'+esc(st.name)+'</b> • Username (Staff ID): <b>'+esc(st.staffId)+'</b></p>'+
+    '<p class="note" style="margin-top:6px">🔒 Current password is hidden. Set a new password to view/share it once.</p>'+
+    '<label>New password (minimum 6 characters)</label><input id="staffNewPass" type="text" autocomplete="off" autocapitalize="none" placeholder="Type new password">'+
+    '<div id="staffPwMsg" style="margin-top:10px"></div>'+
+    '<div style="height:16px"></div><div class="row"><button class="btn" onclick="saveStaffPassword(\''+st.id+'\')">Save Password</button>'+
+    '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+  var input=document.getElementById("staffNewPass");if(input)input.focus();
+}
+async function saveStaffPassword(staffRefId){
+  if(!requireAdmin())return;
+  var st=staffById(staffRefId);if(!st)return;
+  var pw=document.getElementById("staffNewPass").value.trim();
+  if(pw.length<6){msg("staffPwMsg","Password must be at least 6 characters.","alert");return}
+  if(!state.staffLoginPasswords)state.staffLoginPasswords={};
+  state.staffLoginPasswords[st.id]={pass:await hashPw(pw),changedAt:new Date().toISOString(),by:me.username};
+  audit("Staff Login password changed",st.name+" (ID "+st.staffId+")");save();renderAdmin();
+  msg("appMsg","Staff Login password changed: "+st.name);
+  showStaffLoginOnce(String(st.staffId).trim(),pw,"Staff Login password saved — "+st.name);
+}
+function resetStaffPassword(staffRefId){
+  if(!requireAdmin())return;
+  var st=staffById(staffRefId);if(!st)return;
+  if(!confirm("Reset Staff Login password for "+st.name+" back to Staff ID ("+st.staffId+")?"))return;
+  if(state.staffLoginPasswords)delete state.staffLoginPasswords[st.id];
+  audit("Staff Login password reset to Staff ID",st.name+" (ID "+st.staffId+")");save();renderAdmin();
+  msg("appMsg","Staff Login password reset to Staff ID: "+st.name);
 }
 function loginAccountsCard(type,title,desc,ph){
   var accts=state.admins.filter(function(a){return (a.role==="action"||a.role==="sub")&&accountType(a)===type});
@@ -4107,14 +4331,14 @@ function loginAccountsCard(type,title,desc,ph){
     '</table></div><label>New username ('+ph+')</label><input id="actUser-'+type+'" autocapitalize="none">'+
     '<label>Password (minimum 6 characters)</label><input id="actPass-'+type+'" type="text" autocomplete="off" autocapitalize="none">'+
     '<label>Branch (assigned branch login can only see/note that branch)</label><select id="actBranch-'+type+'">'+branchOptionsHtml(currentBranch(),true)+'</select>'+
-    '<div style="height:12px"></div><button class="btn teal sm" onclick="createActionAccount(\''+type+'\')">+ Create '+(type==="supervisor"?"Supervisor / Manager":"Customer Service")+' Login</button></div>';
+    '<div style="height:12px"></div><button class="btn teal sm" onclick="createActionAccount(\''+type+'\')">+ Create Action Login ('+(type==="supervisor"?"Supervisor / Manager":"Customer Service")+')</button></div>';
   return h;
 }
 function setActionType(id,type){
   if(!requireAdmin())return;
   var a=state.admins.find(function(x){return x.id===id&&(x.role==="action"||x.role==="sub")});if(!a)return;
   a.type=(type==="customerservice"?"customerservice":"supervisor");a.role="action";
-  audit("Staff Login type changed",a.username+" — "+a.type);
+  audit("Action Login type changed",a.username+" — "+a.type);
   save();renderAdmin();msg("appMsg",a.username+" is now "+(a.type==="supervisor"?"Supervisor / Manager":"Customer Service")+".");
 }
 async function createActionAccount(type){
@@ -4127,14 +4351,14 @@ async function createActionAccount(type){
   if(state.admins.some(function(a){return a.username.toLowerCase()===u})){alert("Username already exists. Choose another.");return}
   var actBr=document.getElementById("actBranch-"+type)?document.getElementById("actBranch-"+type).value:currentBranch();
   state.admins.push({id:uid(),username:u,pass:await hashPw(pw),role:"action",type:type,mustChange:false,branchId:actBr});
-  audit("Staff Login created",u+" — "+type+" — "+(actBr?branchName(actBr):"All branches"));save();renderAdmin();
-  msg("appMsg","Login created: "+u+" ("+(type==="supervisor"?"Supervisor / Manager":"Customer Service")+")");
-  showStaffLoginOnce(u,pw,(type==="supervisor"?"Supervisor / Manager":"Customer Service")+" login created");
+  audit("Action Login created",u+" — "+type+" — "+(actBr?branchName(actBr):"All branches"));save();renderAdmin();
+  msg("appMsg","Action Login created: "+u+" ("+(type==="supervisor"?"Supervisor / Manager":"Customer Service")+")");
+  showStaffLoginOnce(u,pw,"Action Login created ("+(type==="supervisor"?"Supervisor / Manager":"Customer Service")+")");
 }
 function openSetActionPassword(id){
   if(!requireAdmin())return;
   var a=state.admins.find(function(x){return x.id===id&&(x.role==="action"||x.role==="sub")});if(!a)return;
-  openModal("<h2>🔑 Set Staff Login Password</h2>"+
+  openModal("<h2>🔑 Set Action Login Password</h2>"+
     '<p class="note">Username: <b>'+esc(a.username)+'</b></p>'+
     '<p class="note" style="margin-top:6px">🔒 Password is hidden for security. Set a new password to view/share it.</p>'+
     '<label>New password (minimum 6 characters)</label><input id="actNewPass" type="text" autocomplete="off" autocapitalize="none" placeholder="Type new password">'+
@@ -4149,16 +4373,16 @@ async function saveActionPassword(id){
   var pw=document.getElementById("actNewPass").value.trim();
   if(pw.length<6){msg("actPwMsg","Password must be at least 6 characters.","alert");return}
   a.pass=await hashPw(pw);a.role="action";a.mustChange=false;
-  audit("Staff Login password changed",a.username);save();renderAdmin();
-  msg("appMsg","Staff Login password changed: "+a.username);
-  showStaffLoginOnce(a.username,pw,"Staff Login password saved");
+  audit("Action Login password changed",a.username);save();renderAdmin();
+  msg("appMsg","Action Login password changed: "+a.username);
+  showStaffLoginOnce(a.username,pw,"Action Login password saved");
 }
 function deleteActionAccount(id){
   if(!requireAdmin())return;
   var a=state.admins.find(function(x){return x.id===id});if(!a)return;
-  if(!confirm("Delete Staff Login "+a.username+"? They will not be able to note time."))return;
+  if(!confirm("Delete Action Login "+a.username+"? They will not be able to note time."))return;
   state.admins=state.admins.filter(function(x){return x.id!==id});
-  audit("Staff Login deleted",a.username);save();renderAdmin();
+  audit("Action Login deleted",a.username);save();renderAdmin();
 }
 /* ============ Staff Hub: sections, notice board, cash card difference, schedule ============ */
 var currentSection="home",currentTimeTab="dashboard";
@@ -4176,8 +4400,9 @@ function renderMenu(){
   ["home","time","cash","schedule","performance"].forEach(function(x){
     var b=document.getElementById("bnav-"+x);if(b)b.classList.toggle("on",x===sec);
   });
-  var who=document.getElementById("menuWho");
-  if(who)who.textContent=isMain()?("👤 "+me.username+" • Admin (full access) • "+branchName()):isAction()?("👤 "+me.username+" • "+(isSupervisor()?"Supervisor / Manager":"Customer Service (Time only)")+" • "+branchName()):"👀 Public view — view only, login to note time";
+  var man=document.getElementById("menusub-manual");if(man)man.classList.toggle("hidden",isStaff());
+  var who=document.getElementById("menuWho"),my=myStaff();
+  if(who)who.textContent=isMain()?("👤 "+me.username+" • Admin (full access) • "+branchName()):isAction()?("👤 "+me.username+" • Action Login — "+(isSupervisor()?"Supervisor / Manager":"Customer Service (Time only)")+" • "+branchName()):isStaff()?("👤 "+(my?my.name:me.username)+" • Staff Login • "+branchName()):"👀 Public view — view only, login to note time";
   var lb=document.getElementById("menuLoginBtn");
   if(lb)lb.textContent=me?("👤 "+me.username+" — account"):"🔐 Login";var mlb=document.getElementById("menuLogoutBtn");if(mlb)mlb.classList.toggle("hidden",!me);
 }
@@ -4217,14 +4442,16 @@ function showSection(sec){
 }
 function loginChoice(){
   if(me){
-    openModal("<h2>👤 "+esc(me.username)+"</h2><p class=\"note\">"+(isMain()?"Admin login — full access.":isSupervisor()?"Supervisor / Manager — Time, Cash Card, Schedule, Notice, Reports.":"Customer Service — Time Management noting only.")+" Branch: "+esc(branchName())+"</p>"+
+    var my=myStaff();
+    openModal("<h2>👤 "+esc(isStaff()&&my?my.name:me.username)+"</h2><p class=\"note\">"+(isMain()?"Admin login — full access.":isStaff()?"Staff Login — only your own Performance, Time, Schedule and Cash Card Difference.":isSupervisor()?"Action Login (Supervisor / Manager) — Time, Cash Card, Schedule, Notice, Reports.":"Action Login (Customer Service) — Time Management noting only.")+" Branch: "+esc(branchName())+"</p>"+
       '<div style="height:14px"></div><div class="row"><button class="btn red" onclick="closeModal();logout()">Logout</button>'+
       '<button class="btn ghost" onclick="closeModal()">Close</button></div>');
     return;
   }
   openModal("<h2>🔐 Login</h2><p class=\"note\">Choose login type. Public view needs no login.</p>"+
     '<div style="display:grid;gap:10px;margin-top:14px">'+
-    '<button class="btn teal" style="padding:16px;font-size:16px" onclick="staffButton()">👥 Staff Login</button>'+
+    '<button class="btn teal" style="padding:16px;font-size:16px" onclick="staffButton()">👥 Staff Login<br><span style="font-size:13px;font-weight:600">Username &amp; password = Staff ID</span></button>'+
+    '<button class="btn amber" style="padding:16px;font-size:16px" onclick="actionButton()">⚡ Action Login<br><span style="font-size:13px;font-weight:600">Customer Service / Supervisor / Manager</span></button>'+
     '<button class="btn" style="padding:16px;font-size:16px" onclick="adminButton()">🛠️ Admin Login</button>'+
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
 }
@@ -4885,6 +5112,7 @@ function parseCashSheets(sheets,monthLabel){
 
 function renderCash(){
   var el=document.getElementById("view-cash");if(!el||!state)return;
+  if(isStaff()){el.innerHTML=myCashHtml();return}
   var cd=cashData();
   var cdStaff={},cdTotals=cashStaffTotals(cd.rows),cdGrand=cashRowTotals(cd.rows);
   cd.rows.forEach(function(r){cdStaff[r.staffId]=true});
@@ -4970,6 +5198,7 @@ async function saveCashUpload(){
   if(typeof showToast==="function")showToast(ok?"✅ Data Saved":"⚠️ Cloud save failed");
 }
 function lookupCash(){
+  if(isStaff()){renderCash();return}
   var id=String(document.getElementById("cashIdInput").value||"").trim();
   var box=document.getElementById("cashResult");
   if(!id){box.innerHTML='<div class="alert">Enter your Staff ID.</div>';return}
@@ -5243,6 +5472,7 @@ function scheduleDayListHtml(dateObj,rangeFrom,rangeTo,opts){opts=opts||{};
     '<div class="tblwrap"><table><tr><th>Staff</th>'+(withT?'<th style="text-align:center">Duty Timing</th>':"")+'<th style="text-align:center">'+esc(SCHED_DAY_FULL[idx])+'</th></tr>'+rows+'</table></div></div>';
 }
 function showScheduleStatusList(status,fromKey,toKey){
+  if(isStaff())return;
   var from=schedParseDate(fromKey||"")||schedViewDateObj(),to=schedParseDate(toKey||"")||from;
   if(to<from){var t=from;from=to;to=t}
   var found=[],gridCache={},fallbackWeek="";
@@ -5532,6 +5762,7 @@ function renderScheduleCard(){
 }
 function schedulePdfHtml(sd,big){if(!sd||!sd.pdfDataUrl)return "";return '<div style="margin:10px 0"><div class="schedhint">📄 Uploaded schedule PDF'+(sd.pdfName?" — "+esc(sd.pdfName):"")+' — exactly as given</div><embed src="'+sd.pdfDataUrl+'" type="application/pdf" style="width:100%;height:'+(big?"75vh":"420px")+';border:1px solid var(--line);border-radius:8px;background:#fff"><div class="row" style="justify-content:center;margin-top:8px"><a class="btn ghost sm" href="'+sd.pdfDataUrl+'" target="_blank" rel="noopener">📄 Open PDF</a><a class="btn ghost sm" href="'+sd.pdfDataUrl+'" download="'+esc(sd.pdfName||"schedule.pdf")+'">⬇ Download PDF</a></div></div>'}
 function viewScheduleBig(){
+  if(isStaff())return;
   var sd=scheduleData();
   if(sd.pdfDataUrl){openModal('<h2>📅 Schedule'+(sd.title?" — "+esc(sd.title):"")+'</h2>'+schedulePdfHtml(sd,true)+scheduleActionButtonsHtml()+'<div class="row" style="margin-top:12px;justify-content:center"><button class="btn ghost" onclick="closeModal()">Close</button></div>');document.getElementById("modalBox").classList.add("wide");return}
   if(!sd.imageDataUrl&&!scheduleHasGrid())return;
@@ -5554,6 +5785,7 @@ function editSchedule(){
 }
 function renderSchedule(){
   var el=document.getElementById("view-schedule");if(!el||!state)return;
+  if(isStaff()){el.innerHTML=myScheduleHtml();return}
   var sd=scheduleData(),rows=scheduleDisplayRows();
   var html='<div class="card"><h2>📅 Schedule'+(sd.title?" — "+esc(sd.title):"")+'</h2>'+scheduleTimingToggleHtml();
   if(sd.pdfDataUrl)html+=schedulePdfHtml(sd,false);
@@ -6192,6 +6424,7 @@ function perfEntriesDetails(kind,boardId,r,staffIds){
 }
 function renderPerformance(){
   var el=document.getElementById("view-performance");if(!el||!state)return;
+  if(isStaff()){el.innerHTML=myPerformanceHtml();return}
   var pf=perfData();
   if(!perfF.date)perfF.date=dutyTodayKey();
   perfF.staff="";perfF.branch="__current";
