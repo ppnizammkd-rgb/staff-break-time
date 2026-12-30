@@ -112,7 +112,7 @@ nav.sections button.on{background:#123a7a;color:#fff;border-color:#123a7a}
     <button id="tab-dashboard" class="on" onclick="showTab('dashboard')">🏠 Dashboard</button>
     <button id="tab-manual" onclick="showTab('manual')">✍️ Manual Entry</button>
     <button id="tab-reports" class="hidden" onclick="showTab('reports')">📊 Reports</button>
-    <button id="tab-admin" onclick="showTab('admin')">🛠️ Admin Panel <span id="pendingBadge"></span></button>
+    <button id="tab-admin" class="hidden" onclick="showTab('admin')">🛠️ Admin Panel <span id="pendingBadge"></span></button>
   </nav>
   <div class="headright">
     <div class="clockbox"><span class="t" id="clock">--:-- --</span><span class="d" id="syncStatus">☁️ Loading cloud data...</span></div>
@@ -150,7 +150,7 @@ nav.sections button.on{background:#123a7a;color:#fff;border-color:#123a7a}
       <div class="row" style="justify-content:space-between">
         <h2 style="margin:0" id="boardTitle">Staff Board — Duty Date</h2>
         <div class="row">
-          <input id="searchBox" placeholder="🔎 Search name or Staff ID" style="width:230px" oninput="renderDashboard()">
+          <input id="searchBox" placeholder="🔎 Search name" style="width:230px" oninput="renderDashboard()">
           <select id="sectionFilter" style="width:190px" onchange="renderDashboard()"></select>
         </div>
       </div>
@@ -569,6 +569,7 @@ function updateAuthUI(){
   var admin=isMain(),action=isAction();
   renderBranchSelector();document.getElementById("whoami").textContent=admin?("👤 "+me.username+" • Admin (full access) • "+branchName()):action?("👤 "+me.username+" • "+(isSupervisor()?"Supervisor / Manager":"Customer Service (Time only)")+" • "+branchName()):"👀 Public view — view only, login to note time";
   var rt=document.getElementById("tab-reports");if(rt)rt.classList.toggle("hidden",!canReports());
+  var at=document.getElementById("tab-admin");if(at)at.classList.toggle("hidden",!admin);
   var lib=document.getElementById("loginIconBtn");
   if(lib)lib.textContent=me?("👤 "+me.username):"🔐 Login";
   document.getElementById("logoutBtn").classList.toggle("hidden",!me);
@@ -809,6 +810,7 @@ function guardStaffBranch(staffId){
 /* ============ Tabs ============ */
 function showTab(t){
   if(t==="reports"&&!canReports()){t="dashboard";if(state)msg("appMsg","Reports are only for Supervisor / Manager and Admin login.","alert")}
+  if(t==="admin"&&!isMain()){t="dashboard";if(state)msg("appMsg","Admin Panel is only for Admin login.","alert")}
   currentTimeTab=t;currentSection="time";
   ["time","cash","schedule"].forEach(function(x){var b=document.getElementById("sec-"+x);if(b)b.classList.toggle("on",x==="time")});
   ["view-cash","view-schedule"].forEach(function(id){var v=document.getElementById(id);if(v)v.classList.add("hidden")});
@@ -831,9 +833,9 @@ function refreshFilters(){
   var secOpts='<option value="">All sections</option>'+branchSections().map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+"</option>"}).join("");
   document.getElementById("sectionFilter").innerHTML=secOpts;
   document.getElementById("rSection").innerHTML=secOpts;
-  var staffOpts='<option value="">All staff</option>'+state.staff.filter(function(s){return s.active!==false&&inCurrentBranch(s)}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(dispId(s))+")</option>"}).join("");
+  var staffOpts='<option value="">All staff</option>'+state.staff.filter(function(s){return s.active!==false&&inCurrentBranch(s)}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(sectionOf(s).name)+")</option>"}).join("");
   document.getElementById("rStaff").innerHTML=staffOpts;
-  document.getElementById("mStaff").innerHTML=state.staff.filter(function(s){return s.active!==false&&inCurrentBranch(s)}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(dispId(s))+")</option>"}).join("")||'<option value="">No staff yet — add in Admin Panel</option>';
+  document.getElementById("mStaff").innerHTML=state.staff.filter(function(s){return s.active!==false&&inCurrentBranch(s)}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(sectionOf(s).name)+")</option>"}).join("")||'<option value="">No staff yet — add in Admin Panel</option>';
   var mgr=state.settings.managers;
   document.getElementById("waManager").innerHTML='<option value="">WhatsApp: choose chat</option>'+mgr.map(function(m,i){return '<option value="'+i+'">'+esc(m.name)+" ("+esc(m.phone)+")</option>"}).join("");
 }
@@ -1028,7 +1030,7 @@ function showOverList(type){
   });
   rows.sort(function(a,b){return (b.mins-b.allow)-(a.mins-a.allow)});
   var body=rows.length?rows.map(function(r){
-    return '<div class="panelrow overrow2"><div><b>'+esc(r.s.name)+'</b><div class="meta">'+esc(sectionOf(r.s).name)+" • ID: "+esc(dispId(r.s))+"</div></div>"+
+    return '<div class="panelrow overrow2"><div><b>'+esc(r.s.name)+'</b><div class="meta">'+esc(sectionOf(r.s).name)+"</div></div>"+
       '<div style="text-align:right"><b style="color:var(--red)">'+fmtDur(r.mins)+" / "+fmtDur(r.allow)+'</b><div class="meta">over by '+fmtDur(r.mins-r.allow)+"</div></div></div>";
   }).join(""):'<p class="note" style="font-size:14px">No one over '+label.toLowerCase()+'.</p>';
   openModal("<h2>🔴 Over "+label+" ("+rows.length+')</h2><p class="note" style="margin-bottom:10px">'+icon+" "+label+" used today vs limit — duty date "+fmtDutyDateKey(dk)+".</p>"+body+
@@ -1047,7 +1049,7 @@ function showOnList(type){
   });
   rows.sort(function(a,b){return b.elapsed-a.elapsed});
   var body=rows.length?rows.map(function(r){
-    return '<div class="panelrow"><div><b>'+esc(r.s.name)+'</b><div class="meta">'+esc(sectionOf(r.s).name)+" • ID: "+esc(dispId(r.s))+" • Went "+fmtTime(r.om.outAt)+"</div></div>"+
+    return '<div class="panelrow"><div><b>'+esc(r.s.name)+'</b><div class="meta">'+esc(sectionOf(r.s).name)+" • Went "+fmtTime(r.om.outAt)+"</div></div>"+
       '<div style="text-align:right"><b class="timer'+(r.over?" over":"")+'" data-timer="'+r.om.outAt+'">'+fmtDur(r.elapsed)+'</b><div class="meta">limit '+fmtDur(r.allow)+(r.over?' • <span style="color:var(--red);font-weight:700">OVER</span>':"")+"</div></div></div>";
   }).join(""):'<p class="note" style="font-size:14px">No one on '+label.toLowerCase()+' now.</p>';
   openModal("<h2>"+icon+" On "+label+" ("+rows.length+')</h2><p class="note" style="margin-bottom:10px">Staff currently on '+label.toLowerCase()+" — duty date "+fmtDutyDateKey(dk)+".</p>"+body+
@@ -1083,7 +1085,7 @@ function renderRosterCard(){
       '<button class="btn ghost sm" onclick="rosterSection(\''+sec.id+'\',false)">None</button></span></div>';
     if(!members.length)html+='<p class="note">No active staff.</p>';
     members.forEach(function(s){
-      html+='<label class="rosteritem"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+esc(s.name)+' <span class="meta">ID '+esc(dispId(s))+'</span></label>';
+      html+='<label class="rosteritem"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+esc(s.name)+'</label>';
     });
     html+='</div>';
   });
@@ -1225,7 +1227,7 @@ function buildBreakPlan(startMins,entrances,sectionId,overrideMins){
   html+='<div class="tblwrap" style="margin-top:10px"><table><tr><th>Batch</th><th>Break Time</th><th>Entrance</th><th>Staff</th><th>Section</th><th>Minutes</th></tr>';
   starts.forEach(function(st,bi){
     batches[st].forEach(function(a){
-      html+='<tr><td>'+(bi+1)+'</td><td><b>'+aiFmtMinsOfDay(a.start)+' – '+aiFmtMinsOfDay(a.end)+'</b></td><td>Entrance '+a.entrance+'</td><td>'+esc(a.staff.name)+' <span class="meta">ID '+esc(dispId(a.staff))+'</span></td><td>'+esc(a.section)+'</td><td>'+a.mins+' min</td></tr>';
+      html+='<tr><td>'+(bi+1)+'</td><td><b>'+aiFmtMinsOfDay(a.start)+' – '+aiFmtMinsOfDay(a.end)+'</b></td><td>Entrance '+a.entrance+'</td><td>'+esc(a.staff.name)+'</td><td>'+esc(a.section)+'</td><td>'+a.mins+' min</td></tr>';
     });
   });
   return html+'</table></div><p class="note" style="margin-top:8px">Only '+entrances+' staff go at a time (one per entrance). Next batch starts when an entrance is free.</p>';
@@ -1343,7 +1345,7 @@ function renderDashboard(){
     }).join('<span class="dot">·</span>')+"</div>";
     var head='<div class="row" style="justify-content:space-between;align-items:flex-start"><div class="row" style="align-items:flex-start"><div class="avatar">'+esc(initials(s.name))+'</div>'+
       '<div><div class="name">'+esc(s.name)+overTypes.map(function(a){return ' <span class="badge over">🔴 OVER '+esc(a.name.toUpperCase())+"</span>"}).join("")+'</div>'+
-      '<div class="meta">ID: '+esc(dispId(s))+" • "+esc(sec.name)+" • Duty "+duty+"h</div>"+limits+"</div></div>"+
+      '<div class="meta">'+esc(sec.name)+" • Duty "+duty+"h</div>"+limits+"</div></div>"+
       '<span class="badge '+status+'">'+statusLabel+"</span></div>";
     var mid="";
     if(om){
@@ -1522,13 +1524,13 @@ function renderReport(){
   var d=reportData();
   var rn=document.getElementById("reportRosterNote");
   if(rn){var rIds=rosterIdsFor(d.range.fromKey);rn.textContent=d.range.period==="daily"?("🏬 "+branchName()+" • 📋 Duty roster "+fmtDutyDateKey(d.range.fromKey)+": "+dutyStaffList(d.range.fromKey).length+" staff on duty"+(rIds?"":" (no roster saved, all active)")):"🏬 "+branchName()}
-  var th="<tr><th>Staff</th><th>ID</th><th>Section</th><th>Duty</th>"+activityTypes().map(function(a){return "<th>"+esc(a.icon||"")+" "+esc(a.name)+"</th>"}).join("")+"<th>Status</th></tr>";
+  var th="<tr><th>Staff</th><th>Section</th><th>Duty</th>"+activityTypes().map(function(a){return "<th>"+esc(a.icon||"")+" "+esc(a.name)+"</th>"}).join("")+"<th>Status</th></tr>";
   document.getElementById("totalsTable").innerHTML=th+(d.totals.length?d.totals.map(function(t){
     var overNames=activityTypes().filter(function(a){return t.overs[a.id]}).map(function(a){return a.name});
-    return '<tr class="'+(overNames.length?"overrow":"")+'"><td>'+esc(t.staff.name)+"</td><td>"+esc(dispId(t.staff))+"</td><td>"+esc(t.section)+
+    return '<tr class="'+(overNames.length?"overrow":"")+'"><td>'+esc(t.staff.name)+"</td><td>"+esc(t.section)+
       "</td><td>"+t.duty+"h</td>"+activityTypes().map(function(a){return "<td>"+fmtDur(t.mins[a.id]||0)+"</td>"}).join("")+
       "</td><td>"+(overNames.length?"🔴 Over "+esc(overNames.join(" + ")):"OK")+"</td></tr>";
-  }).join(""):'<tr><td colspan="'+(5+activityTypes().length)+'" class="empty">No staff.</td></tr>');
+  }).join(""):'<tr><td colspan="'+(4+activityTypes().length)+'" class="empty">No staff.</td></tr>');
   var eh="<tr><th>Date</th><th>Staff</th><th>Type</th><th>Went</th><th>Came Back</th><th>Duration</th><th>Note</th><th>By</th><th></th></tr>";
   document.getElementById("entriesTable").innerHTML=eh+(d.entries.length?d.entries.map(function(m){
     var s=staffById(m.staffId)||{name:"(deleted)",staffId:""};
@@ -1587,9 +1589,9 @@ function downloadBlob(content,type,filename){
 }
 function reportRows(){
   var d=reportData();
-  var rows=[["Branch: "+branchName()],[],["Staff","Staff ID","Section","Duty Hours"].concat(activityTypes().map(function(a){return a.name})).concat(["Over Limit"])];
+  var rows=[["Branch: "+branchName()],[],["Staff","Section","Duty Hours"].concat(activityTypes().map(function(a){return a.name})).concat(["Over Limit"])];
   if(d.range.period==="daily"){var rIds2=rosterIdsFor(d.range.fromKey);rows.splice(2,0,["Duty roster "+fmtDutyDateKey(d.range.fromKey)+": "+dutyStaffList(d.range.fromKey).length+" staff on duty"+(rIds2?"":" (all active, no roster saved)")],[])}
-  d.totals.forEach(function(t){rows.push([t.staff.name,dispId(t.staff),t.section,t.duty].concat(activityTypes().map(function(a){return fmtDur(t.mins[a.id]||0)})).concat([activityTypes().some(function(a){return t.overs[a.id]})?"YES":"No"]))});
+  d.totals.forEach(function(t){rows.push([t.staff.name,t.section,t.duty].concat(activityTypes().map(function(a){return fmtDur(t.mins[a.id]||0)})).concat([activityTypes().some(function(a){return t.overs[a.id]})?"YES":"No"]))});
   rows.push([]);rows.push(["Date","Staff","Type","Went","Came Back","Duration","Note","Entered By"]);
   d.entries.forEach(function(m){var s=staffById(m.staffId)||{name:""};
     rows.push([fmtDutyDateKey(movementDutyDate(m)),s.name,activityLabel(m.type),fmtTime(m.outAt),fmtTime(m.inAt),m.inAt?fmtDur(durMins(m.outAt,m.inAt)):"Still out",m.note||"",m.by||""])});
@@ -1628,7 +1630,7 @@ function shareWhatsApp(){
     "Duty roster: "+dutyStaffList(d.range.fromKey).length+" staff on duty",""];
   d.totals.forEach(function(t){
     var overNames=activityTypes().filter(function(a){return t.overs[a.id]}).map(function(a){return "OVER "+a.name.toUpperCase()});
-    lines.push((overNames.length?"🔴 ":"• ")+t.staff.name+" ("+dispId(t.staff)+") — "+activityTypes().map(function(a){return a.name+" "+fmtDur(t.mins[a.id]||0)}).join(", ")+(overNames.length?" — "+overNames.join(", "):""));
+    lines.push((overNames.length?"🔴 ":"• ")+t.staff.name+" ("+t.section+") — "+activityTypes().map(function(a){return a.name+" "+fmtDur(t.mins[a.id]||0)}).join(", ")+(overNames.length?" — "+overNames.join(", "):""));
   });
   if(!d.totals.length)lines.push("No staff data.");
   var idx=document.getElementById("waManager").value;
@@ -2113,8 +2115,8 @@ function generateInlineAi(kind){
     var grand=rows.reduce(function(a,r){return a+r[2]},0);
     aiDraft.cash={month:cd.month,command:raw,rows:rows,grand:grand,
       previewHtml:'<h3 style="margin-top:0">💵 Cash Difference Summary — '+esc(cd.month||"")+(onlyShort?" (Short only)":onlyExcess?" (Excess only)":"")+'</h3>'+
-      '<div class="tblwrap"><table><tr><th>Staff ID</th><th>Name</th><th>Month Total</th><th>Type</th></tr>'+
-      rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td><td><b>'+fmtMoney(r[2])+'</b></td><td>'+(r[2]>0?"Excess":r[2]<0?"Short":"—")+'</td></tr>'}).join("")+
+      '<div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Month Total</th><th>Type</th></tr>'+
+      rows.map(function(r){return '<tr>'+(isMain()?'<td>'+esc(r[0])+'</td>':'')+'<td>'+esc(r[1])+'</td><td><b>'+fmtMoney(r[2])+'</b></td><td>'+(r[2]>0?"Excess":r[2]<0?"Short":"—")+'</td></tr>'}).join("")+
       '</table></div><p style="margin-top:8px">Grand total: <b>'+fmtMoney(grand)+'</b> • '+rows.length+' staff</p>'};
     renderCash();return;
   }
@@ -2278,7 +2280,7 @@ function renderCash(){
     '<button class="btn amber" onclick="lookupCash()">Show My Difference</button></div><div id="cashResult" style="margin-top:12px">'+(cashLookupResult||"")+'</div></div>';
   if(canSupervisor()){
     html+='<div class="card"><h2>⬆ Upload Cash Difference (Supervisor / Admin)</h2>'+
-      '<p class="note">Upload month Excel (.xlsx) or CSV. Columns needed (any order): <b>Staff ID</b>, <b>Date</b>, <b>Difference / Excess / Short</b> amount. All sheets in the file are read. Staff IDs are visible only in this Supervisor / Admin view. After upload, verify the table, then Save.</p>'+
+      '<p class="note">Upload month Excel (.xlsx) or CSV. Columns needed (any order): <b>Staff ID</b>, <b>Date</b>, <b>Difference / Excess / Short</b> amount. All sheets in the file are read. Staff IDs are visible only to Admin; Supervisor sees names only. After upload, verify the table, then Save.</p>'+
       '<label>Month label</label><input id="cashMonth" placeholder="e.g. December 2026" value="'+esc(cd.month||"")+'">'+
       '<label>Excel / CSV file</label><input id="cashFile" type="file" accept=".xlsx,.xls,.csv">'+
       '<div style="height:12px"></div><div class="row"><button class="btn" onclick="uploadCashDiff()">⬆ Upload &amp; Generate Preview</button>'+
@@ -2286,26 +2288,26 @@ function renderCash(){
       '<div id="cashAdminMsg" style="margin-top:10px"></div>';
     if(cd.rows.length){
       var totals={};cd.rows.forEach(function(r){totals[r.staffId]=(totals[r.staffId]||0)+Number(r.amount||0)});
-      html+='<h3>Uploaded data — '+esc(cd.month||"")+' ('+cd.rows.length+' rows, Supervisor / Admin only)</h3><div class="tblwrap"><table><tr><th>Staff ID</th><th>Name</th><th>Date</th><th>Difference</th></tr>'+
+      html+='<h3>Uploaded data — '+esc(cd.month||"")+' ('+cd.rows.length+' rows, Supervisor / Admin only)</h3><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Date</th><th>Difference</th></tr>'+
         cd.rows.slice().sort(function(a,b){return String(a.staffId).localeCompare(String(b.staffId))||String(a.date).localeCompare(String(b.date))}).map(function(r){
           var st=state.staff.find(function(s){return String(s.staffId)===String(r.staffId)});
-          return '<tr><td>'+esc(r.staffId)+'</td><td>'+esc(st?st.name:"—")+'</td><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td><b>'+fmtMoney(r.amount)+'</b></td></tr>';
-        }).join("")+'</table></div><h3>Month total per Staff ID</h3><div class="tblwrap"><table><tr><th>Staff ID</th><th>Total</th></tr>'+
-        Object.keys(totals).sort().map(function(id){return '<tr><td>'+esc(id)+'</td><td><b>'+fmtMoney(totals[id])+'</b></td></tr>'}).join("")+'</table></div>';
+          return '<tr>'+(isMain()?'<td>'+esc(r.staffId)+'</td>':'')+'<td>'+esc(st?st.name:"—")+'</td><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td><b>'+fmtMoney(r.amount)+'</b></td></tr>';
+        }).join("")+'</table></div><h3>Month total per staff</h3><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Total</th></tr>'+
+        Object.keys(totals).sort().map(function(id){var st2=state.staff.find(function(s){return String(s.staffId)===String(id)});return '<tr>'+(isMain()?'<td>'+esc(id)+'</td>':'')+'<td>'+esc(st2?st2.name:"—")+'</td><td><b>'+fmtMoney(totals[id])+'</b></td></tr>'}).join("")+'</table></div>';
     }
     if(aiDraft.cashUpload){
       var up=aiDraft.cashUpload;
       html+='<div class="aiout" style="font-size:16px"><h3 style="margin-top:0">Verify uploaded data — '+esc(up.month)+' ('+up.rows.length+' rows'+(up.skipped?", "+up.skipped+" skipped":"")+')</h3>'+
-        '<div class="tblwrap"><table><tr><th>Staff ID</th><th>Date</th><th>Difference</th></tr>'+
-        up.rows.slice(0,200).map(function(r){return '<tr><td>'+esc(r.staffId)+'</td><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td><b>'+fmtMoney(r.amount)+'</b></td></tr>'}).join("")+
+        '<div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Date</th><th>Difference</th></tr>'+
+        up.rows.slice(0,200).map(function(r){var st3=state.staff.find(function(s){return String(s.staffId)===String(r.staffId)});return '<tr>'+(isMain()?'<td>'+esc(r.staffId)+'</td>':'')+'<td>'+esc(st3?st3.name:"—")+'</td><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td><b>'+fmtMoney(r.amount)+'</b></td></tr>'}).join("")+
         '</table></div>'+(up.rows.length>200?'<p class="note">Showing first 200 rows.</p>':"")+'</div>'+
         '<div class="row" style="margin-top:10px"><button class="btn green" onclick="saveCashUpload()">💾 Save</button>'+
         '<button class="btn ghost" onclick="aiDraft.cashUpload=null;renderCash()">Discard</button>'+
         '<span class="note">Not saved yet — verify above, then Save.</span></div>';
     }
     if(cd.summary&&Array.isArray(cd.summary.rows)){
-      html+='<h3>Saved AI Summary — '+esc(cd.summary.month||"")+'</h3><div class="tblwrap"><table><tr><th>Staff ID</th><th>Name</th><th>Month Total</th></tr>'+
-        cd.summary.rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td><td><b>'+fmtMoney(r[2])+'</b></td></tr>'}).join("")+
+      html+='<h3>Saved AI Summary — '+esc(cd.summary.month||"")+'</h3><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Month Total</th></tr>'+
+        cd.summary.rows.map(function(r){return '<tr>'+(isMain()?'<td>'+esc(r[0])+'</td>':'')+'<td>'+esc(r[1])+'</td><td><b>'+fmtMoney(r[2])+'</b></td></tr>'}).join("")+
         '</table></div><p class="note">Grand total <b>'+fmtMoney(cd.summary.grand)+'</b> • saved by '+esc(cd.summary.by||"")+'</p>';
     }
     html+=inlineAiHtml("cash","e.g. show month totals / short only / excess only");
@@ -2399,9 +2401,18 @@ function voiceLangSelect(id){
 var schedAiResult="";
 function scheduleData(){return (state&&state.schedule&&typeof state.schedule==="object")?state.schedule:{rows:[],imageDataUrl:"",title:""}}
 function scheduleRows(){var s=scheduleData();return Array.isArray(s.rows)?s.rows:[]}
+function stripScheduleIdCols(rows){
+  if(!rows||!rows.length)return rows||[];
+  var head=rows[0].map(function(c){return String(c==null?"":c).trim().toLowerCase()});
+  var drop={};
+  head.forEach(function(h,i){if(/^(staff\s*)?(id|code|no\.?|number)$/.test(h)||/(staff|employee|cashier).*(id|code)/.test(h))drop[i]=true});
+  if(!Object.keys(drop).length)return rows;
+  return rows.map(function(r){return r.filter(function(c,i){return !drop[i]})});
+}
+function scheduleDisplayRows(){return stripScheduleIdCols(scheduleRows())}
 function renderSchedule(){
   var el=document.getElementById("view-schedule");if(!el||!state)return;
-  var sd=scheduleData(),rows=scheduleRows();
+  var sd=scheduleData(),rows=scheduleDisplayRows();
   var html='<div class="card"><h2>📅 Schedule'+(sd.title?" — "+esc(sd.title):"")+'</h2>';
   if(sd.imageDataUrl)html+='<img src="'+sd.imageDataUrl+'" alt="Schedule" style="max-width:100%;border:1px solid var(--line);border-radius:8px;margin-bottom:10px">';
   if(rows.length){
@@ -2427,7 +2438,7 @@ function renderSchedule(){
   }
   el.innerHTML=html;
 }
-function scheduleDraftPreview(title,imageDataUrl,rows){
+function scheduleDraftPreview(title,imageDataUrl,rows){rows=stripScheduleIdCols(rows||[]);
   var h='<h3 style="margin-top:0">📅 Verify Schedule — '+esc(title)+'</h3>';
   if(imageDataUrl)h+='<img src="'+imageDataUrl+'" alt="Schedule preview" style="max-width:100%;border:1px solid var(--line);border-radius:8px;margin-bottom:10px">';
   if(rows&&rows.length)h+='<div class="tblwrap"><table>'+rows.map(function(r,i){
@@ -2460,6 +2471,7 @@ function uploadSchedule(){
       if(cells.some(function(c){return c!==""}))rows.push(cells);
     })});
     if(!rows.length){msg("schedMsg","No schedule rows found in file.","alert");return}
+    rows=stripScheduleIdCols(rows);
     var img=scheduleData().imageDataUrl||"";
     aiDraft.schedule={title:title,imageDataUrl:img,rows:rows,previewHtml:scheduleDraftPreview(title,img,rows)};
     renderSchedule();
@@ -2492,11 +2504,11 @@ function runScheduleAi(){generateInlineAi("schedule")}
 function scheduleText(){
   var sd=scheduleData();
   return "📅 Schedule"+(sd.title?" — "+sd.title:"")+" ("+branchName()+")\n"+
-    scheduleRows().map(function(r){return r.join(" | ")}).join("\n");
+    scheduleDisplayRows().map(function(r){return r.join(" | ")}).join("\n");
 }
 function exportScheduleExcel(){
   if(!requireSupervisor())return;
-  var html="<table>"+scheduleRows().map(function(r,i){return "<tr>"+r.map(function(c){return i===0?"<th>"+esc(c)+"</th>":"<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table>";
+  var html="<table>"+scheduleDisplayRows().map(function(r,i){return "<tr>"+r.map(function(c){return i===0?"<th>"+esc(c)+"</th>":"<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table>";
   downloadBlob(html,"application/vnd.ms-excel","schedule-"+branchName().replace(/[^A-Za-z0-9]+/g,"-")+".xls");
 }
 function exportSchedulePDF(){
@@ -2507,13 +2519,13 @@ function exportSchedulePDF(){
   w.document.write("<html><head><title>Schedule</title><style>body{font-family:Arial;padding:20px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:7px;text-align:left}th{background:#123a7a;color:#fff}</style></head><body>"+
     "<h2>📅 Schedule"+(sd.title?" — "+esc(sd.title):"")+" ("+esc(branchName())+")</h2>"+
     (sd.imageDataUrl?'<img src="'+sd.imageDataUrl+'" style="max-width:100%">':"")+
-    "<table>"+scheduleRows().map(function(r,i){return "<tr>"+r.map(function(c){return i===0?"<th>"+esc(c)+"</th>":"<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table>"+
+    "<table>"+scheduleDisplayRows().map(function(r,i){return "<tr>"+r.map(function(c){return i===0?"<th>"+esc(c)+"</th>":"<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table>"+
     "<scr"+"ipt>window.onload=function(){window.print()}<\/scr"+"ipt></body></html>");
   w.document.close();
 }
 function exportScheduleJPG(){
   if(!requireSupervisor())return;
-  var rows=scheduleRows();if(!rows.length){alert("No schedule table to export as image.");return}
+  var rows=scheduleDisplayRows();if(!rows.length){alert("No schedule table to export as image.");return}
   var cols=Math.max.apply(null,rows.map(function(r){return r.length}));
   var colW=220,rowH=34,W=Math.max(640,cols*colW+20),H=rows.length*rowH+70;
   var cv=document.createElement("canvas");cv.width=W;cv.height=H;
