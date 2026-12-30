@@ -5579,6 +5579,13 @@ function schedCellLabel(v){
 function scheduleShowTiming(){return !!(state&&state.settings&&state.settings.scheduleShowTiming===true)}
 function schedDisplayLabel(v){
   var t=String(v==null?"":v).trim();
+  /* Never mention the same status twice in one cell: "Week Off Week Off",
+     "Week Off / OFF", "Pending Off Pending Off" etc. collapse to one. */
+  t=t.replace(/\b(week\s*off)(?:\s*[\/|,\-]\s*|\s+)(?:week\s*off|off)\b/gi,"Week Off")
+     .replace(/\b(pending\s*off)(?:\s*[\/|,\-]\s*|\s+)pending\s*off\b/gi,"Pending Off")
+     .replace(/\b(sick\s*leave)(?:\s*[\/|,\-]\s*|\s+)sick\s*leave\b/gi,"Sick Leave")
+     .replace(/\b(annual\s*leave)(?:\s*[\/|,\-]\s*|\s+)annual\s*leave\b/gi,"Annual Leave")
+     .replace(/\b(duty)(?:\s*[\/|,\-]\s*|\s+)duty\b/gi,"Duty");
   if(scheduleShowTiming())return t||"Duty";
   var st=schedStatus(t);
   if(st==="duty")return "Duty";
@@ -5730,7 +5737,7 @@ function scheduleNavHtml(){
     '<input type="date" aria-label="Schedule date" value="'+esc(calDateKey(d))+'" onchange="setSchedViewDate(this.value)">'+
     '</div><div style="text-align:center;font-weight:800;font-size:21px;margin:8px 0">'+esc(label)+'</div>';
 }
-var SCHED_STATUS_LABEL={duty:"Working",off:"Week Off / OFF",pending:"Pending Off",sick:"Sick Leave / Absent",vacation:"Vacation",annual:"Annual Off"};
+var SCHED_STATUS_LABEL={duty:"Working",off:"Week Off",pending:"Pending Off",sick:"Sick Leave / Absent",vacation:"Vacation",annual:"Annual Off"};
 function scheduleDayListHtml(dateObj,rangeFrom,rangeTo,opts){opts=opts||{};
   var vd=dateObj?new Date(dateObj.getFullYear(),dateObj.getMonth(),dateObj.getDate()):schedViewDateObj();
   var idx=(vd.getDay()+6)%7,col=idx+2,lastSec=null;
@@ -8030,7 +8037,7 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
     });
   }
   setInterval(tickClock,1000);
-  var lastRows=[],lastOrder=[],lastActs=[];
+  var lastRows=[],lastOrder=[],lastActs=[],lastLabels=[];
   window.homeActivityWho=function(kind,idx,actId){
     var key=(idx==null||idx<0)?null:lastOrder[idx];
     var act=lastActs.filter(function(a){return a.id===actId})[0]||{id:"break",name:"Break",icon:"☕"};
@@ -8062,10 +8069,10 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
     var key=(idx==null||idx<0)?null:lastOrder[idx];
     var list=lastRows.filter(function(r){
       return r.status.key===statusKey&&(!key||r.canon.key===key)});
-    var label=list.length?list[0].status.label:
+    var label=statusKey==="duty"?"On Duty":list.length?list[0].status.label:
       {duty:"On Duty",off:"Week Off",pending:"Pending Off",sick:"Sick Leave",absent:"Absent",extra:"Extra Offs / Leaves"}[statusKey]||statusKey;
-    var secLabel=key?list.length&&list[0].canon.label:"";
-    var title=label+(secLabel?" — "+secLabel:"")+" ("+list.length+")";
+    var secLabel=key?(lastLabels[idx]||(list.length?list[0].canon.label:"")):"";
+    var title=(secLabel?secLabel+" — ":"")+label+" ("+list.length+")";
     var body=list.length?'<div class="tblwrap"><table class="home-compact"><tr><th>Name</th><th>Section</th><th>Today</th></tr>'+
       list.map(function(r){
         var note=r.open?"☕ On Break "+fmtTime(r.open.outAt):r.done.length?"✅ Break Complete":"";
@@ -8163,6 +8170,7 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
     });
     order.sort(function(a,b){return groups[a].order-groups[b].order||groups[a].label.localeCompare(groups[b].label)});
     lastRows=rows;lastOrder=order.slice();lastActs=activityTypes();
+    lastLabels=order.map(function(k){return groups[k].label});
     /* Top options appear ONLY after someone in that section takes that
        activity (Break / Prayer / Other / Washroom / custom). */
     var countCards=order.map(function(k,i){var g=groups[k],btns="";
@@ -8171,7 +8179,7 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
         if(c.on)btns+='<button type="button" class="home-count-btn" onclick="homeActivityWho(\'on\','+i+',\''+esc(a.id)+'\')">'+esc(a.icon||"📌")+" On "+esc(a.name)+" "+c.on+"</button>";
         if(c.done)btns+='<button type="button" class="home-count-btn" onclick="homeActivityWho(\'done\','+i+',\''+esc(a.id)+'\')">✅ '+esc(a.name)+" Complete "+c.done+"</button>";
       });
-      return '<div class="spec-count home-sec-card"><div class="home-sec-title">'+esc(g.label)+' — <button type="button" onclick="homeStatusWho(\'duty\','+i+')">'+g.onDuty+' on duty</button></div>'+
+      return '<div class="spec-count home-sec-card"><div class="home-sec-title"><button type="button" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+i+')">'+esc(g.label)+' — '+g.onDuty+' on duty</button></div>'+
         (btns?'<div class="home-sec-actions">'+btns+'</div>':"")+'</div>';
     }).join("");
 
@@ -8190,6 +8198,7 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
         else if(x.done.length)notes.push("✅ "+esc(a.name));
       });
       if(r.status.key!=="duty")notes.unshift(esc(r.status.label));
+      notes=notes.filter(function(n,i){return notes.indexOf(n)===i});
       return notes.length?"<small>"+notes.join(" • ")+"</small>":"";
     }
     var schedHtml="";
@@ -8197,11 +8206,12 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       var g=groups[k],inGroup=rows.filter(function(r){return r.canon.key===k});
       if(!inGroup.length)return;
       var secIdx=order.indexOf(k);
-      schedHtml+='<div class="home-sched-sec"><div class="home-sched-head">'+esc(g.label)+' — <button type="button" class="home-who-btn" onclick="homeStatusWho(\'duty\','+secIdx+')">'+g.onDuty+" on duty</button></div>"+
+      schedHtml+='<div class="home-sched-sec"><div class="home-sched-head"><button type="button" class="home-who-btn" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+secIdx+')">'+esc(g.label)+' — '+g.onDuty+" on duty</button></div>"+
         '<div class="home-chips">'+inGroup.map(function(r){
           var cls=r.over?"over":r.open?"onbreak":r.status.key;
-          var tip=r.cell?schedDisplayLabel(r.cell):r.status.label;
-          return '<span class="home-chip '+cls+'" title="'+esc(tip)+'"><b>'+esc(r.staff.name)+"</b>"+chipNote(r)+"</span>";
+          var tip=r.cell?schedDisplayLabel(r.cell):"";
+          if(tip===r.status.label||tip==="Duty")tip="";
+          return '<span class="home-chip '+cls+'"'+(tip?' title="'+esc(tip)+'"':"")+'><b>'+esc(r.staff.name)+"</b>"+chipNote(r)+"</span>";
         }).join("")+"</div></div>";
     });
     if(!rows.length)schedHtml='<p class="empty">No staff found for this branch.</p>';
