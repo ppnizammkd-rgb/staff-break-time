@@ -8247,8 +8247,10 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
 /* PUBLIC_UPDATES_V2 — Logged-out (Public) sees ONLY:
    Home (today's schedule, who is on break now, over updates,
    performance updated today), Schedule (today, view only),
-   Updates (current break/other, Over Break/Washroom/Other updates and
-   Performance updates, with From–To date-range select for both),
+   Updates (current break/other, daily Duty/Week Off/Sick/Absent updates,
+   Over Break/Washroom/Other updates and Performance updates — From–To
+   date select plus Staff ID/name search, Section and status filters;
+   no Total Duty/Week Off totals table),
    Performance (updated staff only, same date-range select).
    Cash Card (single staff, own ID), Admin Login and Install App stay
    as separate options in More. Time / Scheduling tools, Reports,
@@ -8261,7 +8263,7 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       prevRenderAll=renderAll,prevRenderMenu=renderMenu,
       prevUpdateAuthUI=updateAuthUI;
   function isPublic(){return !me}
-  var updFrom="",updTo="";
+  var updFrom="",updTo="",updSearch="",updSection="",updStatus="";
   function monthStartKey(){var n=new Date();return calDateKey(new Date(n.getFullYear(),n.getMonth(),1))}
   function range(){if(!updFrom)updFrom=monthStartKey();if(!updTo)updTo=dutyTodayKey();return{from:updFrom,to:updTo}}
   function validRange(r){
@@ -8274,13 +8276,48 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
     var f=document.getElementById(which==="perf"?"pubPerfFrom":"pubUpdFrom");
     var t=document.getElementById(which==="perf"?"pubPerfTo":"pubUpdTo");
     updFrom=f?f.value:"";updTo=t?t.value:"";
+    if(which!=="perf"){
+      var q=document.getElementById("pubUpdSearch"),
+          sec=document.getElementById("pubUpdSection"),
+          st=document.getElementById("pubUpdStatus");
+      updSearch=q?q.value.trim():"";
+      updSection=sec?sec.value:"";
+      updStatus=st?st.value:"";
+    }
     if(which==="perf")renderPerformance();else renderDashboard();
   };
+  window.publicUpdatesClear=function(){
+    updSearch="";updSection="";updStatus="";renderDashboard();
+  };
+  /* Staff ID is searchable here (user asked), but never displayed. */
+  function matchStaff(st){
+    if(updSection&&st.sectionId!==updSection)return false;
+    var q=updSearch.trim().toLowerCase();
+    if(!q)return true;
+    return String(st.name||"").toLowerCase().indexOf(q)>=0||
+      String(st.staffId||"").trim().toLowerCase().indexOf(q)>=0;
+  }
   function rangeForm(which){
     var r=range(),p=which==="perf"?"pubPerf":"pubUpd";
-    return '<div class="pub-range"><div><label>From date</label><input id="'+p+'From" type="date" value="'+esc(r.from)+'"></div>'+
-      '<div><label>To date</label><input id="'+p+'To" type="date" value="'+esc(r.to)+'"></div>'+
-      '<button class="btn" onclick="publicRangeSearch(\''+which+'\')">Show</button></div>';
+    var html='<div class="pub-range"><div><label>From date</label><input id="'+p+'From" type="date" value="'+esc(r.from)+'"></div>'+
+      '<div><label>To date</label><input id="'+p+'To" type="date" value="'+esc(r.to)+'"></div>';
+    if(which!=="perf"){
+      var secs=[];try{secs=branchSections()}catch(e){secs=state.sections||[]}
+      html+='<div><label>Staff ID / Name</label><input id="pubUpdSearch" type="search" placeholder="🔎 Staff ID or name" value="'+esc(updSearch)+'"></div>'+
+        '<div><label>Section</label><select id="pubUpdSection"><option value="">All sections</option>'+
+        secs.map(function(sec){
+          return '<option value="'+esc(sec.id)+'"'+(updSection===sec.id?" selected":"")+'>'+esc(sec.name)+'</option>';
+        }).join("")+'</select></div>'+
+        '<div><label>Status</label><select id="pubUpdStatus">'+
+        [["","All status"],["duty","Duty"],["off","Week Off"],["sick","Sick Leave"],["absent","Absent"]]
+          .map(function(o){
+            return '<option value="'+o[0]+'"'+(updStatus===o[0]?" selected":"")+'>'+o[1]+'</option>';
+          }).join("")+'</select></div>';
+    }
+    html+='<button class="btn" onclick="publicRangeSearch(\''+which+'\')">Show</button>';
+    if(which!=="perf"&&(updSearch||updSection||updStatus))
+      html+='<button class="btn ghost" onclick="publicUpdatesClear()">Clear filters</button>';
+    return html+'</div>';
   }
 
   /* ---------- current break / other + over updates ---------- */
@@ -8311,13 +8348,14 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
   /* Over = one staff, one activity, one duty date: total used that day
      is more than that day's limit (Break / Prayer / Washroom / Other /
      any custom activity type). */
-  function overRows(from,to){
+  function overRows(from,to,useFilters){
     var groups={};
     (state.movements||[]).forEach(function(m){
       var dk=movementDutyDate(m);
       if(dk<from||dk>to)return;
       var st=staffById(m.staffId);
       if(!st||!inCurrentBranch(st))return;
+      if(useFilters&&!matchStaff(st))return;
       var key=dk+"|"+m.staffId+"|"+m.type;
       if(!groups[key])groups[key]={date:dk,staff:st,type:m.type,sessions:[],total:0};
       var end=m.inAt?new Date(m.inAt):new Date();
@@ -8334,8 +8372,8 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       .filter(function(g){return g.extra>0})
       .sort(function(a,b){return b.date.localeCompare(a.date)||b.extra-a.extra});
   }
-  function overHtml(from,to,heading,emptyNote){
-    var rows=overRows(from,to);
+  function overHtml(from,to,heading,emptyNote,useFilters){
+    var rows=overRows(from,to,useFilters);
     if(!rows.length)return emptyNote?'<h3>'+heading+'</h3><p class="note">'+emptyNote+'</p>':"";
     var shown=rows.slice(0,200);
     return '<h3>'+heading+' ('+rows.length+')</h3>'+
@@ -8354,7 +8392,7 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
   }
 
   /* ---------- performance updates in a date range ---------- */
-  function perfRows(from,to){
+  function perfRows(from,to,useFilters){
     var pf;try{pf=perfData()}catch(e){return[]}
     var map={};
     function add(e,downloads){
@@ -8363,6 +8401,7 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       if(d<from||d>to)return;
       var st=staffById(e.staffId);
       if(!st||!inCurrentBranch(st))return;
+      if(useFilters&&!matchStaff(st))return;
       if(!map[st.id])map[st.id]={staff:st,downloads:0,updates:0,latest:d};
       map[st.id].downloads+=Number(downloads)||0;
       map[st.id].updates++;
@@ -8375,8 +8414,8 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       .sort(function(a,b){return b.downloads-a.downloads||b.updates-a.updates||
         String(a.staff.name).localeCompare(String(b.staff.name))});
   }
-  function perfHtml(from,to,heading,emptyNote){
-    var rows=perfRows(from,to);
+  function perfHtml(from,to,heading,emptyNote,useFilters){
+    var rows=perfRows(from,to,useFilters);
     if(!rows.length)return emptyNote?'<h3>'+heading+'</h3><p class="note">'+emptyNote+'</p>':"";
     var maxUpd=Math.max.apply(null,rows.map(function(r){return r.updates}));
     return '<h3>'+heading+' ('+rows.length+')</h3>'+
@@ -8394,18 +8433,79 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       }).join("")+'</table></div>';
   }
 
+  /* ---------- daily Duty / Week Off / Sick / Absent updates ----------
+     One row per staff per day in the selected dates. No totals. */
+  function dailyRows(from,to){
+    var rows=[],gridCache={},staff=activeStaff().filter(matchStaff);
+    var start=new Date(from+"T12:00:00"),end=new Date(to+"T12:00:00");
+    for(var d=new Date(end);d>=start;d.setDate(d.getDate()-1)){
+      var dk=calDateKey(d),col=((d.getDay()+6)%7)+2;
+      var wk="";try{wk=schedWeekKeyForDate(d)}catch(e){wk=dk}
+      if(!(wk in gridCache)){
+        var disp=null;try{disp=scheduleDisplayGridForDate(new Date(d))}catch(e){}
+        gridCache[wk]=disp?disp.grid:null;
+      }
+      var grid=gridCache[wk],dutyIds=null;
+      staff.forEach(function(st){
+        var status=null,mark=null;
+        try{mark=dutyStatusMarkFor(st.id,dk)}catch(e){}
+        if(mark&&mark.status){
+          var label=dutyStatusLabel(mark.status);
+          if(label==="Duty")status={key:"duty",label:"Duty"};
+          else if(label==="Week Off")status={key:"off",label:"Week Off"};
+          else if(label==="Sick Leave")status={key:"sick",label:"Sick Leave"};
+          else if(label==="Absent")status={key:"absent",label:"Absent"};
+        }else if(grid){
+          var row=scheduleRowForStaff(grid,st);
+          if(!row)return;
+          var cell=String(row[col]==null?"":row[col]),sk=schedStatus(cell);
+          if(sk==="duty")status={key:"duty",label:"Duty"};
+          else if(sk==="off")status={key:"off",label:"Week Off"};
+          else if(sk==="sick")status=/absent/i.test(cell)
+            ?{key:"absent",label:"Absent"}:{key:"sick",label:"Sick Leave"};
+        }else{
+          if(!dutyIds){dutyIds={};try{dutyStaffList(dk).forEach(function(x){dutyIds[x.id]=true})}catch(e){}}
+          status=dutyIds[st.id]?{key:"duty",label:"Duty"}:{key:"off",label:"Week Off"};
+        }
+        if(!status)return;
+        if(updStatus&&status.key!==updStatus)return;
+        rows.push({date:dk,day:SCHED_DAY_FULL[(d.getDay()+6)%7],staff:st,
+          section:sectionOf(st).name,status:status});
+      });
+    }
+    return rows.sort(function(a,b){
+      return b.date.localeCompare(a.date)||
+        String(a.section).localeCompare(String(b.section))||
+        String(a.staff.name).localeCompare(String(b.staff.name))});
+  }
+  function dailyHtml(from,to){
+    var rows=dailyRows(from,to);
+    if(!rows.length)
+      return '<h3>📅 Daily Updates</h3><p class="note">No daily updates for the selected dates / filters.</p>';
+    var shown=rows.slice(0,300);
+    return '<h3>📅 Daily Updates ('+rows.length+')</h3>'+
+      '<div class="tblwrap"><table class="home-compact"><tr><th>Date</th><th>Name</th><th>Section</th><th>Status</th></tr>'+
+      shown.map(function(r){
+        return '<tr><td>'+esc(fmtDutyDateKey(r.date))+'<br><span class="meta">'+esc(r.day)+'</span></td>'+
+          '<td><b>'+esc(r.staff.name)+'</b></td><td>'+esc(r.section)+'</td>'+
+          '<td><span class="spec-label spec-'+r.status.key+'">'+esc(r.status.label)+'</span></td></tr>';
+      }).join("")+'</table></div>'+
+      (rows.length>shown.length?'<p class="note">Showing latest '+shown.length+' of '+rows.length+' daily updates. Select shorter dates or a filter to see the rest.</p>':"");
+  }
+
   /* ---------- Updates view (replaces Time for Public) ---------- */
   function updatesHtml(){
     var r=range(),err=validRange(r),dk=dutyTodayKey();
     return '<div class="card"><h2>🔔 Updates</h2>'+
       currentOnHtml()+
       overHtml(dk,dk,"🔴 Over Updates — Today","")+
-      '<h3 style="margin-top:16px">📅 Select dates — Over &amp; Performance updates</h3>'+
+      '<h3 style="margin-top:16px">📅 Select dates &amp; filters — Daily, Over &amp; Performance updates</h3>'+
       rangeForm("upd")+
       (err?'<p class="note">'+esc(err)+'</p>'
         :'<p class="note"><b>'+esc(fmtDutyDateKey(r.from))+' – '+esc(fmtDutyDateKey(r.to))+'</b></p>'+
-          overHtml(r.from,r.to,"🔴 Over Updates","No over break / washroom / other updates in the selected dates.")+
-          perfHtml(r.from,r.to,"🏆 Performance Updates","No performance updates in the selected dates."))+
+          dailyHtml(r.from,r.to)+
+          overHtml(r.from,r.to,"🔴 Over Updates","No over break / washroom / other updates in the selected dates.",true)+
+          perfHtml(r.from,r.to,"🏆 Performance Updates","No performance updates in the selected dates.",true))+
       '</div>';
   }
   window.publicUpdatesGo=function(){showSection("time");window.scrollTo({top:0,behavior:"smooth"})};
