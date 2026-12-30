@@ -2412,81 +2412,204 @@ function voiceErrorMsg(err){
   if(err==="aborted")return "🎙️ Voice stop aayi. Veendum try cheyyu, allenkil type cheyyu.\nVoice stopped. Try again, or type.";
   return "🎙️ Voice work cheythilla ("+err+"). Veendum try cheyyu, allenkil type cheyyu / keyboard mic use cheyyu.\nVoice did not work ("+err+"). Try again, type, or use keyboard dictation."+ios;
 }
+var activeVoiceSession=null;
+function voiceCleanText(t){
+  t=String(t||"").replace(/\s+/g," ").trim();
+  t=t.replace(/\s+([.,!?;:%)\]])/g,"$1");
+  t=t.replace(/([(\[])\s+/g,"$1");
+  t=t.replace(/([.!?;:])(?=[^\s\d])/g,"$1 ");
+  t=t.replace(/,(?=[^\s\d])/g,", ");
+  return t.trim();
+}
+function voiceJoinText(a,b){
+  a=voiceCleanText(a);b=voiceCleanText(b);
+  if(!a)return b;if(!b)return a;
+  if(/^[.,!?;:%\)\]]/.test(b))return voiceCleanText(a+b);
+  return voiceCleanText(a+" "+b);
+}
 function startVoice(inputId,langId,after,btn){
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   var input=document.getElementById(inputId);
-  if(activeVoiceRec){try{activeVoiceRec.stop()}catch(e){} return}
+  /* Toggle: tapping the button while listening stops the session. */
+  if(activeVoiceSession){activeVoiceSession.stop(true);return}
   if(!window.isSecureContext){voiceMsg(input,"🎙️ Voice-inu secure (https) link venam. Type cheyyu.\nVoice needs a secure https page. Please type.","#b91c1c");return}
   if(!SR){voiceMsg(input,voiceUnavailableMsg(),"#b91c1c");if(input)input.focus();return}
   var langEl=langId?document.getElementById(langId):null;
-  var lang=langEl?langEl.value:"ml-IN";
-  var oldPlaceholder=input?input.placeholder:"";
-  var oldBtn=btn?btn.textContent:"";
-  function setListening(on){
-    if(btn){btn.textContent=on?"🔴 Listening... tap to stop":oldBtn;btn.disabled=false}
-    if(input)input.placeholder=on?"🎙️ Listening... speak now / ippol parayu":oldPlaceholder;
+  var lang=(langEl&&langEl.value)?langEl.value:"ml-IN";
+  var session={
+    input:input,btn:btn,after:after,lang:lang,
+    baseText:input?voiceCleanText(input.value):"",
+    committed:"",interim:"",wantStop:false,finished:false,
+    rec:null,restartTimer:null,deadlineTimer:null,
+    deadline:Date.now()+60000,restarts:0,networkErrors:0,
+    retriedEnglish:false,lastFinal:"",lastFinalAt:0,restartedAt:0,
+    oldPlaceholder:input?input.placeholder:"",
+    oldBtn:btn?btn.textContent:"🎙️ Voice"
+  };
+  activeVoiceSession=session;
+  function renderInput(){
+    if(!input)return;
+    var spoken=voiceJoinText(session.committed,session.interim);
+    input.value=voiceJoinText(session.baseText,spoken);
+    input.dispatchEvent(new Event("input",{bubbles:true}));
   }
-  function run(useLang,isRetry){
+  function setListening(on){
+    if(btn){btn.textContent=on?"⏹️ Stop voice":"🎙️ Voice";btn.disabled=false}
+    if(input)input.placeholder=on?"🎙️ Listening... speak now / ippol parayu":session.oldPlaceholder;
+  }
+  session.finish=function(reason){
+    if(session.finished)return;
+    session.finished=true;session.wantStop=true;
+    if(session.restartTimer)clearTimeout(session.restartTimer);
+    if(session.deadlineTimer)clearTimeout(session.deadlineTimer);
+    /* Keep words already heard (incl. live interim) when user/max-time stops. */
+    if(reason==="user"||reason==="maxtime"){
+      if(session.interim){session.committed=voiceJoinText(session.committed,session.interim);session.interim="";}
+      renderInput();
+    }else{
+      session.interim="";renderInput();
+    }
+    if(activeVoiceSession===session)activeVoiceSession=null;
+    activeVoiceRec=null;
+    setListening(false);
+    if(reason==="maxtime")voiceMsg(input,"⏱️ 60 seconds kazhinju, voice stop aayi. Text check cheythu Generate click cheyyu.\nVoice stopped at 60 seconds. Check the text, then tap Generate.","#555");
+    else if(reason==="user"&&session.committed)voiceMsg(input,"✅ Kettu: "+session.committed,"#15803d");
+    else if(reason==="user")voiceMsg(input,"🎙️ Voice stop aayi. Veendum try cheyyu, allenkil type cheyyu.","#555");
+    if(input)input.focus();
+    if(after&&session.committed)after(session.committed);
+  };
+  session.stop=function(byUser){
+    session.wantStop=true;
+    if(session.restartTimer)clearTimeout(session.restartTimer);
+    var rec=session.rec;
+    if(rec){try{rec.stop()}catch(e){}}
+    /* Finish now; a late onresult/onend from this rec is ignored. */
+    session.finish(byUser?"user":"maxtime");
+  };
+  function armDeadline(){
+    if(session.deadlineTimer||session.finished)return;
+    session.deadline=Date.now()+60000;
+    session.deadlineTimer=setTimeout(function(){
+      if(session.finished)return;
+      var rec=session.rec;session.wantStop=true;
+      if(rec){try{rec.stop()}catch(e){}}
+      session.finish("maxtime");
+    },60000);
+  }
+  function run(useLang){
+    if(session.finished||session.wantStop)return;
+    if(Date.now()>=session.deadline){session.finish("maxtime");return}
     var rec;
-    try{rec=new SR()}catch(e){voiceMsg(input,voiceUnavailableMsg(),"#b91c1c");return}
-    activeVoiceRec=rec;
-    rec.lang=useLang;rec.continuous=false;rec.interimResults=true;rec.maxAlternatives=1;
-    var gotFinal=false,failed=false;
-    rec.onstart=function(){setListening(true);voiceMsg(input,"🎙️ Listening... ippol parayu ("+useLang+")","#b91c1c")};
+    try{rec=new SR()}catch(e){voiceMsg(input,voiceUnavailableMsg(),"#b91c1c");session.finish("error");return}
+    armDeadline();
+    session.rec=rec;activeVoiceRec=rec;
+    session.lang=useLang;
+    rec.lang=useLang;              /* exact selector language: ml-IN / en-IN / ar-SA / hi-IN / ur-PK / ta-IN / kn-IN / te-IN */
+    rec.continuous=true;
+    rec.interimResults=true;
+    rec.maxAlternatives=1;
+    var processedFinals=0,restartOnEnd=false,fatal=false;
+    rec.onstart=function(){
+      setListening(true);
+      voiceMsg(input,"🎙️ Listening ("+useLang+")... paranjittu Stop click cheyyu","#b91c1c");
+    };
     rec.onresult=function(e){
-      var interim="",finalText="";
-      for(var i=e.resultIndex;i<e.results.length;i++){
-        if(e.results[i].isFinal)finalText+=e.results[i][0].transcript;
-        else interim+=e.results[i][0].transcript;
+      if(session.finished)return;
+      var interimParts=[],finalIndex=0;
+      for(var i=0;i<e.results.length;i++){
+        var res=e.results[i],txt=res[0]?res[0].transcript:"";
+        if(res.isFinal){
+          finalIndex++;
+          if(finalIndex>processedFinals){
+            var clean=voiceCleanText(txt);
+            /* Guard against a restarted recognizer re-emitting the last phrase. */
+            var dup=clean&&clean===session.lastFinal&&(Date.now()-session.restartedAt<1500)&&(Date.now()-session.lastFinalAt<4000);
+            if(clean&&!dup){
+              session.committed=voiceJoinText(session.committed,clean);
+              session.lastFinal=clean;session.lastFinalAt=Date.now();
+            }
+          }
+        }else if(txt){
+          interimParts.push(txt);
+        }
       }
-      if(interim)voiceMsg(input,"🎙️ "+interim,"#555");
-      if(finalText){
-        gotFinal=true;
-        if(input){input.value=(input.value?input.value.replace(/\s+$/,"")+" ":"")+finalText.trim();
-          input.dispatchEvent(new Event("input",{bubbles:true}));input.focus();}
-        voiceMsg(input,"✅ Kettu: "+finalText.trim(),"#15803d");
-        if(after)after(finalText.trim());
-      }
+      processedFinals=Math.max(processedFinals,finalIndex);
+      session.interim=voiceCleanText(interimParts.join(" "));
+      renderInput();
+      if(session.interim)voiceMsg(input,"🎙️ "+session.interim,"#555");
+      else if(session.committed)voiceMsg(input,"🎙️ Listening... "+session.committed,"#555");
     };
     rec.onerror=function(e){
-      failed=true;
+      if(session.finished)return;
       var err=e&&e.error?e.error:"unknown";
-      /* Language/service blocked: one retry in English before giving up */
-      if(!isRetry&&useLang!=="en-US"&&(err==="language-not-supported"||err==="service-not-allowed")){
-        activeVoiceRec=null;setListening(false);
-        voiceMsg(input,"🎙️ "+useLang+" voice kittiyilla, English-il try cheyyunnu...","#555");
-        setTimeout(function(){run("en-US",true)},350);
+      if(err==="no-speech"||err==="aborted"){
+        /* Browsers stop after a pause: auto-restart until Stop / 60s. */
+        restartOnEnd=true;return;
+      }
+      if(err==="network"&&session.networkErrors<3){
+        session.networkErrors++;restartOnEnd=true;return;
+      }
+      if(err==="language-not-supported"&&!session.retriedEnglish&&useLang!=="en-US"){
+        /* Only language-not-supported may fall back to English. */
+        session.retriedEnglish=true;restartOnEnd=true;
+        session.lang="en-US";
+        voiceMsg(input,"🎙️ "+useLang+" voice support illa, English-il try cheyyunnu...","#555");
         return;
       }
+      fatal=true;
       voiceMsg(input,voiceErrorMsg(err),"#b91c1c");
     };
     rec.onend=function(){
+      if(session.finished)return;
+      if(session.rec===rec)session.rec=null;
       if(activeVoiceRec===rec)activeVoiceRec=null;
-      setListening(false);
-      if(!gotFinal&&!failed)voiceMsg(input,"🎙️ Voice ninnu. Veendum try cheyyu, allenkil type cheyyu.","#555");
+      if(fatal){session.finish("error");return}
+      if(session.wantStop){session.finish("user");return}
+      if(Date.now()>=session.deadline){session.finish("maxtime");return}
+      /* continuous recognizers still end on pauses (esp. mobile): restart. */
+      if(session.restarts>=40){session.finish("maxtime");return}
+      session.restarts++;
+      setListening(true);
+      session.restartTimer=setTimeout(function(){
+        session.restartedAt=Date.now();
+        run(session.lang);
+      },restartOnEnd?450:250);
     };
     try{rec.start()}catch(e){
-      activeVoiceRec=null;setListening(false);
-      voiceMsg(input,voiceErrorMsg("service-not-allowed"),"#b91c1c");
+      if(session.finished)return;
+      /* start() can throw if previous rec has not fully ended: retry once. */
+      session.restartTimer=setTimeout(function(){
+        if(!session.finished&&!session.wantStop)run(session.lang);
+      },500);
     }
   }
+  setListening(true);
   /* Ask microphone permission first (where supported) so the browser
      permission prompt appears and 'service not allowed' is less likely. */
   if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
     voiceMsg(input,"🎙️ Microphone permission chodikkunnu... Allow click cheyyu","#555");
     navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
       stream.getTracks().forEach(function(t){t.stop()});
-      run(lang,false);
+      if(!session.finished&&!session.wantStop)run(lang);
     }).catch(function(){
+      if(session.finished)return;
       voiceMsg(input,voiceErrorMsg("not-allowed"),"#b91c1c");
-      if(input)input.focus();
+      session.finish("error");
     });
   }else{
-    run(lang,false);
+    run(lang);
   }
 }
 function voiceLangSelect(id){
-  return '<select id="'+id+'" style="width:auto"><option value="ml-IN">മലയാളം</option><option value="en-IN">English</option><option value="ar-SA">العربية</option></select>';
+  return '<select id="'+id+'" style="width:auto" aria-label="Voice language">'+
+    '<option value="ml-IN">മലയാളം</option>'+
+    '<option value="en-IN">English</option>'+
+    '<option value="ar-SA">العربية</option>'+
+    '<option value="hi-IN">हिन्दी</option>'+
+    '<option value="ur-PK">اردو</option>'+
+    '<option value="ta-IN">தமிழ்</option>'+
+    '<option value="kn-IN">ಕನ್ನಡ</option>'+
+    '<option value="te-IN">తెలుగు</option></select>';
 }
 /* ---- Schedule ---- */
 var schedAiResult="";
