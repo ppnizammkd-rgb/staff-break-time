@@ -1,5 +1,10 @@
-/* Staff Hub service worker — bump CACHE on every release to force update */
-var CACHE = 'staff-hub-v68';
+/* Staff Hub service worker — bump CACHE on every release to force update.
+   v73 fast load: stale-while-revalidate. The cached page is served
+   instantly (no network wait, no blank screen); a fresh copy is fetched
+   in the background and used on the next open. A version bump still
+   forces an update: install precaches the new shell with no-store,
+   skipWaiting + clients.claim activate it, and the page reloads once. */
+var CACHE = 'staff-hub-v73';
 var SHELL = ['./', './index.html', './manifest.json', './icon.svg'];
 self.addEventListener('install', function (e) {
   e.waitUntil(
@@ -20,6 +25,19 @@ self.addEventListener('activate', function (e) {
     return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
+function staleWhileRevalidate(e, cacheKey) {
+  var network = fetch(e.request, { cache: 'no-store' }).then(function (res) {
+    if (res && res.ok) {
+      var copy = res.clone();
+      caches.open(CACHE).then(function (c) { c.put(cacheKey || e.request, copy); });
+    }
+    return res;
+  });
+  e.waitUntil(network.catch(function () {}));
+  return caches.match(cacheKey || e.request, { ignoreSearch: true }).then(function (hit) {
+    return hit || network;
+  });
+}
 self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
   if (url.hostname.indexOf('supabase.co') !== -1) return;
@@ -27,27 +45,27 @@ self.addEventListener('fetch', function (e) {
   var isPage = e.request.mode === 'navigate' ||
     url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
   if (isPage) {
-    /* Network-first for index: always fresh, cache only as offline fallback */
-    e.respondWith(
-      fetch(e.request, { cache: 'no-store' }).then(function (res) {
-        var copy = res.clone();
-        caches.open(CACHE).then(function (c) { c.put('./index.html', copy); });
-        return res;
-      }).catch(function () {
-        return caches.match('./index.html').then(function (hit) {
-          return hit || caches.match(e.request, { ignoreSearch: true });
-        });
-      })
-    );
+    /* Instant paint from cache; fresh page fetched in background. */
+    e.respondWith(staleWhileRevalidate(e, './index.html'));
     return;
   }
   if (url.origin === self.location.origin) {
+    e.respondWith(staleWhileRevalidate(e));
+    return;
+  }
+  if (url.hostname === 'cdnjs.cloudflare.com') {
+    /* Lazy-loaded SheetJS: cache-first so repeat Excel uploads are fast. */
     e.respondWith(
-      fetch(e.request, { cache: 'no-store' }).then(function (res) {
-        var copy = res.clone();
-        caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
-        return res;
-      }).catch(function () { return caches.match(e.request, { ignoreSearch: true }); })
+      caches.match(e.request).then(function (hit) {
+        if (hit) return hit;
+        return fetch(e.request).then(function (res) {
+          if (res && res.ok) {
+            var copy = res.clone();
+            caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
+          }
+          return res;
+        });
+      })
     );
   }
 });

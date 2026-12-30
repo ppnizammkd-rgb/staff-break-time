@@ -10,7 +10,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Staff Hub">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link rel="preconnect" href="https://kcqaprumroraurbobxyy.supabase.co" crossorigin>
+<link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
+<!-- XLSX (SheetJS) is lazy-loaded on first Excel upload only: see ensureXlsx() -->
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#f4f6f8;--card:#fff;--ink:#1c2733;--muted:#6b7885;--accent:#1d4e89;--accent2:#3d6ea5;--accent3:#8496a9;--red:#c62828;--line:#e2e7ec;--break:#d96c00;--breakbg:#fff3e6;--prayer:#0f766e;--prayerbg:#e6f4f1;--other:#7c3aed;--otherbg:#f1eafd;--done:#15803d}
@@ -271,9 +273,19 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
 .has-cardtools.minimized>*:not(.cardtools){display:none!important}
 #modalBox>.cardtools{position:sticky;top:-22px;background:#fff;padding:8px 0 6px;z-index:5;margin-top:-14px}
 @media(max-width:760px){#modalBox>.cardtools{top:-20px}}
+/* ===== Fast load v73: boot progress bar + skeleton ===== */
+#bootBar{position:fixed;top:0;left:0;right:0;height:4px;z-index:10000;background:rgba(18,58,122,.15);overflow:hidden;transition:opacity .3s}
+#bootBar i{display:block;height:100%;width:40%;background:#f2b705;border-radius:99px;animation:bootSlide 1.1s ease-in-out infinite}
+#bootBar.done{opacity:0;pointer-events:none}
+@keyframes bootSlide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+.bootload{display:flex;gap:12px;align-items:center;font-weight:700;color:#123a7a}
+.bootspin{width:26px;height:26px;flex:0 0 auto;border-radius:50%;border:4px solid #d7e3f2;border-top-color:#123a7a;animation:bootSpin .8s linear infinite}
+@keyframes bootSpin{to{transform:rotate(360deg)}}
+.bootskel{height:14px;border-radius:99px;background:linear-gradient(90deg,#e8eef5,#f6f9fc,#e8eef5);margin-top:12px}
 </style>
 </head>
 <body>
+<div id="bootBar" role="progressbar" aria-label="Loading"><i></i></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div class="wrap">
 <header class="top">
@@ -287,7 +299,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
     <button id="tab-admin" class="hidden" onclick="showTab('admin')">🛠️ Admin Panel <span id="pendingBadge"></span></button>
   </nav>
   <div class="headright">
-    <div class="clockbox"><span class="t" id="clock">--:-- --</span><span class="d" id="syncStatus">☁️ Loading cloud data...</span></div>
+    <div class="clockbox"><span class="t" id="clock">--:-- --</span><span class="d" id="syncStatus">☁️ Syncing…</span></div>
     <div class="branchsel">🏬 Branch <select id="branchSelect" onchange="switchBranch(this.value)"></select></div>
     <div class="headbtns">
       <button class="btn ghost sm hidden" id="changePwBtn" onclick="openChangePassword()">Change Password (email link)</button>
@@ -315,7 +327,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
 
   <!-- HOME: today only, simple -->
   <section id="view-home">
-    <div id="homeSummary"></div>
+    <div id="homeSummary"><div class="card homecard"><div class="bootload"><span class="bootspin"></span>Loading Staff Hub…</div><div class="bootskel" style="width:72%"></div><div class="bootskel" style="width:52%"></div><div class="bootskel" style="width:64%"></div></div></div>
   </section>
 
   <!-- TIME MANAGEMENT (detailed dashboard) -->
@@ -455,6 +467,11 @@ var SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFz
 var DEFAULT_RECOVERY_EMAILS=["ppnizammkd@gmail.com","cashsupervisor51@gmail.com","account2@markandsave.com","cashspvr.baraka@markandsave.com"];
 var state=null, me=null;
 var cloudReady=false, cloudOnline=false, saveTimer=null;
+/* Fast load: UI renders from local cache first; cloud syncs in background.
+   bootSyncDone=false until that first cloud sync finishes. Edits made in
+   that window set bootDirty so the cloud reply never overwrites them, and
+   cloud pushes are held until the sync completes. */
+var bootSyncDone=false, bootDirty=false, bootHadLocal=false;
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 async function hashPw(pw){
@@ -682,10 +699,10 @@ function cloudHeaders(extra){
   if(extra)for(var k in extra)h[k]=extra[k];
   return h;
 }
-async function cloudFetch(path,opts){
+async function cloudFetch(path,opts,timeoutMs){
   opts=opts||{};
   var ctrl=("AbortController" in window)?new AbortController():null;
-  var timer=ctrl?setTimeout(function(){ctrl.abort()},12000):null;
+  var timer=ctrl?setTimeout(function(){ctrl.abort()},timeoutMs||12000):null;
   try{
     if(ctrl)opts.signal=ctrl.signal;
     return await fetch(SUPABASE_URL+path,opts);
@@ -693,6 +710,7 @@ async function cloudFetch(path,opts){
 }
 async function cloudSaveNow(){
   if(!state)return false;
+  if(!bootSyncDone)return false; /* held: syncFromCloud() pushes after first sync */
   setSync("☁️ Saving...");
   try{
     var snapshot=JSON.parse(JSON.stringify(state));
@@ -721,41 +739,72 @@ var recoveryAccessToken="",recoveryHashError="";
   }catch(e){}
 })();
 function clearRecoveryHash(){try{history.replaceState(null,"",location.pathname+location.search)}catch(e){location.hash=""}}
+function setBootBar(done){var el=document.getElementById("bootBar");if(el)el.classList.toggle("done",!!done)}
+function renderBootUI(){
+  document.getElementById("mDate").value=todayInputVal();
+  document.getElementById("rDate").value=todayInputVal();
+  currentBranch();renderBranchSelector();refreshFilters();updateAuthUI();updatePendingBadge();
+  showSection(typeof currentSection!=="undefined"&&currentSection?currentSection:"home");
+}
+function finishBootModals(){
+  var lb=document.getElementById("loginBtn");
+  if(lb){lb.disabled=false;lb.textContent="Login"}
+  if(recoveryHashError){openModal("<h2>🔑 Password link problem</h2><p class=\"note\">"+esc(recoveryHashError)+"</p><p class=\"note\">Ask Admin to send a new password change link to the recovery email.</p><div style=\"height:14px\"></div><button class=\"btn\" onclick=\"closeModal()\">OK</button>");clearRecoveryHash()}
+  else if(recoveryAccessToken)openRecoveryPasswordForm();
+  else if(me&&me.mustChange)openChangePassword(true);
+}
 async function load(){
-  setSync("☁️ Loading cloud data...");
+  setBootBar(false);setSync("☁️ Syncing…");
+  /* 1) Instant UI from this browser's saved copy (no network wait). */
+  var raw=null;try{raw=localStorage.getItem(KEY)}catch(e){}
+  if(raw){try{var parsed=JSON.parse(raw);if(parsed&&Array.isArray(parsed.admins)){state=parsed;bootHadLocal=true}}catch(e){state=null}}
+  if(!state){state=await defaultState()}
+  normalizeState();mergeSeed();
+  if(bootHadLocal)saveLocal();
+  restoreSession();
+  /* With a local copy, login/actions work immediately (bootDirty protects
+     edits). On a first-ever visit, wait for cloud before enabling login so
+     the empty default state can never be pushed over real cloud data. */
+  cloudReady=bootHadLocal;
+  renderBootUI();
+  /* 2) Cloud sync in the background; re-render when it lands. */
+  syncFromCloud();
+}
+async function syncFromCloud(){
   try{
-    var res=await cloudFetch("/rest/v1/app_state?id=eq.main&select=data",{headers:cloudHeaders()});
+    var res=await cloudFetch("/rest/v1/app_state?id=eq.main&select=data",{headers:cloudHeaders()},8000);
     if(!res.ok)throw new Error("Cloud load failed: "+res.status);
     var rows=await res.json();
     cloudOnline=true;showOffline(false);
     if(Array.isArray(rows)&&rows.length&&rows[0].data&&Array.isArray(rows[0].data.admins)){
-      state=rows[0].data;normalizeState();
-      var wasSeeded=!!state.seededStaffV1;
-      mergeSeed();saveLocal();
-      if(!wasSeeded){await cloudSaveNow()}else{setSync("☁️ Cloud saved")}
+      if(bootDirty){
+        /* User already edited the local copy: keep it and push it up. */
+        bootSyncDone=true;cloudReady=true;saveLocal();renderBootUI();
+        await cloudSaveNow();
+      }else{
+        state=rows[0].data;normalizeState();
+        var wasSeeded=!!state.seededStaffV1;
+        mergeSeed();saveLocal();
+        bootSyncDone=true;cloudReady=true;restoreSession();renderBootUI();
+        if(!wasSeeded){await cloudSaveNow()}else{setSync("☁️ Cloud saved")}
+      }
     }else{
-      state=await defaultState();normalizeState();mergeSeed();saveLocal();
+      /* No cloud row yet: keep whatever is on screen (local or seeded
+         default) and create the cloud row from it. */
+      bootSyncDone=true;cloudReady=true;saveLocal();renderBootUI();
       await cloudSaveNow();
     }
   }catch(e){
     cloudOnline=false;showOffline(true);setSync("⚠️ Offline");
-    var raw=null;try{raw=localStorage.getItem(KEY)}catch(err){}
-    if(raw){try{state=JSON.parse(raw)}catch(err){state=null}}
-    if(!state||!Array.isArray(state.admins))state=await defaultState();
-    normalizeState();mergeSeed();saveLocal();
+    bootSyncDone=true;cloudReady=true;renderBootUI();
   }finally{
-    cloudReady=true;
-    restoreSession();
-    document.getElementById("mDate").value=todayInputVal();
-    document.getElementById("rDate").value=todayInputVal();
-    currentBranch();renderBranchSelector();refreshFilters();renderAll();updateAuthUI();showSection("home");
-    if(recoveryHashError){openModal("<h2>🔑 Password link problem</h2><p class=\"note\">"+esc(recoveryHashError)+"</p><p class=\"note\">Ask Admin to send a new password change link to the recovery email.</p><div style=\"height:14px\"></div><button class=\"btn\" onclick=\"closeModal()\">OK</button>");clearRecoveryHash()}
-    else if(recoveryAccessToken)openRecoveryPasswordForm();
-    else if(me&&me.mustChange)openChangePassword(true);
+    setBootBar(true);
+    finishBootModals();
   }
 }
 function save(){
   if(!state)return;
+  if(!bootSyncDone)bootDirty=true;
   saveLocal();
   if(cloudReady&&typeof showToast==="function")showToast("✅ Data Saved");
   setSync("☁️ Saving...");
@@ -3050,6 +3099,21 @@ function parseCsvText(text){
   row.push(cur);if(row.some(function(x){return String(x).trim()!==""}))rows.push(row);
   return rows;
 }
+var xlsxLoadPromise=null;
+function ensureXlsx(){
+  if(typeof XLSX!=="undefined")return Promise.resolve();
+  if(xlsxLoadPromise)return xlsxLoadPromise;
+  xlsxLoadPromise=new Promise(function(resolve,reject){
+    var sc=document.createElement("script");
+    sc.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+    sc.async=true;
+    var timer=setTimeout(function(){reject(new Error("timeout"))},20000);
+    sc.onload=function(){clearTimeout(timer);resolve()};
+    sc.onerror=function(){clearTimeout(timer);xlsxLoadPromise=null;reject(new Error("load failed"))};
+    document.head.appendChild(sc);
+  });
+  return xlsxLoadPromise;
+}
 function readSpreadsheetFile(file,cb){
   var name=String(file.name||"").toLowerCase();
   if(/\.csv$|\.txt$/.test(name)){
@@ -3059,7 +3123,13 @@ function readSpreadsheetFile(file,cb){
     r.readAsText(file);return;
   }
   if(/\.xlsx$|\.xls$/.test(name)){
-    if(typeof XLSX==="undefined"){cb(new Error("Excel reader did not load (internet needed for XLSX). Save the file as CSV and upload, or check connection and refresh."));return}
+    if(typeof XLSX==="undefined"){
+      /* Heavy SheetJS CDN loads only now, on first Excel upload. */
+      ensureXlsx().then(function(){readSpreadsheetFile(file,cb)}).catch(function(){
+        cb(new Error("Excel reader did not load (internet needed for XLSX). Save the file as CSV and upload, or check connection and refresh."));
+      });
+      return;
+    }
     var r2=new FileReader();
     r2.onload=function(){
       try{
@@ -4851,7 +4921,7 @@ load();
 </script>
 <script>
 /* PWA: installable app */
-var APP_VERSION='v68';
+var APP_VERSION='v73';
 if('serviceWorker' in navigator){
   var hadController=!!navigator.serviceWorker.controller;
   var reloadedForUpdate=false;
