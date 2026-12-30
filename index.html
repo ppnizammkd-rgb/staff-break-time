@@ -6,7 +6,7 @@
 <title>Staff Time Management — Retail &amp; Wholesale</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#f4f6f8;--card:#fff;--ink:#1c2733;--muted:#6b7885;--accent:#1d4e89;--accent2:#3d6ea5;--accent3:#8496a9;--red:#c62828;--line:#e2e7ec}
+:root{--bg:#f4f6f8;--card:#fff;--ink:#1c2733;--muted:#6b7885;--accent:#1d4e89;--accent2:#3d6ea5;--accent3:#8496a9;--red:#c62828;--line:#e2e7ec;--break:#d96c00;--breakbg:#fff3e6;--prayer:#0f766e;--prayerbg:#e6f4f1;--other:#7c3aed;--otherbg:#f1eafd;--done:#15803d}
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);padding:12px 12px 28px}
 .wrap{max-width:1180px;margin:0 auto}
 header.top{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:#123a7a;color:#fff;border-radius:10px;padding:10px 14px;margin-bottom:10px}
@@ -20,8 +20,8 @@ label{font-size:13px;font-weight:600;color:#3c4a57;display:block;margin:10px 0 4
 input,select,textarea{width:100%;padding:9px 10px;border:1px solid #ccd4dc;border-radius:8px;font-size:15px;background:#fff;color:var(--ink)}
 input:focus,select:focus,textarea:focus{outline:2px solid #b9cfe6;border-color:var(--accent)}
 .btn{display:inline-block;border:none;cursor:pointer;font-weight:700;font-size:14px;padding:9px 15px;border-radius:8px;color:#fff;background:var(--accent)}
-.btn.teal{background:var(--accent2)}.btn.amber{background:var(--accent)}.btn.violet{background:var(--accent3)}
-.btn.green{background:var(--accent)}.btn.red{background:#fff;color:var(--red);border:1px solid #e3b7b7}
+.btn.teal{background:var(--prayer)}.btn.amber{background:var(--break)}.btn.violet{background:var(--other)}
+.btn.green{background:var(--done)}.btn.red{background:#fff;color:var(--red);border:1px solid #e3b7b7}
 .btn.ghost{background:#eef1f4;color:#2c3a47}.btn.sm{padding:7px 11px;font-size:13px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row>*{flex:0 1 auto}
@@ -36,14 +36,25 @@ nav.tabs button.on{background:#fff;color:#123a7a}
 .summarycard .sumsep{color:#c4cdd6;margin:0 2px}
 .summarycard .chips{display:flex;flex-wrap:wrap;gap:4px 14px;margin:5px 0;font-size:13px;color:#3c4a57}
 .summarycard .chip{white-space:nowrap;font-weight:600}
-.summarycard .overline{font-size:13px}
-.summarycard .overbtn{border:none;background:none;cursor:pointer;font:inherit;font-weight:700;color:var(--red);padding:2px 3px}
-.summarycard .overbtn:hover{text-decoration:underline}
-.summarycard .onbtn{border:none;background:none;cursor:pointer;font:inherit;font-weight:700;color:inherit;padding:2px 3px}
-.summarycard .onbtn:hover{text-decoration:underline}
+.summarycard .pillrow{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.summarycard .pillbtn{display:inline-flex;align-items:center;gap:5px;min-height:38px;padding:8px 14px;border-radius:999px;border:1.5px solid;cursor:pointer;font:inherit;font-size:13.5px;font-weight:800;line-height:1;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.summarycard .pillbtn:active{transform:scale(.97)}
+.summarycard .pillbtn:focus-visible{outline:3px solid #b9cfe6;outline-offset:2px}
+.summarycard .pillbtn .chev{font-size:11px;opacity:.75}
+.summarycard .onbtn-break{color:#9a4a00;background:var(--breakbg);border-color:var(--break)}
+.summarycard .onbtn-prayer{color:#0b5952;background:var(--prayerbg);border-color:var(--prayer)}
+.summarycard .onbtn-other{color:#5b21b6;background:var(--otherbg);border-color:var(--other)}
+.summarycard .overbtn{color:var(--red);background:#fdecec;border-color:#e3a3a3}
 .panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px;align-items:start}
 .panel{min-width:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:13px 14px}
-.panelhead{font-size:16px;font-weight:800;color:var(--ink);padding-bottom:9px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.panelhead{font-size:16px;font-weight:800;color:var(--ink);padding-bottom:9px;border-bottom:3px solid var(--line);margin-bottom:4px}
+.breakpanel .panelhead{color:var(--break);border-bottom-color:var(--break)}
+.prayerpanel .panelhead{color:var(--prayer);border-bottom-color:var(--prayer)}
+.otherpanel .panelhead{color:var(--other);border-bottom-color:var(--other)}
+.breakpanel .nowsec .subhead{color:var(--break)}
+.prayerpanel .nowsec .subhead{color:var(--prayer)}
+.otherpanel .nowsec .subhead{color:var(--other)}
+.panel .donesec .subhead{color:var(--done)}
 .panelsection{padding:9px 0 2px}
 .panelsection.donesec{border-top:1px solid var(--line);margin-top:8px}
 .panel h3,.panel .subhead{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
@@ -57,6 +68,12 @@ nav.tabs button.on{background:#fff;color:#123a7a}
 .name{font-size:15.5px;font-weight:800;line-height:1.25}.meta{font-size:12px;color:var(--muted);margin-top:1px}
 .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#3c4a57;background:#eef1f4;white-space:nowrap}
 .badge.over{color:var(--red);background:none;padding-left:2px}
+.badge.break{color:#9a4a00;background:var(--breakbg)}
+.badge.prayer{color:#0b5952;background:var(--prayerbg)}
+.badge.other{color:#5b21b6;background:var(--otherbg)}
+.staffcard.out-break{border-left:4px solid var(--break)}
+.staffcard.out-prayer{border-left:4px solid var(--prayer)}
+.staffcard.out-other{border-left:4px solid var(--other)}
 .timer{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}.timer.over{color:var(--red)}
 .totals{font-size:12px;color:#52616e;padding:6px 0 2px;margin:5px 0;line-height:1.45;border-top:1px solid #eef1f4}
 .limitrow{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;margin-top:3px;font-size:11.5px;color:var(--muted)}
@@ -1157,10 +1174,12 @@ function renderDashboard(){
   document.getElementById("summaryCard").innerHTML=
     '<div class="sumline">👥 Total Staff: <b>'+activeStaff().length+"</b> "+sep+" On Duty Today: <b>"+active.length+"</b> "+sep+" Available: <b>"+Math.max(0,active.length-out.break-out.prayer-out.other)+"</b></div>"+
     '<div class="chips">'+sectionChipsHtml(active)+"</div>"+
-    '<div class="sumline"><button class="onbtn" onclick="showOnList(\'break\')" title="See who is on break">☕ On Break: '+out.break+"</button> "+sep+'<button class="onbtn" onclick="showOnList(\'prayer\')" title="See who is on prayer">🕌 On Prayer: '+out.prayer+"</button> "+sep+'<button class="onbtn" onclick="showOnList(\'other\')" title="See who is on other">📌 Other: '+out.other+"</button></div>"+
-    '<div class="overline"><button class="overbtn" onclick="showOverList(\'break\')" title="See who is over break">🔴 Over Break: '+overList.length+"</button> "+sep+
-    '<button class="overbtn" onclick="showOverList(\'prayer\')" title="See who is over prayer">Over Prayer: '+overPrayerList.length+"</button> "+sep+
-    '<button class="overbtn" onclick="showOverList(\'other\')" title="See who is over other">Over Other: '+overOtherList.length+"</button></div>";
+    '<div class="pillrow"><button type="button" class="pillbtn onbtn-break" onclick="showOnList(\'break\')" title="Tap to see who is on break">☕ On Break: '+out.break+' <span class="chev">▸</span></button>'+
+    '<button type="button" class="pillbtn onbtn-prayer" onclick="showOnList(\'prayer\')" title="Tap to see who is on prayer">🕌 On Prayer: '+out.prayer+' <span class="chev">▸</span></button>'+
+    '<button type="button" class="pillbtn onbtn-other" onclick="showOnList(\'other\')" title="Tap to see who is on other">📌 Other: '+out.other+' <span class="chev">▸</span></button></div>'+
+    '<div class="pillrow"><button type="button" class="pillbtn overbtn" onclick="showOverList(\'break\')" title="Tap to see who is over break">🔴 Over Break: '+overList.length+' <span class="chev">▸</span></button>'+
+    '<button type="button" class="pillbtn overbtn" onclick="showOverList(\'prayer\')" title="Tap to see who is over prayer">🔴 Over Prayer: '+overPrayerList.length+' <span class="chev">▸</span></button>'+
+    '<button type="button" class="pillbtn overbtn" onclick="showOverList(\'other\')" title="Tap to see who is over other">🔴 Over Other: '+overOtherList.length+' <span class="chev">▸</span></button></div>';
   renderHighlightPanels(active);
   var list=active.filter(function(s){
     if(secF&&s.sectionId!==secF)return false;
