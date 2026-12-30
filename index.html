@@ -3051,15 +3051,15 @@ function reportCashData(r,staffList){
     var cash=mine.filter(function(x){return x.cash!==null});
     var visa=mine.filter(function(x){return x.visa!==null});
     return{staff:st,section:sectionOf(st).name,entries:mine.length,
-      cash:cash.length?cash.reduce(function(n,x){return n+x.cash},0):null,
-      visa:visa.length?visa.reduce(function(n,x){return n+x.visa},0):null,
+      cash:cash.length?cash.reduce(function(n,x){return n+x.cash},0):0,
+      visa:visa.length?visa.reduce(function(n,x){return n+x.visa},0):0,
       net:mine.reduce(function(n,x){return n+x.net},0)};
-  }).filter(function(t){return t.entries>0});
+  }); /* ALL staff incl. zero cash rows */
   var allCash=rows.filter(function(x){return x.cash!==null});
   var allVisa=rows.filter(function(x){return x.visa!==null});
   return{month:cd.month||"",rows:rows,totals:totals,
-    grandCash:allCash.length?allCash.reduce(function(n,x){return n+x.cash},0):null,
-    grandVisa:allVisa.length?allVisa.reduce(function(n,x){return n+x.visa},0):null,
+    grandCash:allCash.length?allCash.reduce(function(n,x){return n+x.cash},0):0,
+    grandVisa:allVisa.length?allVisa.reduce(function(n,x){return n+x.visa},0):0,
     grandNet:rows.reduce(function(n,x){return n+x.net},0)};
 }
 /* Schedule status cells for the report range + staff/section filter. */
@@ -3264,7 +3264,7 @@ function reportChartData(d){
     var total=0,overNames=[];
     activityTypes().forEach(function(a){total+=t.mins[a.id]||0;if(t.overs[a.id])overNames.push(a.name)});
     return{name:t.staff.name,section:t.section,mins:total,overNames:overNames};
-  }).filter(function(x){return x.mins>0}).sort(function(a,b){return b.mins-a.mins}).slice(0,10);
+  }).sort(function(a,b){return b.mins-a.mins||String(a.name).localeCompare(String(b.name))}); /* ALL staff incl. zero */
   var overList=d.totals.filter(function(t){return activityTypes().some(function(a){return t.overs[a.id]})});
   /* Staff Performance graph data */
   var pf=d.perf||{entries:[],totals:[],boards:[]};
@@ -3278,9 +3278,9 @@ function reportChartData(d){
       value:Math.round(Math.abs(pct)),
       display:(b.type==="text"||b.type==="date")?(list.length+" entries"):b.type==="yesno"?(Math.round(pct)+"% Yes ("+list.length+")"):b.type==="stars"?((Math.round(avg*10)/10)+"/5 ("+list.length+")"):(Math.round(pct)+"% ("+list.length+")")};
   });
-  var perfTop=pf.totals.filter(function(t){return t.entries>0})
-    .slice().sort(function(a,b){return b.overall-a.overall||String(a.staff.name).localeCompare(String(b.staff.name))})
-    .slice(0,10).map(function(t){return{name:t.staff.name,section:t.section,overall:t.overall,downloads:t.downloads,entries:t.entries}});
+  var perfTop=pf.totals.slice() /* ALL staff incl. zero / bad grading, not only top 5/10 */
+    .sort(function(a,b){return b.overall-a.overall||String(a.staff.name).localeCompare(String(b.staff.name))})
+    .map(function(t){return{name:t.staff.name,section:t.section,overall:t.overall,loyalty:t.loyalty,behaviour:t.behaviour,downloads:t.downloads,entries:t.entries}});
   var perfTotals={
     entries:pf.entries.length,
     downloads:pf.totals.reduce(function(n,t){return n+t.downloads},0),
@@ -3302,7 +3302,7 @@ function reportChartData(d){
       var dt=d.schedule.dates[ci];if(!dt)return;var k=calDateKey(dt);addDay(k);
       if(dayMap[k]){dayMap[k].schedule++;dayMap[k].total++}})});
   var cashTop=(d.cash?d.cash.totals:[]).slice()
-    .sort(function(a,b){return Math.abs(b.net)-Math.abs(a.net)}).slice(0,10)
+    .sort(function(a,b){return Math.abs(b.net)-Math.abs(a.net)||String(a.staff.name).localeCompare(String(b.staff.name))}) /* ALL staff incl. zero */
     .map(function(t){return{name:t.staff.name,section:t.section,cash:t.cash,visa:t.visa,net:t.net,entries:t.entries}});
   var schedCounts=d.schedule?d.schedule.counts:{duty:0,off:0,pending:0,sick:0,vacation:0,annual:0};
   dayOrder.sort();
@@ -3393,7 +3393,7 @@ function renderReportChart(d){
         x.total+(bits.length?" ("+bits.join(" ")+")":""));
     }).join(""):'<div class="empty">No days in this period.</div>');
   if(showTime){
-    html+="<h3>⏰ Top staff — total time out</h3>"+
+    html+="<h3>⏰ All staff — total time out</h3>"+
       (c.top.length?c.top.map(function(x){return repBarHtml(x.name,x.mins,maxTop,"#3d6ea5",x.overNames.length>0)}).join(""):'<div class="empty">No time entries in this period.</div>')+
       (c.overList.length?'<div style="margin-top:8px"><p class="note" style="color:#b71c1c;font-weight:700">🔴 Over limit ('+c.overList.length+') — Out / In (Came back) / Total / Extra:</p>'+
         c.overList.map(function(t){return '<div style="margin-top:6px"><b>'+esc(t.staff.name)+'</b>'+reportOverDetailHtml(t,d)+'</div>'}).join("")+"</div>":
@@ -3426,10 +3426,10 @@ function renderReportChart(d){
         return repBarValHtml((b.icon?b.icon+" ":"")+b.name,b.value,
           Math.max(maxPerfBoard,Math.abs(c.perfTotals.loyalty),Math.abs(c.perfTotals.behaviour),1),"#d99a00",b.display);
       }).join(""):"")+
-      "<h3>🏆 Top staff — Loyalty + Behaviour points</h3>"+
+      "<h3>🏆 All staff — Loyalty + Behaviour points</h3>"+
       (c.perfTop.length?c.perfTop.map(function(x){
         return repBarValHtml(x.name,Math.abs(x.overall),maxPerfTop,x.overall<0?"#c62828":"#0b7a55",
-          x.overall+" pts • 📱"+x.downloads);
+          x.overall+" pts • 📱"+x.downloads+" • "+x.entries+" entries");
       }).join(""):'<div class="empty">No Staff Performance entries in this period.</div>');
   }
   el.innerHTML=html+"</div>";
@@ -3446,7 +3446,7 @@ function reportSummaryText(d){
   }
   if(showCash&&d.cash){
     lines.push("💳 Cash Card Difference: Cash "+fmtCashComp(d.cash.grandCash)+" • Visa/Card "+fmtCashComp(d.cash.grandVisa)+" • Net "+fmtMoney(d.cash.grandNet));
-    if(c.cashTop.length)lines.push("💳 Net by staff: "+c.cashTop.slice(0,5).map(function(x){return x.name+" "+fmtMoney(x.net)}).join(", "));
+    if(c.cashTop.length)lines.push("💳 Net by staff (all "+c.cashTop.length+"): "+c.cashTop.map(function(x){return x.name+" "+fmtMoney(x.net)+" ("+x.entries+" day(s))"}).join(", "));
   }
   if(showSched){
     lines.push("📅 Schedule: 🟢 Working "+c.schedCounts.duty+" • 🟡 Week Off "+c.schedCounts.off+" • 🟠 Pending Off "+c.schedCounts.pending+" • 🔴 Sick/Absent "+c.schedCounts.sick+" • 🔵 Vacation "+c.schedCounts.vacation+" • Annual "+c.schedCounts.annual);
@@ -3455,7 +3455,7 @@ function reportSummaryText(d){
     lines.push("🏆 Performance entries: "+c.perfTotals.entries+" • 📱 Downloads: "+c.perfTotals.downloads+
       " • Loyalty "+c.perfTotals.loyalty+" pts • Behaviour "+(c.perfTotals.behaviour>0?"+":"")+c.perfTotals.behaviour+" pts");
     if(c.perfBoards.length)lines.push("🏅 "+c.perfBoards.map(function(b){return b.name+" "+b.display}).join(" • "));
-    if(c.perfTop.length)lines.push("🏆 Top: "+c.perfTop.slice(0,5).map(function(x){return x.name+" "+x.overall+" pts"}).join(", "));
+    if(c.perfTop.length)lines.push("🏆 All staff ("+c.perfTop.length+"): "+c.perfTop.map(function(x){return x.name+" "+x.overall+" pts (Downloads "+x.downloads+", Loyalty "+x.loyalty+", Behaviour "+(x.behaviour>0?"+":"")+x.behaviour+", "+x.entries+" entries)"}).join(", "));
   }
   lines.push("");
   d.totals.forEach(function(t,i){
@@ -3471,7 +3471,7 @@ function reportSummaryText(d){
     if(showPerf){
       var pt=d.perf.totals[i];
       if(pt)parts.push("🏆 Downloads "+pt.downloads+", Loyalty "+pt.loyalty+" pts, Behaviour "+(pt.behaviour>0?"+":"")+pt.behaviour+" pts, Overall "+pt.overall+" pts"+
-        d.perf.boards.map(function(b){var st=pt.boards[b.id];return st&&st.entries?", "+b.name+" "+perfBoardValueText(b,st):""}).join(""));
+        d.perf.boards.map(function(b){var st=pt.boards[b.id];return ", "+b.name+" "+perfBoardValueText(b,st)}).join(""));
     }
     lines.push("• "+t.staff.name+" ("+t.section+") — "+parts.join(" | "));
   });
@@ -3489,7 +3489,7 @@ function reportChartCanvas(d){
       return{label:fmtDutyDateKey(x.key),value:x.total,color:"#123a7a",
       display:String(x.total)+(bits.length?" ("+bits.join(" ")+")":"")}})});
   if(showTime){
-    sections.push({title:"⏰ Top staff — total time out",items:c.top.map(function(t){return{label:t.name,value:t.mins,color:"#3d6ea5",over:t.overNames.length>0,display:fmtDur(t.mins)+(t.overNames.length?" 🔴":"")}})});
+    sections.push({title:"⏰ All staff — total time out",items:c.top.map(function(t){return{label:t.name,value:t.mins,color:"#3d6ea5",over:t.overNames.length>0,display:fmtDur(t.mins)+(t.overNames.length?" 🔴":"")}})});
   }
   if(showCash){
     sections.push({title:"💳 Cash Card Difference — Net by staff",
@@ -3511,8 +3511,8 @@ function reportChartCanvas(d){
       {label:"🤝 Behaviour",value:Math.abs(c.perfTotals.behaviour),color:c.perfTotals.behaviour<0?"#c62828":"#6a3fb5",display:(c.perfTotals.behaviour>0?"+":"")+c.perfTotals.behaviour+" pts"}
     ].concat(c.perfBoards.map(function(b){return{label:b.name,value:b.value,color:"#d99a00",display:b.display}}));
     sections.push({title:"🏆 Staff Performance by board",items:perfItems});
-    sections.push({title:"🏆 Top staff — Loyalty + Behaviour points",
-      items:c.perfTop.map(function(x){return{label:x.name,value:Math.abs(x.overall),color:x.overall<0?"#c62828":"#0b7a55",display:x.overall+" pts"}})});
+    sections.push({title:"🏆 All staff — Loyalty + Behaviour points",
+      items:c.perfTop.map(function(x){return{label:x.name,value:Math.abs(x.overall),color:x.overall<0?"#c62828":"#0b7a55",display:x.overall+" pts • "+x.downloads+" downloads • "+x.entries+" entries"}})});
   }
   var rows=sections.reduce(function(n,sec){return n+Math.max(sec.items.length,1)},0);
   /* Over footer: full Out / In (Came back) / Total / Extra per staff,
@@ -3964,9 +3964,9 @@ function reportPdfHtml(d){
     "Line chart — follow the trend across the selected period. Points show the exact entry count.",
     pdfLineChartCanvas(d,c,showTime,showPerf,showCash,showSched));
   if(showTime){
-    html+=pdfChartCard("2. Top staff — total time out",
+    html+=pdfChartCard("2. All staff — total time out",
       "Ranked bars — highest total time out first. Red means the staff member is over a limit.",
-      pdfHBarChartCanvas("Top staff — total time out","Ranked highest to lowest",
+      pdfHBarChartCanvas("All staff — total time out","Ranked highest to lowest",
         c.top.map(function(t){return{label:t.name,value:t.mins,color:"#3d6ea5",
           over:t.overNames.length>0,display:fmtDur(t.mins)+(t.overNames.length?" OVER":"")}}),
         function(v){return fmtDur(Math.max(0,Math.round(v)))}));
@@ -4014,12 +4014,12 @@ function reportPdfHtml(d){
         c.perfBoards.slice().sort(function(a,b){return b.value-a.value})
           .map(function(b){return{label:b.name,value:b.value,color:"#d97706",display:b.display}}),
         function(v){return String(Math.round(v))}));
-    html+=pdfChartCard((n+2)+". Top staff — Loyalty + Behaviour",
+    html+=pdfChartCard((n+2)+". All staff — Loyalty + Behaviour",
       "Ranked bars — highest combined points first, with app downloads shown beside the points.",
-      pdfHBarChartCanvas("Top staff — Loyalty + Behaviour","Ranked highest to lowest",
+      pdfHBarChartCanvas("All staff — Loyalty + Behaviour","Ranked highest to lowest",
         c.perfTop.map(function(t){return{label:t.name,value:t.overall,
           color:t.overall<0?"#c62828":"#0b7a55",
-          display:t.overall+" pts • "+t.downloads+" downloads"}}),
+          display:t.overall+" pts • "+t.downloads+" downloads • "+t.entries+" entries"}}),
         function(v){return String(Math.round(v))}));
   }
   html+="<h2 class='pdf-section'>Detailed tables</h2>"+reportTablesHtml(d)+
@@ -6613,7 +6613,14 @@ function perfBoardStats(b,staffId,r,ids){
     latest:latest,latestDisplay:latest?perfBoardEntryDisplay(b,latest):"",summary:summary,sortValue:sortValue};
 }
 function perfBoardValueHtml(b,st){
-  if(!st||!st.entries)return (b.type==="grade"||b.type==="stars")?"0% <span style='color:#d99a00'>☆☆☆☆☆</span>":"—";
+  if(!st||!st.entries){
+    if(b.type==="grade"||b.type==="percent")return "<b>0%</b> <span style='color:#d99a00'>☆☆☆☆☆</span><br><span class=\"meta\">0 entries</span>";
+    if(b.type==="stars")return "<b>0/5</b> <span style='color:#d99a00'>☆☆☆☆☆</span><br><span class=\"meta\">0 entries</span>";
+    if(b.type==="count")return "<b>0</b><br><span class=\"meta\">0 entries</span>";
+    if(b.type==="points")return "<b>0 pts</b><br><span class=\"meta\">0 entries</span>";
+    if(b.type==="yesno")return "<b>0% Yes</b><br><span class=\"meta\">0 entries</span>";
+    return "—<br><span class=\"meta\">0 entries</span>";
+  }
   var meta='<br><span class="meta">'+st.entries+' entr'+(st.entries===1?"y":"ies")+(st.summary?" • "+esc(st.summary):"")+'</span>';
   switch(b.type){
     case "grade":return "<b>"+Math.round(st.percent)+"%</b> <span style='color:#d99a00'>"+st.stars+"</span>"+meta;
@@ -6628,18 +6635,28 @@ function perfBoardValueHtml(b,st){
     default:return "<b>"+(st.total>0?"+":"")+st.total+" pts</b> ("+Math.round(st.percent)+"%) <span style='color:#d99a00'>"+st.stars+"</span>"+meta;
   }
 }
-function perfBoardValueText(b,st){
-  if(!st||!st.entries)return "—";
-  if(b.type==="dropdown"||b.type==="checkboxes"||b.type==="text"||b.type==="date")return st.latestDisplay+(st.summary?" ("+st.summary+")":"")+" • "+st.entries+" entries";
-  if(b.type==="yesno")return Math.round(st.percent)+"% Yes"+(st.summary?" ("+st.summary+")":"");
-  if(b.type==="stars")return (Math.round(st.avg*10)/10)+"/5 "+st.stars;
-  return Math.round(st.percent)+"% "+st.stars;
+function perfBoardValueText(b,st){var _en=st&&st.entries===1?" entry":" entries";
+  if(!st||!st.entries){
+    if(b.type==="grade"||b.type==="percent")return "0% ☆☆☆☆☆ • 0 entries";
+    if(b.type==="stars")return "0/5 ☆☆☆☆☆ • 0 entries";
+    if(b.type==="count")return "0 • 0 entries";
+    if(b.type==="points")return "0 pts • 0 entries";
+    if(b.type==="yesno")return "0% Yes • 0 entries";
+    return "— • 0 entries";
+  }
+  if(b.type==="count")return st.total+" ("+Math.round(st.percent)+"%) "+st.stars+" • "+st.entries+_en;
+  if(b.type==="points")return (st.total>0?"+":"")+st.total+" pts ("+Math.round(st.percent)+"%) "+st.stars+" • "+st.entries+_en;
+  if(b.type==="dropdown"||b.type==="checkboxes"||b.type==="text"||b.type==="date")return st.latestDisplay+(st.summary?" ("+st.summary+")":"")+" • "+st.entries+_en;
+  if(b.type==="yesno")return Math.round(st.percent)+"% Yes"+(st.summary?" ("+st.summary+")":"")+" • "+st.entries+_en;
+  if(b.type==="stars")return (Math.round(st.avg*10)/10)+"/5 "+st.stars+" • "+st.entries+_en;
+  return Math.round(st.percent)+"% "+st.stars+" • "+st.entries+_en;
 }
 function perfGrade(points,kind){
   var g=perfData().settings[kind==="behaviour"?"behaviourGrades":"loyaltyGrades"];
   if(points>=Number(g.gold)&&Number(g.gold)>0)return"Gold";
   if(points>=Number(g.silver)&&Number(g.silver)>0)return"Silver";
   if(points>=Number(g.bronze)&&Number(g.bronze)>0)return"Bronze";
+  if(Number(points)<=0)return"Bad / Zero";
   return"—";
 }
 function perfBoardRows(){
@@ -7039,8 +7056,8 @@ function perfBoardValuePreview(boardId){
   if(b.type==="grade")el.innerHTML="= <b>"+Math.round(pct)+"%</b> <span style='color:#d99a00;font-size:17px'>"+perfStars(pct)+"</span> ("+stars+"/5 stars)";
   else if(b.type==="stars")el.innerHTML="= <b>"+v+"/5</b> <span style='color:#d99a00;font-size:17px'>"+perfStars(v/5*100)+"</span>";
   else if(b.type==="percent")el.innerHTML="= <b>"+v+"%</b> <span style='color:#d99a00;font-size:17px'>"+perfStars(v)+"</span>";
-  else if(b.type==="dropdown")el.innerHTML="Selected: <b>"+esc(fv.valueText||"—")+"</b>"+(v?" • "+v+" pts":"");
-  else if(b.type==="checkboxes")el.innerHTML="Selected: <b>"+esc((fv.valueList||[]).join(", ")||"none")+"</b>"+(v?" • "+v+" pts":"");
+  else if(b.type==="dropdown")el.innerHTML="Selected: <b>"+esc(fv.valueText||"—")+"</b> • "+v+" pts";
+  else if(b.type==="checkboxes")el.innerHTML="Selected: <b>"+esc((fv.valueList||[]).join(", ")||"none (zero)")+"</b> • "+v+" pts";
   else if(b.type==="yesno")el.innerHTML="= <b>"+(fv.valueText==="Yes"?"✅ Yes":"❌ No")+"</b>";
   else if(b.type==="text")el.innerHTML="Latest note leaderboard-il kaanikkum.";
   else if(b.type==="date")el.innerHTML="Latest date leaderboard-il kaanikkum.";
@@ -7062,8 +7079,8 @@ function perfSaveBoardEntry(boardId,id){
   if(b.type==="text"&&!fv.valueText){alert("Type the text / note.");return}
   if(b.type==="date"&&!fv.valueDate){alert("Select a date.");return}
   if(b.type==="dropdown"&&!fv.valueText){alert("Choose one option.");return}
-  if(b.type==="checkboxes"&&!(fv.valueList||[]).length){alert("Choose at least one option.");return}
-  if(isNaN(value))value=b.type==="grade"?100:b.type==="stars"?5:b.type==="percent"?100:b.type==="count"?1:5;
+  /* checkboxes: none selected is a valid zero / bad grading entry */
+  if(isNaN(value)){alert("Enter a value. Zero / Bad grading is allowed.");return}
   if(b.type==="grade"&&(value>Number(b.maxScore)||value<-100)){alert("Grade must be between -100 and "+b.maxScore+".");return}
   if(b.type==="stars"&&(value<0||value>5)){alert("Star rating must be 0 to 5.");return}
   if(b.type==="percent"&&(value<0||value>100)){alert("Percentage must be 0 to 100.");return}
@@ -7091,7 +7108,7 @@ function perfLoyaltyForm(e){
     '<label>Branch (optional)</label><select id="pfBranch">'+branchOptionsHtml(e.branchId||currentBranch(),false)+'</select>'+
     '<div class="grid2"><div><label>Date (optional)</label><input id="pfDate" type="date" value="'+esc(e.date||dutyTodayKey())+'"></div>'+
     '<div><label>Time (optional)</label><input id="pfTime" type="time" value="'+esc(e.time||perfNowTime())+'"></div></div>'+
-    '<label>Download count</label><input id="pfCount" type="number" min="1" step="1" value="'+esc(e.count||1)+'">'+
+    '<label>Download count (0 allowed)</label><input id="pfCount" type="number" min="0" step="1" value="'+esc(e.count!=null?e.count:1)+'">'+
     '<label>Note (optional)</label><input id="pfNote" value="'+esc(e.note||"")+'" placeholder="e.g. Loyalty app downloads at counter">'+
     '<label>Proof photo (optional)</label><input id="pfProof" type="file" accept="image/*">'+
     (e.proofDataUrl?'<p class="note">Existing proof: '+esc(e.proofName||"photo")+' — choose a new photo only to replace.</p>':"")+
@@ -7110,7 +7127,7 @@ function perfSaveLoyalty(id){
   if(assignedBranchId()&&(st.branchId||defaultBranchId())!==assignedBranchId()){alert("This staff member is in another branch.");return}
   branchId=st.branchId||branchId||defaultBranchId();
   if(!date)date=dutyTodayKey();
-  if(!(count>0))count=1;
+  if(isNaN(count)||count<0){alert("Download count must be 0 or more. Zero is allowed.");return} /* explicit zero stays zero */
   perfReadFile(document.getElementById("pfProof"),function(file){
     if(file===undefined)return;
     var pf=perfData(),e=id?perfFind("loyalty",id):null;
@@ -7154,7 +7171,7 @@ function perfBehaviourForm(e){
 }
 function perfKindChanged(){
   var kind=document.getElementById("pfKind").value,p=document.getElementById("pfPoints");
-  var v=Math.abs(Number(p.value)||5);
+  var v=Math.abs(Number(p.value)||0); /* zero stays zero when switching Good/Bad */
   p.value=kind==="bad"?-v:v;
 }
 function perfSaveBehaviour(id){
@@ -7173,7 +7190,7 @@ function perfSaveBehaviour(id){
   if(assignedBranchId()&&(st.branchId||defaultBranchId())!==assignedBranchId()){alert("This staff member is in another branch.");return}
   branchId=st.branchId||branchId||defaultBranchId();
   if(!date)date=dutyTodayKey();
-  if(!points)points=kind==="bad"?-5:5;
+  if(isNaN(points)){alert("Enter points. Zero / Bad grading is allowed.");return} /* explicit zero stays zero */
   if(kind==="good")points=Math.abs(points);else points=-Math.abs(points);
   perfReadFile(document.getElementById("pfEvidence"),function(file){
     if(file===undefined)return;
@@ -7207,7 +7224,7 @@ function perfReview(kind,id,ok){
       if(isNaN(v)){alert("Enter marking.");return}
       if(bd&&bd.type==="count")e.count=v;else if(bd&&bd.type==="points")e.points=v;else e.score=v;
     }else{
-      if(!v)v=e.kind==="bad"?-5:5;
+      if(isNaN(v)){alert("Enter points. Zero / Bad grading is allowed.");return}
       e.points=e.kind==="good"?Math.abs(v):-Math.abs(v);
     }
   }
@@ -7399,8 +7416,8 @@ function perfExport(kind){
   }
   if(kind==="whatsapp"){
     var lines=["*Staff Performance — "+ex.board.range.label+"*",""];
-    ex.board.rows.slice(0,15).forEach(function(x){
-      lines.push("#"+x.rank+" "+x.staff.name+" ("+x.section+") — Loyalty "+x.loyalty+(canSeePerformanceDetails()?", Behaviour "+x.behaviour+", Overall "+x.overall:"")+perfBoards().map(function(b){var st=x.boards[b.id];return st&&st.entries?", "+b.name+" "+perfBoardValueText(b,st):""}).join(""));
+    ex.board.rows.forEach(function(x){ /* ALL staff incl. zero */
+      lines.push("#"+x.rank+" "+x.staff.name+" ("+x.section+") — Loyalty "+x.loyalty+(canSeePerformanceDetails()?", Behaviour "+x.behaviour+", Overall "+x.overall:"")+perfBoards().map(function(b){var st=x.boards[b.id];return ", "+b.name+" "+perfBoardValueText(b,st)}).join(""));
     });
     if(!ex.board.rows.length)lines.push("No staff data.");
     window.open("https://wa.me/?text="+encodeURIComponent(lines.join("\n")),"_blank");
@@ -8416,7 +8433,7 @@ input,select{font-size:14.5px}
   function overHtml(from,to,heading,emptyNote,useFilters){
     var rows=overRows(from,to,useFilters);
     if(!rows.length)return emptyNote?'<h3>'+heading+'</h3><p class="note">'+emptyNote+'</p>':"";
-    var shown=rows.slice(0,200);
+    var shown=rows; /* ALL rows, no cap */
     return '<h3>'+heading+' ('+rows.length+')</h3>'+
       '<div class="tblwrap"><table class="home-compact"><tr><th>Date</th><th>Name</th><th>Activity</th><th>Out – In</th><th>Total / Limit</th><th>Extra</th></tr>'+
       shown.map(function(g){
@@ -8462,12 +8479,11 @@ input,select{font-size:14.5px}
     return '<h3>'+heading+' ('+rows.length+')</h3>'+
       '<div class="tblwrap"><table class="home-compact"><tr><th>Name</th><th>Rating</th><th>Graph</th></tr>'+
       rows.map(function(r){
-        var pct=r.downloads>0?perfLoyaltyPct(r.downloads):(maxUpd?r.updates/maxUpd*100:0);
+        var pct=perfLoyaltyPct(r.downloads); /* zero downloads = 0%, still shown */
         var starsN=perfLoyaltyStars(r.downloads),stars="";
         for(var i=0;i<10;i++)stars+=i<starsN?"★":"☆";
-        var detail=r.downloads>0
-          ?'<span class="spec-stars">'+stars+'</span> '+starsN+'/10<br><span class="meta">'+r.downloads+' / '+perfLoyaltyTarget()+' downloads • '+Math.round(pct)+'%</span>'
-          :'<span class="meta">'+r.updates+' update(s)</span>';
+        var detail='<span class="spec-stars">'+stars+'</span> '+starsN+'/10<br><span class="meta">'+
+          r.downloads+' / '+perfLoyaltyTarget()+' downloads • '+Math.round(pct)+'% • '+r.updates+' update(s)</span>';
         return '<tr><td><b>'+esc(r.staff.name)+'</b><br><span class="meta">'+esc(sectionOf(r.staff).name)+'</span></td>'+
           '<td>'+detail+'</td>'+
           '<td><div class="spec-bar"><i style="width:'+Math.round(pct)+'%"></i></div></td></tr>';
@@ -8504,7 +8520,7 @@ input,select{font-size:14.5px}
       var pts=Number(e.points)||0;
       push(e,"behaviour","Behaviour",
         [e.kind,e.category,e.reason].filter(Boolean).join(" • ")+
-        (pts?" • "+(pts>0?"+":"")+pts+" pts":""));
+        " • "+(pts>0?"+":"")+pts+" pts");
     });
     (pf.boardEntries||[]).forEach(function(e){
       var b=null;try{b=perfBoardDef(e.boardId)}catch(err){}
@@ -8523,7 +8539,7 @@ input,select{font-size:14.5px}
     var rows=featureRows(from,to,ignoreFeatureFilter);
     if(!rows.length)return ignoreFeatureFilter?""
       :'<h3>'+pubIcon("award")+' Feature Activity</h3><p class="note">No Loyalty, Behaviour or board activity for the selected dates / filters.</p>';
-    var shown=rows.slice(0,300);
+    var shown=rows; /* ALL rows, no cap */
     return '<h3>'+pubIcon("award")+' Feature Activity ('+rows.length+')</h3>'+
       '<div class="tblwrap"><table class="home-compact"><tr><th>Date</th><th>Name</th><th>Section</th><th>Feature</th><th>Detail</th></tr>'+
       shown.map(function(r){
@@ -8589,7 +8605,7 @@ input,select{font-size:14.5px}
     var rows=dailyRows(from,to);
     if(!rows.length)
       return '<h3>Daily Status</h3><p class="note">No daily status for the selected dates / filters.</p>';
-    var shown=rows.slice(0,300);
+    var shown=rows; /* ALL rows, no cap */
     return '<h3>Daily Status ('+rows.length+')</h3>'+
       '<div class="tblwrap"><table class="home-compact"><tr><th>Date</th><th>Name</th><th>Section</th><th>Status</th></tr>'+
       shown.map(function(r){
@@ -9072,7 +9088,7 @@ th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 2px #123a7a;font-weight:650}
       html+=donut("Time out by activity","Share of total time out",
         c.acts.map(function(a,i){return{label:a.name,value:a.mins,display:fmtDur(a.mins)+" · "+a.count+" entries",color:PALETTE[i%PALETTE.length]}}),
         fmtDur(c.totalMins));
-      html+=hbar("Top staff — total time out","Longest total time out in this period",
+      html+=hbar("All staff — total time out","Longest total time out in this period",
         c.top.map(function(x){return{label:x.name,value:x.mins,display:fmtDur(x.mins),color:x.overNames.length?"#ea4335":"#4285f4"}}));
       html+=c.overList.length?'<div class="gf-card"><h3>Over limit ('+c.overList.length+')</h3><p class="gf-sub">Out / In (Came back) / Total / Extra</p>'+
         c.overList.map(function(t){return '<div style="margin-top:6px"><b>'+esc(t.staff.name)+'</b>'+reportOverDetailHtml(t,d)+'</div>'}).join("")+'</div>'
@@ -9093,8 +9109,8 @@ th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 2px #123a7a;font-weight:650}
         [{label:"Loyalty ("+c.perfTotals.downloads+" downloads)",value:Math.abs(c.perfTotals.loyalty),display:c.perfTotals.loyalty+" pts",color:"#34a853"},
          {label:"Behaviour",value:Math.abs(c.perfTotals.behaviour),display:(c.perfTotals.behaviour>0?"+":"")+c.perfTotals.behaviour+" pts",color:c.perfTotals.behaviour<0?"#ea4335":"#673ab7"}]
         .concat(c.perfBoards.map(function(b,i){return{label:b.name,value:b.value,display:b.display,color:PALETTE[(i+2)%PALETTE.length]}})));
-      html+=hbar("Top staff — Loyalty + Behaviour","Points in this period",
-        c.perfTop.map(function(x){return{label:x.name,value:Math.abs(x.overall),display:x.overall+" pts · "+x.downloads+" downloads",color:x.overall<0?"#ea4335":"#34a853"}}));
+      html+=hbar("All staff — Loyalty + Behaviour","Points in this period",
+        c.perfTop.map(function(x){return{label:x.name,value:Math.abs(x.overall),display:x.overall+" pts · "+x.downloads+" downloads · "+x.entries+" entries",color:x.overall<0?"#ea4335":"#34a853"}}));
     }
     el.innerHTML=html+'</div></div>';
   };
@@ -9174,7 +9190,7 @@ th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 2px #123a7a;font-weight:650}
     }
     (pf.loyalty||[]).forEach(function(e){push("loyalty",e,"Loyalty",(Number(e.count)||0)+" download(s)"+(e.note?" • "+e.note:""))});
     (pf.behaviour||[]).forEach(function(e){var pts=Number(e.points)||0;
-      push("behaviour",e,"Behaviour",[e.kind,e.category,e.reason].filter(Boolean).join(" • ")+(pts?" • "+(pts>0?"+":"")+pts+" pts":""))});
+      push("behaviour",e,"Behaviour",[e.kind,e.category,e.reason].filter(Boolean).join(" • ")+" • "+(pts>0?"+":"")+pts+" pts")});
     (pf.boardEntries||[]).forEach(function(e){
       var b=null;try{b=perfBoardDef(e.boardId)}catch(err){}
       if(!b)return;
@@ -9343,7 +9359,7 @@ th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 2px #123a7a;font-weight:650}
       (Number(e.count)||0)+" download(s)"+(e.note?" • "+e.note:""))});
     (pf.behaviour||[]).forEach(function(e){var pts=Number(e.points)||0;
       push("behaviour",e,"Behaviour",[e.kind,e.category,e.reason].filter(Boolean).join(" • ")+
-        (pts?" • "+(pts>0?"+":"")+pts+" pts":""))});
+        " • "+(pts>0?"+":"")+pts+" pts")});
     (pf.boardEntries||[]).forEach(function(e){
       var b=null;try{b=perfBoardDef(e.boardId)}catch(err){}
       if(!b)return;
