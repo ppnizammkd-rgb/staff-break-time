@@ -30,17 +30,15 @@ input:focus,select:focus,textarea:focus{outline:2px solid #93c5fd;border-color:v
 nav.tabs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 nav.tabs button{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:13px;padding:7px 12px;border-radius:999px;cursor:pointer}
 nav.tabs button.on{background:#fff;color:#123a7a}
-.sectioncounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px;margin-bottom:9px}
-.seccount{background:linear-gradient(135deg,#123a7a,#1d4ed8);color:#fff;border-radius:14px;padding:13px 14px;text-align:center;box-shadow:0 2px 8px rgba(18,58,122,.18)}
-.seccount.total{background:linear-gradient(135deg,#166534,#16a34a)}
-.seccount .sn{font-size:15px;font-weight:900;line-height:1.3}
-.seccount .sc{font-size:32px;font-weight:900;line-height:1.12;margin-top:2px}
-.seccount .sc small{font-size:15px;font-weight:800;opacity:.85}
-.seccount .sl{font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;opacity:.9}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:7px;margin-bottom:9px}
-.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:7px 4px;text-align:center}
-.stat .n{font-size:21px;font-weight:900;line-height:1.1}.stat .l{font-size:10.5px;color:var(--muted);font-weight:700;text-transform:uppercase}
-.stat.red .n{color:var(--red)}
+.summarycard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:9px;line-height:1.5}
+.summarycard .sumline{font-size:14.5px;font-weight:800}
+.summarycard .sumline b{font-size:16px}
+.summarycard .sumsep{color:#cbd5e1;font-weight:400;margin:0 2px}
+.summarycard .chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.summarycard .chip{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:999px;padding:2px 9px;font-size:12.5px;font-weight:800;white-space:nowrap}
+.summarycard .overline{font-size:12.5px}
+.summarycard .overbtn{border:none;background:none;cursor:pointer;font:inherit;font-weight:800;color:var(--red);padding:2px 3px;border-radius:6px}
+.summarycard .overbtn:hover{background:#fef2f2;text-decoration:underline}
 .panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px;align-items:start}
 .panel{min-width:0;overflow:hidden}
 .panel.breakpanel{background:#fff7ed;border-color:#f59e0b}.panel.prayerpanel{background:#f0fdfa;border-color:#14b8a6}.panel.otherpanel{background:#f5f3ff;border-color:#8b5cf6}
@@ -122,10 +120,8 @@ footer{color:#64748b;font-size:12px;text-align:center;line-height:1.6;margin-top
 
   <!-- DASHBOARD -->
   <section id="view-dashboard">
-    <div class="stats" id="stats"></div>
-    <div class="sectioncounts" id="sectionCounts"></div>
+    <div class="summarycard" id="summaryCard"></div>
     <div class="dutybanner" id="dutyBanner">Duty: 8:00 AM – 2:00 AM (next day)</div>
-    <div id="overAlert"></div>
     <div id="rosterCard"></div>
     <div id="aiCard"></div>
     <div class="panels" id="highlightPanels"></div>
@@ -853,21 +849,36 @@ function sectionIcon(name){
   if(n.indexOf("supervisor")>=0)return "👔";
   return "👥";
 }
-function renderSectionCounts(duty){
-  var el=document.getElementById("sectionCounts");if(!el)return;
-  var all=activeStaff();
-  var html='<div class="seccount total"><div class="sn">👥 Total On Duty</div><div class="sc">'+duty.length+' <small>/ '+all.length+'</small></div><div class="sl">staff today</div></div>';
+function sectionChipsHtml(duty){
+  var all=activeStaff(),chips=[];
   state.sections.forEach(function(sec){
-    var total=all.filter(function(s){return s.sectionId===sec.id}).length;
-    var on=duty.filter(function(s){return s.sectionId===sec.id}).length;
-    html+='<div class="seccount"><div class="sn">'+sectionIcon(sec.name)+' '+esc(sec.name)+'</div><div class="sc">'+on+' <small>on duty / '+total+'</small></div><div class="sl">today</div></div>';
+    var total=all.filter(function(x){return x.sectionId===sec.id}).length;
+    var on=duty.filter(function(x){return x.sectionId===sec.id}).length;
+    var name=/packing/i.test(sec.name)?"Packing":sec.name;
+    chips.push('<span class="chip">'+sectionIcon(sec.name)+" "+esc(name)+" "+on+"/"+total+"</span>");
   });
-  var noSecTotal=all.filter(function(s){return !state.sections.some(function(sec){return sec.id===s.sectionId})}).length;
+  var noSecTotal=all.filter(function(x){return !state.sections.some(function(sec){return sec.id===x.sectionId})}).length;
   if(noSecTotal){
-    var noSecOn=duty.filter(function(s){return !state.sections.some(function(sec){return sec.id===s.sectionId})}).length;
-    html+='<div class="seccount"><div class="sn">👥 Other / No Section</div><div class="sc">'+noSecOn+' <small>on duty / '+noSecTotal+'</small></div><div class="sl">today</div></div>';
+    var noSecOn=duty.filter(function(x){return !state.sections.some(function(sec){return sec.id===x.sectionId})}).length;
+    chips.push('<span class="chip">👥 Other '+noSecOn+"/"+noSecTotal+"</span>");
   }
-  el.innerHTML=html;
+  return chips.join("");
+}
+function showOverList(type){
+  if(!state)return;
+  var label=activityLabel(type),icon=type==="prayer"?"🕌":type==="other"?"📌":"☕",dk=dutyTodayKey(),rows=[];
+  dutyStaffList(dk).forEach(function(st){
+    var t=totalsForDuty(st.id,dk,dk);
+    var allow=type==="prayer"?prayerAllowanceFor(st.id,dk):type==="other"?otherAllowanceFor(st.id,dk):allowanceFor(st.id,dk);
+    if(t[type]>allow)rows.push({s:st,mins:t[type],allow:allow});
+  });
+  rows.sort(function(a,b){return (b.mins-b.allow)-(a.mins-a.allow)});
+  var body=rows.length?rows.map(function(r){
+    return '<div class="panelrow overrow2"><div><b>'+esc(r.s.name)+'</b><div class="meta">'+esc(sectionOf(r.s).name)+" • ID: "+esc(dispId(r.s))+"</div></div>"+
+      '<div style="text-align:right"><b style="color:var(--red)">'+fmtDur(r.mins)+" / "+fmtDur(r.allow)+'</b><div class="meta">over by '+fmtDur(r.mins-r.allow)+"</div></div></div>";
+  }).join(""):'<p class="note" style="font-size:14px">No one over '+label.toLowerCase()+'.</p>';
+  openModal("<h2>🔴 Over "+label+" ("+rows.length+')</h2><p class="note" style="margin-bottom:10px">'+icon+" "+label+" used today vs limit — duty date "+fmtDutyDateKey(dk)+".</p>"+body+
+    '<div style="height:8px"></div><button class="btn ghost" onclick="closeModal()">Close</button>');
 }
 function renderRosterCard(){
   var el=document.getElementById("rosterCard");if(!el)return;
@@ -1119,7 +1130,6 @@ function renderDashboard(){
   var q=(document.getElementById("searchBox").value||"").toLowerCase();
   var secF=document.getElementById("sectionFilter").value;
   var active=dutyStaffList(dutyTodayKey());
-  renderSectionCounts(active);
   renderRosterCard();renderAiCard();
   var bt=document.getElementById("boardTitle");if(bt)bt.textContent="Staff Board — Duty Date ("+active.length+" on duty)";
   var out={break:0,prayer:0,other:0},overList=[],overPrayerList=[],overOtherList=[];
@@ -1127,22 +1137,18 @@ function renderDashboard(){
     var om=openMovement(s.id);if(om)out[om.type]++;
     var t=totalsForDuty(s.id,dutyTodayKey(),dutyTodayKey());
     var allow=allowanceFor(s.id),pAllow=prayerAllowanceFor(s.id),oAllow=otherAllowanceFor(s.id);
-    if(t.break>allow)overList.push({s:s,breakMins:t.break,allow:allow});
-    if(t.prayer>pAllow)overPrayerList.push({s:s,prayerMins:t.prayer,allow:pAllow});
-    if(t.other>oAllow)overOtherList.push({s:s,otherMins:t.other,allow:oAllow});
+    if(t.break>allow)overList.push({s:s,mins:t.break,allow:allow});
+    if(t.prayer>pAllow)overPrayerList.push({s:s,mins:t.prayer,allow:pAllow});
+    if(t.other>oAllow)overOtherList.push({s:s,mins:t.other,allow:oAllow});
   });
-  document.getElementById("stats").innerHTML=
-    stat(active.length,"On Duty Today","")+stat(activeStaff().length,"Total Staff","")+
-    stat(active.length-out.break-out.prayer-out.other,"Available","")+
-    stat(out.break,"On Break","")+
-    stat(out.prayer,"On Prayer","")+
-    stat(out.other,"Out — Other","")+
-    stat(overList.length,"🔴 Over Break","red")+stat(overPrayerList.length,"🔴 Over Prayer","red")+stat(overOtherList.length,"🔴 Over Other","red");
-  var overMsgs=[];
-  if(overList.length)overMsgs.push("🔴 Over-break: "+overList.map(function(o){return esc(o.s.name)+" — "+fmtDur(o.breakMins)+" (limit "+fmtDur(o.allow)+")"}).join(" • "));
-  if(overPrayerList.length)overMsgs.push("🔴 Over-prayer: "+overPrayerList.map(function(o){return esc(o.s.name)+" — "+fmtDur(o.prayerMins)+" (limit "+fmtDur(o.allow)+")"}).join(" • "));
-  if(overOtherList.length)overMsgs.push("🔴 Over-other: "+overOtherList.map(function(o){return esc(o.s.name)+" — "+fmtDur(o.otherMins)+" (limit "+fmtDur(o.allow)+")"}).join(" • "));
-  document.getElementById("overAlert").innerHTML=overMsgs.length?'<div class="alert">'+overMsgs.join("<br>")+"</div>":"";
+  var sep='<span class="sumsep">•</span>';
+  document.getElementById("summaryCard").innerHTML=
+    '<div class="sumline">👥 Total Staff: <b>'+activeStaff().length+"</b> "+sep+" On Duty Today: <b>"+active.length+"</b> "+sep+" Available: <b>"+Math.max(0,active.length-out.break-out.prayer-out.other)+"</b></div>"+
+    '<div class="chips">'+sectionChipsHtml(active)+"</div>"+
+    '<div class="sumline">☕ On Break: <b>'+out.break+"</b> "+sep+" 🕌 On Prayer: <b>"+out.prayer+"</b> "+sep+" 📌 Other: <b>"+out.other+"</b></div>"+
+    '<div class="overline"><button class="overbtn" onclick="showOverList(\'break\')" title="See who is over break">🔴 Over Break: '+overList.length+"</button> "+sep+
+    '<button class="overbtn" onclick="showOverList(\'prayer\')" title="See who is over prayer">Over Prayer: '+overPrayerList.length+"</button> "+sep+
+    '<button class="overbtn" onclick="showOverList(\'other\')" title="See who is over other">Over Other: '+overOtherList.length+"</button></div>";
   renderHighlightPanels(active);
   var list=active.filter(function(s){
     if(secF&&s.sectionId!==secF)return false;
@@ -1228,7 +1234,6 @@ function renderHighlightPanels(active){
     return html+"</div></div>";
   }).join("");
 }
-function stat(n,l,cls){return '<div class="stat '+cls+'"><div class="n">'+n+'</div><div class="l">'+l+"</div></div>"}
 function updateTimers(){
   document.querySelectorAll("[data-timer]").forEach(function(el){
     var mins=(Date.now()-new Date(el.getAttribute("data-timer")))/60000;
