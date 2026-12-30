@@ -141,6 +141,22 @@ footer{color:var(--muted);font-size:12px;text-align:center;line-height:1.6;margi
 .panel.packingbreak .panelhead{color:#8a4200;border-bottom-color:var(--break)}
 .panelgroupnote{font-size:12px;color:var(--muted);font-weight:700;margin:2px 0 4px}
 @media(max-width:560px){.chipgroup{grid-template-columns:72px 1fr}.breakgroup th:nth-child(2),.breakgroup td:nth-child(2){display:none}.homebreakhead,.breakgrouphead{padding:10px 12px}}
+/* Home summary as one clean table (Working / Week Off / Pending Off / On / Over) */
+.homesummary{margin:10px 0 4px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.homesummary .tblwrap{border:0;border-radius:0;box-shadow:none}
+.homesummary table{width:100%;font-size:14px}
+.homesummary th{background:#123a7a;color:#fff;padding:9px 12px;text-align:left}
+.homesummary th:last-child,.homesummary td:last-child{text-align:right;width:76px}
+.homesummary td{padding:9px 12px}
+.homesummary tr.grouprow td{background:#eef4fc;color:#123a7a;font-weight:800;font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;padding:7px 12px}
+.homesummary tr.clickrow{cursor:pointer}
+.homesummary tr.clickrow:hover td,.homesummary tr.clickrow:active td{background:#f2f7fd}
+.homesummary tr.overrow td{background:#fdecec;color:#b71c1c;font-weight:700}
+.homesummary tr.overrow:hover td{background:#fbdede}
+.homesummary td b{font-size:15px}
+.oversessions{margin-top:6px;font-size:13px;line-height:1.55;color:#3c4a57}
+.oversessions .sess{white-space:nowrap}
+.overextra{display:inline-block;background:#fdecec;color:#b71c1c;border:1px solid #f3c2c2;border-radius:999px;padding:2px 9px;font-weight:800;font-size:12.5px;white-space:nowrap}
 
 nav.sections{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 nav.sections button{flex:1 1 150px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:800;font-size:15px;padding:12px 10px;border-radius:10px;cursor:pointer}
@@ -1233,10 +1249,24 @@ function renderHome(){
   var sc={duty:0,off:0,pending:0,sick:0,vacation:0,annual:0};
   if(grid)grid.slice(1).forEach(function(r){sc[schedStatus(r[col])]++});
   var todayKey=calDateKey(today);
-  var schedChips=grid?[["duty","🟢 Working"],["off","🟡 Week Off"],["pending","🟠 Pending Off"],["sick","🔴 Sick/Absent"],["vacation","🔵 Vacation"],["annual","🟢 Annual Off"]]
-    .map(function(c){return '<button type="button" title="Click to see who" onclick="showScheduleStatusList(\''+c[0]+'\',\''+todayKey+'\',\''+todayKey+'\')">'+c[1]+': <b>'+sc[c[0]]+'</b></button>'}).join(""):"";
-  var dutyChips=activityTypes().map(function(a){return '<button type="button" onclick="showOnList(\''+a.id+'\')">'+esc(a.icon||"")+" On "+esc(a.name)+": <b>"+(out[a.id]||0)+"</b></button>"}).join("");
-  var overChips=activityTypes().map(function(a){return '<button type="button" class="overchip" onclick="showOverList(\''+a.id+'\')">🔴 Over '+esc(a.name)+": <b>"+(over[a.id]||0)+"</b></button>"}).join("");
+  /* Home summary TABLE: Schedule (Working / Week Off / Pending Off / …)
+     + Activity (On Break / Prayer / …). Over Break / Over Prayer / Over
+     Other rows appear ONLY when someone is actually over that limit —
+     if nobody is over, there is no Over row/column at all. */
+  var sumRows="";
+  if(grid){
+    sumRows+='<tr class="grouprow"><td colspan="2">Schedule</td></tr>';
+    sumRows+=[["duty","🟢 Working"],["off","🟡 Week Off"],["pending","🟠 Pending Off"],["sick","🔴 Sick/Absent"],["vacation","🔵 Vacation"],["annual","🟢 Annual Off"]]
+      .map(function(c){return '<tr class="clickrow" title="Tap to see who" onclick="showScheduleStatusList(\''+c[0]+'\',\''+todayKey+'\',\''+todayKey+'\')"><td>'+c[1]+'</td><td><b>'+sc[c[0]]+'</b></td></tr>'}).join("");
+  }
+  sumRows+='<tr class="grouprow"><td colspan="2">Activity — On Now</td></tr>';
+  sumRows+=activityTypes().map(function(a){return '<tr class="clickrow" title="Tap to see who" onclick="showOnList(\''+a.id+'\')"><td>'+esc(a.icon||"")+" On "+esc(a.name)+'</td><td><b>'+(out[a.id]||0)+'</b></td></tr>'}).join("");
+  var overTypes=activityTypes().filter(function(a){return (over[a.id]||0)>0});
+  if(overTypes.length){
+    sumRows+='<tr class="grouprow"><td colspan="2">🔴 Over Limit</td></tr>';
+    sumRows+=overTypes.map(function(a){return '<tr class="clickrow overrow" title="Tap to see who, went / came back / extra" onclick="showOverList(\''+a.id+'\')"><td>🔴 Over '+esc(a.name)+'</td><td><b>'+over[a.id]+'</b></td></tr>'}).join("");
+  }
+  var homeSummaryTable='<div class="homesummary"><div class="tblwrap"><table><thead><tr><th>Status</th><th>Count</th></tr></thead><tbody>'+sumRows+'</tbody></table></div></div>';
   var notices=noticesList().slice().sort(function(a,b){return String(b.date||"").localeCompare(String(a.date||""))||String(b.createdAt||"").localeCompare(String(a.createdAt||""))});
   var noticeHtml='<div class="homenotice"><b>📌 Notice Board</b>'+(canSupervisor()?' <button class="btn amber sm" onclick="editNotice()">+ Add Notice</button>':"")+
     (notices.length?notices.slice(0,3).map(function(n){return '<div style="margin-top:6px"><b>'+esc(n.title)+'</b> <span class="meta">'+esc(n.date?fmtDutyDateKey(n.date):"")+'</span><div style="white-space:pre-wrap;line-height:1.5">'+esc(n.text)+'</div>'+(canSupervisor()?'<div class="row" style="margin-top:4px"><button class="btn ghost sm" onclick="editNotice(\''+n.id+'\')">✏️ Edit</button><button class="btn red sm" onclick="deleteNotice(\''+n.id+'\')">Delete</button></div>':"")+'</div>'}).join(""):'<div class="note" style="margin-top:4px">No notices yet.</div>')+
@@ -1246,9 +1276,7 @@ function renderHome(){
     '<div class="row" style="justify-content:space-between;align-items:center"><h2>🏠 Today — '+esc(SCHED_DAY_FULL[idx])+' '+esc(schedFmtDate(today))+'</h2><span class="meta">🏬 '+esc(branchName())+'</span></div>'+
     '<div style="margin-top:6px;font-weight:700">👥 On Duty Today: <b>'+active.length+'</b> • Available: <b>'+Math.max(0,active.length-outCount)+'</b></div>'+
 
-    (schedChips?'<div class="chipgroup"><span class="chipgrouplabel">Schedule</span><div class="homechips">'+schedChips+'</div></div>':"")+
-    '<div class="chipgroup"><span class="chipgrouplabel">Activity</span><div class="homechips">'+dutyChips+'</div></div>'+
-    '<div class="chipgroup"><span class="chipgrouplabel">Over Limit</span><div class="homechips">'+overChips+'</div></div>'+
+    homeSummaryTable+
     homeBreakHtml(active,dk)+
     scheduleDayListHtml(today,null,null,{hideHeading:true,hideCounts:true})+
     noticeHtml+
@@ -1911,12 +1939,27 @@ function showOverList(type){
   dutyStaffList(dk).forEach(function(st){
     var t=totalsForDuty(st.id,dk,dk);
     var allow=allowanceForType(st.id,type,dk);
-    if(t[type]>allow)rows.push({s:st,mins:t[type],allow:allow});
+    if(t[type]>allow){
+      /* Every session today for this activity: went time, came-back
+         time (or still out), so the extra is fully explained. */
+      var sessions=state.movements.filter(function(m){return m.staffId===st.id&&m.type===type&&movementDutyDate(m)===dk})
+        .slice().sort(function(a,b){return new Date(a.outAt)-new Date(b.outAt)});
+      rows.push({s:st,mins:t[type],allow:allow,sessions:sessions});
+    }
   });
   rows.sort(function(a,b){return (b.mins-b.allow)-(a.mins-a.allow)});
   var overRow=function(r){
-    return '<div class="panelrow overrow2"><div><b>'+esc(r.s.name)+'</b><div class="meta">'+esc(sectionOf(r.s).name)+"</div></div>"+
-      '<div style="text-align:right"><b style="color:var(--red)">'+fmtDur(r.mins)+" / "+fmtDur(r.allow)+'</b><div class="meta">over by '+fmtDur(r.mins-r.allow)+"</div></div></div>";
+    var sessHtml=r.sessions.length?'<div class="oversessions">'+r.sessions.map(function(m,i){
+      var end=m.inAt?new Date(m.inAt):new Date();
+      var dur=Math.max(0,(end-new Date(m.outAt))/60000);
+      return '<div class="sess">'+(r.sessions.length>1?((i+1)+". "):"")+
+        'Went: <b>'+fmtTime(m.outAt)+'</b> • Came back: '+
+        (m.inAt?'<b>'+fmtTime(m.inAt)+'</b>':'<b style="color:var(--red)">Still out</b>')+
+        ' • '+fmtDur(dur)+'</div>';
+    }).join("")+'</div>':"";
+    return '<div class="panelrow overrow2"><div style="flex:1;min-width:0"><b>'+esc(r.s.name)+'</b><div class="meta">'+esc(sectionOf(r.s).name)+"</div>"+sessHtml+"</div>"+
+      '<div style="text-align:right"><b style="color:var(--red)">'+fmtDur(r.mins)+" / "+fmtDur(r.allow)+'</b>'+
+      '<div style="margin-top:4px"><span class="overextra">Total extra: '+fmtDur(r.mins-r.allow)+'</span></div></div></div>';
   };
   var body;
   if(type==="break"&&rows.length){
@@ -1926,7 +1969,7 @@ function showOverList(type){
   }else{
     body=rows.length?rows.map(overRow).join(""):'<p class="note" style="font-size:14px">No one over '+label.toLowerCase()+'.</p>';
   }
-  openModal("<h2>🔴 Over "+label+" ("+rows.length+')</h2><p class="note" style="margin-bottom:10px">'+icon+" "+label+" used today vs limit — duty date "+fmtDutyDateKey(dk)+".</p>"+body+
+  openModal("<h2>🔴 Over "+label+" ("+rows.length+')</h2><p class="note" style="margin-bottom:10px">'+icon+" "+label+" used today vs limit — duty date "+fmtDutyDateKey(dk)+". Went time, came-back time and total extra are shown for each staff.</p>"+body+
     '<div style="height:8px"></div><button class="btn ghost" onclick="closeModal()">Close</button>');
 }
 function showOnList(type){
@@ -2230,10 +2273,12 @@ function renderDashboard(){
     activityTypes().forEach(function(a){if((tt[a.id]||0)>allowanceForType(s.id,a.id,dk))over[a.id]++});
   });
   var sep='<span class="sumsep">•</span>';
+  /* Over buttons only for activities where someone is actually over. */
+  var dashOverTypes=activityTypes().filter(function(a){return (over[a.id]||0)>0});
   document.getElementById("summaryCard").innerHTML=
     '<div class="sumline">🏬 '+esc(branchName())+' '+sep+' 👥 Total Staff: <b>'+activeStaff().length+"</b> "+sep+" On Duty Today: <b>"+active.length+"</b> "+sep+" Available: <b>"+Math.max(0,active.length-outCount)+"</b></div>"+
     '<div class="chips">'+sectionChipsHtml(active)+"</div>"+
-    '<div class="overline">🔴 OVER: '+activityTypes().map(function(a){return '<button type="button" class="overbtn" onclick="showOverList(\''+a.id+'\')">'+esc(a.icon||"")+" Over "+esc(a.name)+": <b>"+(over[a.id]||0)+"</b></button>"}).join(" ")+'</div>';
+    (dashOverTypes.length?'<div class="overline">🔴 OVER: '+dashOverTypes.map(function(a){return '<button type="button" class="overbtn" onclick="showOverList(\''+a.id+'\')">'+esc(a.icon||"")+" Over "+esc(a.name)+": <b>"+over[a.id]+"</b></button>"}).join(" ")+'</div>':"");
   renderHighlightPanels(active);
   /* Staff ID search is login-only (Customer Service / Supervisor / Admin).
      Public search matches name only and never reveals Staff IDs. */
