@@ -4212,6 +4212,16 @@ function renderAdmin(){
       '<button class="btn red sm" onclick="deleteActivityType(\''+a.id+'\')">Delete</button></td></tr>';
   });
   html+="</table></div></div>";
+  /* Rewards — Loyalty Account target (stars/graph = downloads / target) */
+  html+='<div class="card"><h2 style="margin:0">🏆 Rewards</h2>'+
+    '<label>Loyalty Account (download target)</label>'+
+    '<div class="row" style="align-items:center;gap:8px"><button class="btn ghost" onclick="loyaltyTargetAdjust(-10)" aria-label="Decrease by 10">−10</button>'+
+    '<button class="btn ghost" onclick="loyaltyTargetAdjust(-1)" aria-label="Decrease by 1">−</button>'+
+    '<input id="loyaltyAccountTarget" type="number" min="1" step="1" value="'+esc(perfLoyaltyTarget())+'" style="max-width:140px;text-align:center;font-weight:800">'+
+    '<button class="btn ghost" onclick="loyaltyTargetAdjust(1)" aria-label="Increase by 1">+</button>'+
+    '<button class="btn ghost" onclick="loyaltyTargetAdjust(10)" aria-label="Increase by 10">+10</button>'+
+    '<button class="btn" onclick="saveLoyaltyAccountTarget()">Save</button></div>'+
+    '<p class="note">Stars and graph are calculated from downloads ÷ this target. Example: 100 downloads with target 100 = 100% = 10 stars.</p></div>';
   /* Performance Boards (Admin can add new boards/options) */
   html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🏆 Performance Boards</h2>'+
     '<button class="btn sm" onclick="perfBoardDefForm(\'\')">+ Add Performance Board</button></div>'+
@@ -6427,7 +6437,7 @@ function shareScheduleWhatsApp(){
 
 /* ============ Staff Performance (new: state.performance only) ============ */
 function defaultPerformance(){return{
-  settings:{pointsPerDownload:1,
+  settings:{pointsPerDownload:1,loyaltyAccountTarget:100,
     loyaltyGrades:{bronze:10,silver:25,gold:50},
     behaviourGrades:{bronze:10,silver:25,gold:50},
     categories:["Customer Service","Teamwork","Punctuality","Cleanliness","Sales Support","Discipline","Safety","Other"]},
@@ -6469,6 +6479,7 @@ function normalizePerformance(){
   var pf=state.performance,d=defaultPerformance();
   if(!pf.settings||typeof pf.settings!=="object")pf.settings=d.settings;
   if(!(Number(pf.settings.pointsPerDownload)>0))pf.settings.pointsPerDownload=1;
+  if(!(Number(pf.settings.loyaltyAccountTarget)>0))pf.settings.loyaltyAccountTarget=100;
   ["loyaltyGrades","behaviourGrades"].forEach(function(k){
     if(!pf.settings[k]||typeof pf.settings[k]!=="object")pf.settings[k]=d.settings[k];
     ["bronze","silver","gold"].forEach(function(g){if(!(Number(pf.settings[k][g])>=0))pf.settings[k][g]=d.settings[k][g]});
@@ -6493,6 +6504,18 @@ function normalizePerformance(){
   });
 }
 function perfData(){normalizePerformance();return state.performance}
+function perfLoyaltyTarget(){var t=Number(perfData().settings.loyaltyAccountTarget);return t>0?t:100}
+function perfLoyaltyPct(downloads){return Math.max(0,Math.min(100,(Number(downloads)||0)/perfLoyaltyTarget()*100))}
+function perfLoyaltyStars(downloads){return Math.max(0,Math.min(10,Math.round(perfLoyaltyPct(downloads)/10)))}
+function loyaltyTargetAdjust(delta,id){var i=document.getElementById(id||"loyaltyAccountTarget");if(!i)return;var v=(Number(i.value)||100)+delta;if(v<1)v=1;i.value=v}
+function saveLoyaltyAccountTarget(){
+  if(!isMain()){alert("Admin login needed.");return}
+  var i=document.getElementById("loyaltyAccountTarget"),v=Math.round(Number(i&&i.value));
+  if(!(v>0)){alert("Loyalty Account target must be more than 0.");return}
+  perfData().settings.loyaltyAccountTarget=v;
+  audit("Loyalty Account target updated",v+" downloads");
+  save();renderAdmin();if(typeof renderPerformance==="function")renderPerformance();showToast("✅ Data Saved");
+}
 function canViewPerformance(){return true} /* ranking/best performer/leaderboard: public, no login */
 function canAddPerformance(){return canSupervisor()}
 function canSeePerformanceDetails(){return canSupervisor()} /* entry details/evidence/history/export: Supervisor/Admin only */
@@ -6724,14 +6747,14 @@ function renderPerformance(){
 
   /* 1) Loyalty — one table, all staff, zero below */
   var totalDownloads=rows.reduce(function(a,x){return a+x.downloads},0);
-  var maxDown=Math.max(1,Math.max.apply(null,rows.map(function(x){return x.downloads}).concat([0])));
+  var loyaltyTarget=perfLoyaltyTarget();
   html+=perfSimpleTable("📱 Loyalty",
     canAddPerformance()?'<button class="btn teal sm" onclick="perfAddLoyalty()">+ Add Count</button>':"",
     perfRankRows(rows,function(x){return x.downloads}).map(function(x){
-      var pct=totalDownloads?x.downloads/totalDownloads*100:0;
+      var pct=perfLoyaltyPct(x.downloads);
       return '<tr data-staff-search="'+esc(staffSearchData(x.staff))+'"><td><b>#'+x._rank+'</b></td><td><b>'+esc(x.staff.name)+'</b>'+perfPendBadge(x.loyPending)+'</td><td>'+esc(x.section)+'</td>'+
-        '<td><b>'+x.downloads+'</b> downloads<br><span class="meta">'+x.loyalty+' pts • '+pct.toFixed(1)+'%</span></td><td>'+perfBarHtml(x.downloads/maxDown*100)+'</td></tr>'}).join("")+
-    '<tr><td colspan="5" class="meta">Total: <b>'+totalDownloads+'</b> downloads</td></tr>') ;
+        '<td><b>'+x.downloads+'</b> / '+loyaltyTarget+' downloads<br><span class="meta">'+x.loyalty+' pts • '+pct.toFixed(1)+'% of target • '+perfLoyaltyStars(x.downloads)+'/10 stars</span></td><td>'+perfBarHtml(pct)+'</td></tr>'}).join("")+
+    '<tr><td colspan="5" class="meta">Total: <b>'+totalDownloads+'</b> downloads • Loyalty Account target: <b>'+loyaltyTarget+'</b></td></tr>') ;
   html+='<div style="margin:-6px 4px 14px">'+perfEntriesDetails("loyalty","",r,staffIds)+'</div>';
 
   /* 2) Behaviour — one table */
@@ -7278,6 +7301,7 @@ function perfSettings(){
   }
   openModal('<h2>⚙️ Performance Settings</h2>'+
     '<label>Points per verified download</label><input id="pfSetPerDownload" type="number" step="any" min="0" value="'+esc(s.pointsPerDownload)+'">'+
+    '<label>Loyalty Account (download target)</label><div class="row" style="align-items:center;gap:8px"><button class="btn ghost" onclick="loyaltyTargetAdjust(-1,\'pfLoyaltyAccountTarget\')">−</button><input id="pfLoyaltyAccountTarget" type="number" min="1" step="1" value="'+esc(perfLoyaltyTarget())+'" style="max-width:140px;text-align:center;font-weight:800"><button class="btn ghost" onclick="loyaltyTargetAdjust(1,\'pfLoyaltyAccountTarget\')">+</button></div>'+
     '<h3 style="margin-top:16px">📱 Loyalty grades (points from)</h3>'+gradeInputs("pfLoy",s.loyaltyGrades)+
     '<h3 style="margin-top:16px">⭐ Behaviour grades (points from)</h3>'+gradeInputs("pfBeh",s.behaviourGrades)+
     '<label>Behaviour categories (one per line)</label><textarea id="pfSetCategories" rows="6">'+esc(s.categories.join("\n"))+'</textarea>'+
@@ -7287,6 +7311,7 @@ function perfSettings(){
 function perfSaveSettings(){
   if(!isMain()){alert("Admin login needed.");return}
   var per=Number(document.getElementById("pfSetPerDownload").value);
+  var loyaltyTarget=Math.round(Number((document.getElementById("pfLoyaltyAccountTarget")||{}).value));
   function grades(prefix){
     return{bronze:Number(document.getElementById(prefix+"Bronze").value),
       silver:Number(document.getElementById(prefix+"Silver").value),
@@ -7295,12 +7320,13 @@ function perfSaveSettings(){
   var loy=grades("pfLoy"),beh=grades("pfBeh");
   var cats=document.getElementById("pfSetCategories").value.split("\n").map(function(c){return c.trim()}).filter(function(c,i,a){return c&&a.indexOf(c)===i});
   if(!(per>0))per=1;
+  if(!(loyaltyTarget>0)){alert("Loyalty Account target must be more than 0.");return}
   var bad=[loy,beh].some(function(g){return !(g.bronze>=0&&g.silver>=g.bronze&&g.gold>=g.silver)});
   if(bad){alert("Grade limits must be Bronze ≤ Silver ≤ Gold, and not negative.");return}
   if(!cats.length){alert("Add at least one category.");return}
   var s=perfData().settings;
-  s.pointsPerDownload=per;s.loyaltyGrades=loy;s.behaviourGrades=beh;s.categories=cats;
-  audit("Performance settings updated",per+" pts/download");
+  s.pointsPerDownload=per;s.loyaltyAccountTarget=loyaltyTarget;s.loyaltyGrades=loy;s.behaviourGrades=beh;s.categories=cats;
+  audit("Performance settings updated",per+" pts/download, Loyalty Account target "+loyaltyTarget);
   save();closeModal();renderPerformance();showToast("✅ Data Saved");
 }
 function perfExportRows(){
@@ -7833,21 +7859,20 @@ window.STAFFHUB_V2_AUTH = { enabled: true, url: "https://kfdwzatuomojmhajyfvp.su
 
   function publicPerformanceRows(){
     var pf=perfData(),map={};
-    function add(id,score){if(!id)return;if(!map[id])map[id]={score:0,updated:false};map[id].score+=score;map[id].updated=true}
-    (pf.loyalty||[]).forEach(function(e){if(e.status!=="rejected")add(e.staffId,perfLoyaltyPoints(e))});
-    (pf.behaviour||[]).forEach(function(e){if(e.status!=="rejected")add(e.staffId,perfBehaviourPoints(e))});
+    function add(id,downloads){if(!id)return;if(!map[id])map[id]={downloads:0,updated:false};map[id].downloads+=Number(downloads)||0;map[id].updated=true}
+    (pf.loyalty||[]).forEach(function(e){if(e.status!=="rejected")add(e.staffId,Number(e.count)||0)});
+    (pf.behaviour||[]).forEach(function(e){if(e.status!=="rejected")add(e.staffId,0)});
     perfBoards().forEach(function(b){
       var ids={};activeStaff().forEach(function(st){ids[st.id]=true});
       activeStaff().forEach(function(st){
         var stt=perfBoardStats(b,st.id,{from:"0000-01-01",to:"9999-12-31"},ids);
-        if(stt.entries)add(st.id,stt.percent);
+        if(stt.entries)add(st.id,0);
       });
     });
     var rows=Object.keys(map).map(function(id){var st=staffById(id);
-      return st&&inCurrentBranch(st)?{staff:st,score:map[id].score}:null}).filter(Boolean)
-      .sort(function(a,b){return b.score-a.score});
-    var max=rows.length?Math.max.apply(null,rows.map(function(r){return r.score})):0;
-    rows.forEach(function(r){r.pct=max>0?Math.max(0,r.score/max*100):0;r.stars=Math.round(r.pct/10)});
+      return st&&inCurrentBranch(st)?{staff:st,downloads:map[id].downloads}:null}).filter(Boolean)
+      .sort(function(a,b){return b.downloads-a.downloads});
+    rows.forEach(function(r){r.target=perfLoyaltyTarget();r.pct=perfLoyaltyPct(r.downloads);r.stars=perfLoyaltyStars(r.downloads)});
     return rows;
   }
   renderPerformance=function(){
@@ -7857,7 +7882,7 @@ window.STAFFHUB_V2_AUTH = { enabled: true, url: "https://kfdwzatuomojmhajyfvp.su
     el.innerHTML='<div class="card"><h2>🏆 Rewards</h2>'+
       (rows.length?'<div class="tblwrap"><table><tr><th>Name</th><th>Rating</th><th>Graph</th></tr>'+
         rows.map(function(r){var stars="";for(var i=0;i<10;i++)stars+=i<r.stars?"★":"☆";
-          return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td><span class="spec-stars">'+stars+'</span> '+r.stars+'/10</td>'+
+          return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td><span class="spec-stars">'+stars+'</span> '+r.stars+'/10<br><span class="meta">'+r.downloads+' / '+r.target+' downloads • '+Math.round(r.pct)+'%</span></td>'+
           '<td><div class="spec-bar"><i style="width:'+Math.round(r.pct)+'%"></i></div></td></tr>'}).join("")+'</table></div>'
         :'<p class="note">No rewards yet.</p>')+'</div>';
   };
