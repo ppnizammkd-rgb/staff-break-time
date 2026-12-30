@@ -3240,19 +3240,21 @@ function generateInlineAi(kind){
     if(!cd.rows.length){alert("Upload cash card difference Excel/CSV first, then Generate.");return}
     var t=aiNorm(raw);
     var onlyShort=/(short|കുറവ്|نقص)/.test(t),onlyExcess=/(excess|കൂടുതൽ|زيادة)/.test(t);
-    var totals={};
-    cd.rows.forEach(function(r){totals[r.staffId]=(totals[r.staffId]||0)+Number(r.amount||0)});
+    var totals=cashStaffTotals(cd.rows);
     var rows=Object.keys(totals).sort().map(function(id){
       var st=state.staff.find(function(x){return String(x.staffId)===String(id)});
-      return [id,st?st.name:"—",totals[id]];
-    }).filter(function(r){return (!onlyShort||r[2]<0)&&(!onlyExcess||r[2]>0)});
-    var grand=rows.reduce(function(a,r){return a+r[2]},0);
+      var t=totals[id];
+      return [id,st?st.name:"—",t.hasCash?t.cash:null,t.hasVisa?t.visa:null,t.net];
+    }).filter(function(r){return (!onlyShort||r[4]<0)&&(!onlyExcess||r[4]>0)});
+    var grand=rows.reduce(function(a,r){return a+r[4]},0);
+    var grandCash=rows.some(function(r){return r[2]!==null})?rows.reduce(function(a,r){return a+(r[2]||0)},0):null;
+    var grandVisa=rows.some(function(r){return r[3]!==null})?rows.reduce(function(a,r){return a+(r[3]||0)},0):null;
     var cashVal=aiValidateCashRows(cd.rows,cd.month,[]);
-    aiDraft.cash={month:cd.month,command:raw,rows:rows,grand:grand,validation:cashVal,
+    aiDraft.cash={month:cd.month,command:raw,rows:rows,grand:grand,grandCash:grandCash,grandVisa:grandVisa,validation:cashVal,
       previewHtml:'<h3 style="margin-top:0">💵 Cash Card Difference Summary — '+esc(cd.month||"")+(onlyShort?" (Short only)":onlyExcess?" (Excess only)":"")+'</h3>'+
-      '<div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Month Total</th><th>Type</th></tr>'+
-      rows.map(function(r){return '<tr>'+(isMain()?'<td>'+esc(r[0])+'</td>':'')+'<td>'+esc(r[1])+'</td><td><b>'+fmtMoney(r[2])+'</b></td><td>'+(r[2]>0?"Excess":r[2]<0?"Short":"—")+'</td></tr>'}).join("")+
-      '</table></div><p style="margin-top:8px">Grand total: <b>'+fmtMoney(grand)+'</b> • '+rows.length+' staff</p>'+validationHtml(cashVal)};
+      '<div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Cash Difference</th><th>Visa/Card Difference</th><th>Net Difference</th><th>Type</th></tr>'+
+      rows.map(function(r){return '<tr>'+(isMain()?'<td>'+esc(r[0])+'</td>':'')+'<td>'+esc(r[1])+'</td><td>'+fmtCashComp(r[2])+'</td><td>'+fmtCashComp(r[3])+'</td><td><b>'+fmtMoney(r[4])+'</b></td><td>'+(r[4]>0?"Excess":r[4]<0?"Short":"—")+'</td></tr>'}).join("")+
+      '</table></div><p style="margin-top:8px">Cash total: <b>'+fmtCashComp(grandCash)+'</b> • Visa/Card total: <b>'+fmtCashComp(grandVisa)+'</b> • Grand Net Difference: <b>'+fmtMoney(grand)+'</b> • '+rows.length+' staff</p>'+validationHtml(cashVal)};
     renderCash();return;
   }
   if(kind==="schedule"){generateScheduleDraft(raw);return}
@@ -3270,7 +3272,7 @@ function saveInlineAi(kind){
     save();renderNotices();msg("appMsg","Notice saved — everyone can see it on the dashboard.");return;
   }
   if(kind==="cash"){
-    state.cashDiff.summary={month:d.month,command:d.command,rows:d.rows,grand:d.grand,generatedAt:new Date().toISOString(),by:me.username};
+    state.cashDiff.summary={month:d.month,command:d.command,rows:d.rows,grand:d.grand,grandCash:(d.grandCash===undefined?null:d.grandCash),grandVisa:(d.grandVisa===undefined?null:d.grandVisa),generatedAt:new Date().toISOString(),by:me.username};
     audit("Cash Card summary saved (AI)",(d.month||"")+" — "+d.rows.length+" staff");
     aiDraft.cash=null;save();renderCash();msg("appMsg","Cash Card Difference summary saved.");return;
   }
@@ -3437,6 +3439,29 @@ function cellAmount(v){
 var cashLookupResult=null;
 function cashData(){return (state&&state.cashDiff&&Array.isArray(state.cashDiff.rows))?state.cashDiff:{month:"",rows:[]}}
 function fmtMoney(n){var v=Number(n)||0;return (v<0?"-":"")+Math.abs(v).toFixed(3).replace(/\.?0+$/,"")}
+function cashComp(v){return (v===null||v===undefined||v===""||isNaN(Number(v)))?null:Number(v)}
+function fmtCashComp(v){var n=cashComp(v);return n===null?"—":fmtMoney(n)}
+function cashRowTotals(rows){
+  var t={cash:0,visa:0,net:0,hasCash:false,hasVisa:false};
+  (rows||[]).forEach(function(r){
+    t.net+=Number(r.amount||0);
+    var c=cashComp(r.cash),v=cashComp(r.visa);
+    if(c!==null){t.cash+=c;t.hasCash=true}
+    if(v!==null){t.visa+=v;t.hasVisa=true}
+  });
+  return t;
+}
+function cashStaffTotals(rows){
+  var totals={};
+  (rows||[]).forEach(function(r){
+    var t=totals[r.staffId]||(totals[r.staffId]={cash:0,visa:0,net:0,hasCash:false,hasVisa:false});
+    t.net+=Number(r.amount||0);
+    var c=cashComp(r.cash),v=cashComp(r.visa);
+    if(c!==null){t.cash+=c;t.hasCash=true}
+    if(v!==null){t.visa+=v;t.hasVisa=true}
+  });
+  return totals;
+}
 
 /* ---- Cash Card Difference Excel reading: ALL sheets, column mapping by
    Staff ID / Date / Excess / Short header variations, wide date-column
@@ -3490,7 +3515,8 @@ function cashSheetMonthCtx(sheetName,data,monthLabel){
 }
 function cashMapHeaderRow(row,ctx){
   var cells=(row||[]).map(cashHeaderNorm);
-  var map={idC:-1,nameC:-1,dateC:-1,amtC:-1,excessC:-1,shortC:-1,dateCols:[],score:0};
+  var map={idC:-1,nameC:-1,dateC:-1,amtC:-1,excessC:-1,shortC:-1,cashC:-1,visaC:-1,cashExcessC:-1,cashShortC:-1,visaExcessC:-1,visaShortC:-1,dateCols:[],score:0};
+  var plainCardC=-1;
   var amtScore=-1,dateScore=-1,idScore=-1;
   cells.forEach(function(h,i){
     if(!h)return;
@@ -3505,15 +3531,33 @@ function cashMapHeaderRow(row,ctx){
     else if(/\bdate\b/.test(h))ds=8;
     else if(h==="day")ds=4;
     if(ds!==null&&ds>dateScore){dateScore=ds;map.dateC=i}
+    /* Cash difference vs Visa/Card difference vs Net (total) difference.
+       "Cash Card Difference" = net. "Cash Difference" = cash only.
+       "Visa/Card Difference" = visa only. Separate Excess/Short columns
+       per type (Cash Excess, Visa Short, ...) are also mapped. */
+    var isVisa=/\b(visa|mastercard|master card|credit card|debit card|bank card|card payment)\b/.test(h)||(/\bcard\b/.test(h)&&!/\bcash\b/.test(h));
+    var isCash=/\bcash\b/.test(h)&&!/\b(visa|card)\b/.test(h);
     var both=/excess/.test(h)&&/short/.test(h);
-    if(!both&&/excess|overage/.test(h)&&map.excessC<0)map.excessC=i;
-    else if(!both&&/shortage|\bshort\b|under/.test(h)&&map.shortC<0)map.shortC=i;
-    var as=null;
-    if(/cash card diff|card diff|cash diff|difference|\bdiff\b|variance/.test(h))as=10;
-    else if(both||/over short|short excess/.test(h))as=9;
-    else if(/net|balance/.test(h))as=6;
-    else if(/\bamount\b|\btotal\b/.test(h))as=4;
-    if(as!==null&&as>amtScore){amtScore=as;map.amtC=i}
+    if(h==="card")plainCardC=i;
+    if(!both&&/excess|overage/.test(h)){
+      if(isVisa){if(map.visaExcessC<0)map.visaExcessC=i}
+      else if(isCash){if(map.cashExcessC<0)map.cashExcessC=i}
+      else if(map.excessC<0)map.excessC=i;
+    }else if(!both&&/shortage|\bshort\b|under/.test(h)){
+      if(isVisa){if(map.visaShortC<0)map.visaShortC=i}
+      else if(isCash){if(map.cashShortC<0)map.cashShortC=i}
+      else if(map.shortC<0)map.shortC=i;
+    }else if(h==="visa"||h==="cash"){
+      if(h==="visa"&&map.visaC<0)map.visaC=i;
+      if(h==="cash"&&map.cashC<0)map.cashC=i;
+    }else if(/difference|\bdiff\b|variance|\bnet\b|balance|\bamount\b|\btotal\b|over short|short excess/.test(h)){
+      if(isVisa){if(map.visaC<0)map.visaC=i}
+      else if(isCash){if(map.cashC<0)map.cashC=i}
+      else{
+        var as=/difference|\bdiff\b|variance/.test(h)?10:(both||/over short|short excess/.test(h)?9:(/net|balance/.test(h)?6:4));
+        if(as>amtScore){amtScore=as;map.amtC=i}
+      }
+    }
   });
   /* Wide format: date columns across the top (real dates, or day numbers 1-31 with a month context) */
   var dayNumCols=[];
@@ -3526,9 +3570,12 @@ function cashMapHeaderRow(row,ctx){
   });
   if(map.dateCols.length<2&&dayNumCols.length>=5)map.dateCols=dayNumCols;
   else if(map.dateCols.length<2)map.dateCols=[];
-  if(map.dateCols.length>=2){map.amtC=-1;map.excessC=-1;map.shortC=-1;map.dateC=-1}
-  map.score=(map.idC>=0?10:0)+(map.amtC>=0?8:0)+((map.excessC>=0||map.shortC>=0)?8:0)+(map.dateC>=0?4:0)+(map.dateCols.length>=2?10:0);
-  map.ok=map.idC>=0&&(map.amtC>=0||map.excessC>=0||map.shortC>=0||map.dateCols.length>=2);
+  if(plainCardC>=0&&map.idC!==plainCardC&&map.visaC<0)map.visaC=plainCardC;
+  if(map.dateCols.length>=2){map.amtC=-1;map.excessC=-1;map.shortC=-1;map.cashC=-1;map.visaC=-1;map.cashExcessC=-1;map.cashShortC=-1;map.visaExcessC=-1;map.visaShortC=-1;map.dateC=-1}
+  map.hasCashCol=map.cashC>=0||map.cashExcessC>=0||map.cashShortC>=0;
+  map.hasVisaCol=map.visaC>=0||map.visaExcessC>=0||map.visaShortC>=0;
+  map.score=(map.idC>=0?10:0)+(map.amtC>=0?8:0)+((map.excessC>=0||map.shortC>=0)?8:0)+((map.hasCashCol||map.hasVisaCol)?8:0)+(map.dateC>=0?4:0)+(map.dateCols.length>=2?10:0);
+  map.ok=map.idC>=0&&(map.amtC>=0||map.excessC>=0||map.shortC>=0||map.hasCashCol||map.hasVisaCol||map.dateCols.length>=2);
   return map;
 }
 function cashCleanRows(rows,monthLabel){
@@ -3548,8 +3595,14 @@ function cashCleanRows(rows,monthLabel){
     if(!st||!dateKey||amt===null||isNaN(amt)){skipped++;return}
     if(my){var d=schedParseDate(dateKey);if(!d||d.getMonth()!==my.m||d.getFullYear()!==my.y){skipped++;return}}
     var sid=String(st.staffId),key=sid+"|"+dateKey;
-    if(byKey[key]){byKey[key].amount+=amt;merged++;return}
-    var row={staffId:sid,date:dateKey,amount:amt,_sheet:r._sheet||"",_row:r._row||""};
+    var cash=cashComp(r.cash),visa=cashComp(r.visa);
+    if(byKey[key]){
+      var ex=byKey[key];ex.amount+=amt;merged++;
+      if(cash!==null)ex.cash=(cashComp(ex.cash)||0)+cash;
+      if(visa!==null)ex.visa=(cashComp(ex.visa)||0)+visa;
+      return;
+    }
+    var row={staffId:sid,date:dateKey,amount:amt,cash:cash,visa:visa,_sheet:r._sheet||"",_row:r._row||""};
     byKey[key]=row;out.push(row);
   });
   out.sort(function(a,b){return String(a.staffId).localeCompare(String(b.staffId))||String(a.date).localeCompare(String(b.date))});
@@ -3579,7 +3632,7 @@ function parseCashSheets(sheets,monthLabel){
     var report={sheet:sh.sheet,rows:0,headerRow:hi+1,
       idLabel:head[best.idC]||"Staff ID",
       dateLabel:best.dateCols.length?(best.dateCols.length+" date columns ("+best.dateCols[0].label+" … "+best.dateCols[best.dateCols.length-1].label+")"):(best.dateC>=0?(head[best.dateC]||"Date"):(sheetDate?("sheet name date "+sheetDate):"no date column")),
-      amtLabel:best.dateCols.length?"amount under each date":(best.amtC>=0?(head[best.amtC]||"Difference"):((best.excessC>=0?head[best.excessC]:"")+(best.shortC>=0?" / "+head[best.shortC]:"")))};
+      amtLabel:best.dateCols.length?"amount under each date":([best.cashC,best.cashExcessC,best.cashShortC,best.visaC,best.visaExcessC,best.visaShortC,best.amtC,best.excessC,best.shortC].filter(function(c){return c>=0}).map(function(c){return head[c]}).join(" / ")||"Difference")};
     sheetReports.push(report);
     for(var r=hi+1;r<data.length;r++){
       var row=data[r]||[];
@@ -3592,8 +3645,8 @@ function parseCashSheets(sheets,monthLabel){
       var sid=st?String(st.staffId):sidRaw;
       /* Name in file is ignored: Staff ID match decides the staff,
          system name is shown. Wrong/blank names never block. */
-      function pushRow(dateKey,amount){
-        rows.push({staffId:sid,date:dateKey,amount:amount,_sheet:sh.sheet,_row:r+1});report.rows++;
+      function pushRow(dateKey,amount,cash,visa){
+        rows.push({staffId:sid,date:dateKey,amount:amount,cash:(cash===undefined?null:cash),visa:(visa===undefined?null:visa),_sheet:sh.sheet,_row:r+1});report.rows++;
       }
       if(best.dateCols.length){
         if(!sidRaw){
@@ -3607,24 +3660,47 @@ function parseCashSheets(sheets,monthLabel){
           if(String(raw==null?"":raw).trim()==="")return;
           var amt=cellAmount(raw);
           if(amt===null){skipped++;return}
-          if(amt!==0)pushRow(dc.date,amt);
+          if(amt!==0){
+            var sn=cashHeaderNorm(sh.sheet);
+            var sheetVisa=/\b(visa|card)\b/.test(sn)&&!/\bcash\b/.test(sn);
+            var sheetCash=/\bcash\b/.test(sn)&&!/\b(visa|card)\b/.test(sn);
+            pushRow(dc.date,amt,sheetCash?amt:null,sheetVisa?amt:null);
+          }
         });
         continue;
       }
       var rawDate=best.dateC>=0?row[best.dateC]:"";
       var dateKey=best.dateC>=0?cashParseDateCell(rawDate,ctx):sheetDate;
-      var amount=null,hasAmount=false;
-      if(best.amtC>=0&&String(row[best.amtC]==null?"":row[best.amtC]).trim()!==""){amount=cellAmount(row[best.amtC]);hasAmount=true}
-      if((amount===null)&&(best.excessC>=0||best.shortC>=0)){
-        var ex=best.excessC>=0?cellAmount(row[best.excessC]):null;
-        var so=best.shortC>=0?cellAmount(row[best.shortC]):null;
-        if(ex!==null||so!==null){amount=(ex||0)-Math.abs(so||0);hasAmount=true}
+      function compVal(directC,exC,shC,isNet){
+        if(directC>=0&&String(row[directC]==null?"":row[directC]).trim()!==""){
+          var dv=cellAmount(row[directC]);return dv===null?NaN:dv;
+        }
+        if(exC>=0||shC>=0){
+          var exv=exC>=0?cellAmount(row[exC]):null;
+          var sov=shC>=0?cellAmount(row[shC]):null;
+          if(exv!==null||sov!==null)return (exv||0)-Math.abs(sov||0);
+          return isNet?null:0; /* blank component column = no difference */
+        }
+        if(directC>=0)return isNet?null:0;
+        return null;
+      }
+      var cashAmt=compVal(best.cashC,best.cashExcessC,best.cashShortC);
+      var visaAmt=compVal(best.visaC,best.visaExcessC,best.visaShortC);
+      var amount=compVal(best.amtC,best.excessC,best.shortC,true);
+      var hasAmount=amount!==null||cashAmt!==null||visaAmt!==null;
+      if(amount===null&&(cashAmt!==null||visaAmt!==null))amount=(cashAmt||0)+(visaAmt||0);
+      else if(amount!==null&&cashAmt!==null&&visaAmt===null&&best.hasCashCol)visaAmt=amount-cashAmt;
+      else if(amount!==null&&visaAmt!==null&&cashAmt===null&&best.hasVisaCol)cashAmt=amount-visaAmt;
+      else if(amount!==null&&cashAmt===null&&visaAmt===null){
+        var sn2=cashHeaderNorm(sh.sheet);
+        if(/\b(visa|card)\b/.test(sn2)&&!/\bcash\b/.test(sn2))visaAmt=amount;
+        else if(/\bcash\b/.test(sn2)&&!/\b(visa|card)\b/.test(sn2))cashAmt=amount;
       }
       if(!sidRaw&&!hasAmount&&!String(rawDate==null?"":rawDate).trim())continue;
       if(!sidRaw){skipped++;continue}
       /* Unknown/error rows are filtered out by cashCleanRows below and
          only counted as skipped — they never block Save. */
-      pushRow(dateKey||String(rawDate==null?"":rawDate).trim(),amount);
+      pushRow(dateKey||String(rawDate==null?"":rawDate).trim(),amount,cashAmt,visaAmt);
     }
   });
   var monthGuess="";
@@ -3648,55 +3724,55 @@ function parseCashSheets(sheets,monthLabel){
 function renderCash(){
   var el=document.getElementById("view-cash");if(!el||!state)return;
   var cd=cashData();
-  var cdEx=0,cdSh=0,cdStaff={},cdTotals={};
-  cd.rows.forEach(function(r){var a=Number(r.amount||0);if(a>0)cdEx+=a;else if(a<0)cdSh+=a;cdStaff[r.staffId]=true;cdTotals[r.staffId]=(cdTotals[r.staffId]||0)+a});
+  var cdStaff={},cdTotals=cashStaffTotals(cd.rows),cdGrand=cashRowTotals(cd.rows);
+  cd.rows.forEach(function(r){cdStaff[r.staffId]=true});
   var html='<div class="card" id="cashSavedData"><h2>💵 Cash Card Difference</h2>'+
-    '<p class="note">Cashier: enter <b>your own Staff ID</b> to see only your cash excess / short for the month. Other staff data is not shown here.</p>'+
-    (cd.rows.length?'<div class="ok" style="margin-top:8px">✅ <b>Saved data — '+esc(cd.month||"")+'</b> • '+cd.rows.length+' rows • '+Object.keys(cdStaff).length+' staff • Excess <b>'+fmtMoney(cdEx)+'</b> • Short <b>'+fmtMoney(cdSh)+'</b> • Net <b>'+fmtMoney(cdEx+cdSh)+'</b>'+(cd.uploadedAt?'<br><span class="note">Saved '+esc(fmtDate(cd.uploadedAt))+' '+esc(fmtTime(cd.uploadedAt))+(cd.by?' by '+esc(cd.by):"")+'</span>':"")+'</div>'+
-      (canSupervisor()?'<h3>Month total per staff (saved)</h3><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Total</th><th>Type</th></tr>'+
-        Object.keys(cdTotals).sort().map(function(id){var st0=state.staff.find(function(x){return String(x.staffId)===String(id)});return '<tr>'+(isMain()?'<td>'+esc(id)+'</td>':'')+'<td>'+esc(st0?st0.name:"—")+'</td><td><b>'+fmtMoney(cdTotals[id])+'</b></td><td>'+(cdTotals[id]>0?"Excess":cdTotals[id]<0?"Short":"—")+'</td></tr>'}).join("")+'</table></div>':"")
+    '<p class="note">Cashier: enter <b>your own Staff ID</b> to see only your daily Cash difference, Visa/Card difference and Net difference for the month. Other staff data is not shown here.</p>'+
+    (cd.rows.length?'<div class="ok" style="margin-top:8px">✅ <b>Saved data — '+esc(cd.month||"")+'</b> • '+cd.rows.length+' rows • '+Object.keys(cdStaff).length+' staff • Cash Difference <b>'+(cdGrand.hasCash?fmtMoney(cdGrand.cash):"—")+'</b> • Visa/Card Difference <b>'+(cdGrand.hasVisa?fmtMoney(cdGrand.visa):"—")+'</b> • Net Difference <b>'+fmtMoney(cdGrand.net)+'</b>'+(cd.uploadedAt?'<br><span class="note">Saved '+esc(fmtDate(cd.uploadedAt))+' '+esc(fmtTime(cd.uploadedAt))+(cd.by?' by '+esc(cd.by):"")+'</span>':"")+'</div>'+
+      (canSupervisor()?'<h3>Month total per staff (saved)</h3><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Cash Difference</th><th>Visa/Card Difference</th><th>Net Difference</th><th>Type</th></tr>'+
+        Object.keys(cdTotals).sort().map(function(id){var st0=state.staff.find(function(x){return String(x.staffId)===String(id)});var t0=cdTotals[id];return '<tr>'+(isMain()?'<td>'+esc(id)+'</td>':'')+'<td>'+esc(st0?st0.name:"—")+'</td><td>'+(t0.hasCash?fmtMoney(t0.cash):"—")+'</td><td>'+(t0.hasVisa?fmtMoney(t0.visa):"—")+'</td><td><b>'+fmtMoney(t0.net)+'</b></td><td>'+(t0.net>0?"Excess":t0.net<0?"Short":"—")+'</td></tr>'}).join("")+'</table></div>':"")
       :'<p class="note" style="margin-top:8px">No cash card difference data uploaded yet. Supervisor / Admin uploads the month Excel/CSV below.</p>')+
     '<label>Your Staff ID</label><div class="row"><input id="cashIdInput" inputmode="numeric" autocomplete="off" placeholder="Enter your Staff ID" style="flex:1 1 220px" onkeydown="if(event.key===\'Enter\')lookupCash()">'+
     '<button class="btn amber" onclick="lookupCash()">Show My Difference</button></div><div id="cashResult" style="margin-top:12px">'+(cashLookupResult||"")+'</div></div>';
   if(canSupervisor()){
     html+='<div class="card"><h2>⬆ Upload Cash Card Difference (Supervisor / Admin)</h2>'+
-      '<p class="note">Upload month Excel (.xlsx) or CSV — <b>all sheets in the file are read</b>. AI maps the columns by <b>Staff ID</b> (Staff/Employee/Cashier/Card ID, Code or No), <b>Date</b>, and <b>Difference</b> or separate <b>Excess / Short</b> columns, in any order and with title rows above the headings. Date columns across the top and sheets named by date also work. Staff IDs are visible only to Admin; Supervisor sees names only. Extra/error data in the file is ignored: only rows whose <b>Staff ID matches staff saved in the system</b> are kept (name in file is ignored), as one daily difference per staff/date. Unknown/error rows are skipped with a count — they never block Save. Verify the preview, then Save.</p>'+
+      '<p class="note">Upload month Excel (.xlsx) or CSV — <b>all sheets in the file are read</b>. AI maps the columns by <b>Staff ID</b> (Staff/Employee/Cashier/Card ID, Code or No), <b>Date</b>, and <b>Cash Difference</b>, <b>Visa/Card Difference</b> and <b>Net Difference</b> columns (or separate <b>Excess / Short</b> columns), in any order and with title rows above the headings. Date columns across the top and sheets named by date also work. Staff IDs are visible only to Admin; Supervisor sees names only. Extra/error data in the file is ignored: only rows whose <b>Staff ID matches staff saved in the system</b> are kept (name in file is ignored), as one daily difference per staff/date. Unknown/error rows are skipped with a count — they never block Save. Verify the preview, then Save.</p>'+
       '<label>Month label</label><input id="cashMonth" placeholder="e.g. December 2026" value="'+esc(cd.month||"")+'">'+
       '<label>Excel / CSV file</label><input id="cashFile" type="file" accept=".xlsx,.xls,.csv">'+
       '<div style="height:12px"></div><div class="row"><button class="btn" onclick="uploadCashDiff()">⬆ Upload &amp; Generate Preview</button>'+
       (cd.rows.length?'<button class="btn red" onclick="deleteCashDiff()">Delete Uploaded Data</button>':"")+'</div>'+
       '<div id="cashAdminMsg" style="margin-top:10px"></div>';
     if(cd.rows.length){
-      var totals={};cd.rows.forEach(function(r){totals[r.staffId]=(totals[r.staffId]||0)+Number(r.amount||0)});
+      var totals=cashStaffTotals(cd.rows);
       html+='<h3>Uploaded data — '+esc(cd.month||"")+' ('+cd.rows.length+' rows, Supervisor / Admin only)</h3>'+
-        '<input autocomplete="off" placeholder="'+(isMain()?"🔎 Search Staff ID or name":"🔎 Search name")+'" style="margin:6px 0" oninput="filterStaffRows(this,\'#view-cash\')"><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Date</th><th>Difference</th></tr>'+
+        '<input autocomplete="off" placeholder="'+(isMain()?"🔎 Search Staff ID or name":"🔎 Search name")+'" style="margin:6px 0" oninput="filterStaffRows(this,\'#view-cash\')"><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Date</th><th>Cash Difference</th><th>Visa/Card Difference</th><th>Net Difference</th></tr>'+
         cd.rows.slice().sort(function(a,b){return String(a.staffId).localeCompare(String(b.staffId))||String(a.date).localeCompare(String(b.date))}).map(function(r){
           var st=state.staff.find(function(s){return String(s.staffId)===String(r.staffId)});
-          return '<tr data-staff-search="'+esc((st?st.name:"")+(isMain()?" "+r.staffId:""))+'">'+(isMain()?'<td>'+esc(r.staffId)+'</td>':'')+'<td>'+esc(st?st.name:"—")+'</td><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td><b>'+fmtMoney(r.amount)+'</b></td></tr>';
-        }).join("")+'</table></div><h3>Month total per staff</h3><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Total</th></tr>'+
-        Object.keys(totals).sort().map(function(id){var st2=state.staff.find(function(s){return String(s.staffId)===String(id)});return '<tr data-staff-search="'+esc((st2?st2.name:"")+(isMain()?" "+id:""))+'">'+(isMain()?'<td>'+esc(id)+'</td>':'')+'<td>'+esc(st2?st2.name:"—")+'</td><td><b>'+fmtMoney(totals[id])+'</b></td></tr>'}).join("")+'</table></div>';
+          return '<tr data-staff-search="'+esc((st?st.name:"")+(isMain()?" "+r.staffId:""))+'">'+(isMain()?'<td>'+esc(r.staffId)+'</td>':'')+'<td>'+esc(st?st.name:"—")+'</td><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td>'+fmtCashComp(r.cash)+'</td><td>'+fmtCashComp(r.visa)+'</td><td><b>'+fmtMoney(r.amount)+'</b></td></tr>';
+        }).join("")+'</table></div><h3>Month total per staff</h3><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Cash Difference</th><th>Visa/Card Difference</th><th>Net Difference</th></tr>'+
+        Object.keys(totals).sort().map(function(id){var st2=state.staff.find(function(s){return String(s.staffId)===String(id)});var t2=totals[id];return '<tr data-staff-search="'+esc((st2?st2.name:"")+(isMain()?" "+id:""))+'">'+(isMain()?'<td>'+esc(id)+'</td>':'')+'<td>'+esc(st2?st2.name:"—")+'</td><td>'+(t2.hasCash?fmtMoney(t2.cash):"—")+'</td><td>'+(t2.hasVisa?fmtMoney(t2.visa):"—")+'</td><td><b>'+fmtMoney(t2.net)+'</b></td></tr>'}).join("")+'</table></div>';
     }
     if(aiDraft.cashUpload){
       var up=aiDraft.cashUpload;
       if(!up.validation)up.validation=aiValidateCashRows(up.rows,up.month,up.parseIssues||[],up.warnings||[]);
-      var upEx=0,upSh=0,upStaff={},upDates=[];
-      up.rows.forEach(function(r){var a=Number(r.amount);if(!isNaN(a)){if(a>0)upEx+=a;else if(a<0)upSh+=a}upStaff[r.staffId]=true;if(/^\d{4}-\d{2}-\d{2}$/.test(String(r.date||"")))upDates.push(r.date)});
+      var upGrand=cashRowTotals(up.rows),upStaff={},upDates=[];
+      up.rows.forEach(function(r){upStaff[r.staffId]=true;if(/^\d{4}-\d{2}-\d{2}$/.test(String(r.date||"")))upDates.push(r.date)});
       upDates.sort();
       html+='<div class="aiout" style="font-size:16px"><h3 style="margin-top:0">Verify uploaded data — '+esc(up.month)+' ('+up.rows.length+' rows'+(up.skipped?", "+up.skipped+" skipped":"")+')</h3>'+
-        '<p class="note">'+Object.keys(upStaff).length+' staff'+(upDates.length?' • '+esc(fmtDutyDateKey(upDates[0]))+' to '+esc(fmtDutyDateKey(upDates[upDates.length-1])):'')+' • Excess total <b>'+fmtMoney(upEx)+'</b> • Short total <b>'+fmtMoney(upSh)+'</b> • Net <b>'+fmtMoney(upEx+upSh)+'</b></p>'+
+        '<p class="note">'+Object.keys(upStaff).length+' staff'+(upDates.length?' • '+esc(fmtDutyDateKey(upDates[0]))+' to '+esc(fmtDutyDateKey(upDates[upDates.length-1])):'')+' • Cash Difference total <b>'+(upGrand.hasCash?fmtMoney(upGrand.cash):"—")+'</b> • Visa/Card Difference total <b>'+(upGrand.hasVisa?fmtMoney(upGrand.visa):"—")+'</b> • Net Difference total <b>'+fmtMoney(upGrand.net)+'</b></p>'+
         ((up.sheetReports&&up.sheetReports.length)?'<p class="note"><b>Sheets read ('+up.sheetReports.length+'):</b><br>'+up.sheetReports.map(function(sr){return '📄 '+esc(sr.sheet)+': '+(sr.ignored?('ignored — '+esc(sr.ignored)):(sr.rows+' rows • Staff ID column "'+esc(sr.idLabel)+'" • Date: '+esc(sr.dateLabel)+' • Amount: '+esc(sr.amtLabel)))}).join("<br>")+'</p>':"")+
         validationHtml(up.validation)+
-        '<div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Date</th><th>Difference</th><th>Source</th><th>Fix</th></tr>'+
-        up.rows.slice(0,200).map(function(r,ri){var st3=state.staff.find(function(s){return String(s.staffId)===String(r.staffId)});var okDate=/^\d{4}-\d{2}-\d{2}$/.test(String(r.date||""));return '<tr>'+(isMain()?'<td>'+esc(r.staffId)+'</td>':'')+'<td>'+esc(st3?st3.name:"—")+'</td><td>'+esc(okDate?fmtDutyDateKey(r.date):(r.date||"—"))+'</td><td><b>'+(r.amount===null||r.amount===undefined||isNaN(Number(r.amount))?"—":fmtMoney(r.amount))+'</b>'+(Number(r.amount)>0?' Excess':Number(r.amount)<0?' Short':'')+'</td><td class="note">'+esc(r._sheet?r._sheet+" row "+r._row:"")+'</td><td><button class="btn red sm" onclick="deleteCashDraftRow('+ri+')">Delete row</button></td></tr>'}).join("")+
+        '<div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Date</th><th>Cash Difference</th><th>Visa/Card Difference</th><th>Net Difference</th><th>Source</th><th>Fix</th></tr>'+
+        up.rows.slice(0,200).map(function(r,ri){var st3=state.staff.find(function(s){return String(s.staffId)===String(r.staffId)});var okDate=/^\d{4}-\d{2}-\d{2}$/.test(String(r.date||""));return '<tr>'+(isMain()?'<td>'+esc(r.staffId)+'</td>':'')+'<td>'+esc(st3?st3.name:"—")+'</td><td>'+esc(okDate?fmtDutyDateKey(r.date):(r.date||"—"))+'</td><td>'+fmtCashComp(r.cash)+'</td><td>'+fmtCashComp(r.visa)+'</td><td><b>'+(r.amount===null||r.amount===undefined||isNaN(Number(r.amount))?"—":fmtMoney(r.amount))+'</b>'+(Number(r.amount)>0?' Excess':Number(r.amount)<0?' Short':'')+'</td><td class="note">'+esc(r._sheet?r._sheet+" row "+r._row:"")+'</td><td><button class="btn red sm" onclick="deleteCashDraftRow('+ri+')">Delete row</button></td></tr>'}).join("")+
         '</table></div>'+(up.rows.length>200?'<p class="note">Showing first 200 rows of '+up.rows.length+'.</p>':"")+'</div>'+
         '<div class="row" style="margin-top:10px"><button class="btn green" onclick="saveCashUpload()">💾 Save</button>'+
         '<button class="btn ghost" onclick="aiDraft.cashUpload=null;renderCash()">Discard</button>'+
         '<span class="note">Not saved yet — verify above, then Save.'+(up.skipped?' Skipped '+up.skipped+' unknown / error / extra row(s).':"")+'</span></div>';
     }
     if(cd.summary&&Array.isArray(cd.summary.rows)){
-      html+='<h3>Saved AI Summary — '+esc(cd.summary.month||"")+'</h3><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Month Total</th></tr>'+
-        cd.summary.rows.map(function(r){return '<tr>'+(isMain()?'<td>'+esc(r[0])+'</td>':'')+'<td>'+esc(r[1])+'</td><td><b>'+fmtMoney(r[2])+'</b></td></tr>'}).join("")+
-        '</table></div><p class="note">Grand total <b>'+fmtMoney(cd.summary.grand)+'</b> • saved by '+esc(cd.summary.by||"")+'</p>';
+      html+='<h3>Saved AI Summary — '+esc(cd.summary.month||"")+'</h3><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Cash Difference</th><th>Visa/Card Difference</th><th>Net Difference</th></tr>'+
+        cd.summary.rows.map(function(r){var net=r.length>3?r[4]:r[2];return '<tr>'+(isMain()?'<td>'+esc(r[0])+'</td>':'')+'<td>'+esc(r[1])+'</td><td>'+(r.length>3?fmtCashComp(r[2]):"—")+'</td><td>'+(r.length>3?fmtCashComp(r[3]):"—")+'</td><td><b>'+fmtMoney(net)+'</b></td></tr>'}).join("")+
+        '</table></div><p class="note">Grand Net Difference <b>'+fmtMoney(cd.summary.grand)+'</b>'+(cd.summary.grandCash!==undefined&&cd.summary.grandCash!==null?' • Cash <b>'+fmtMoney(cd.summary.grandCash)+'</b>':'')+(cd.summary.grandVisa!==undefined&&cd.summary.grandVisa!==null?' • Visa/Card <b>'+fmtMoney(cd.summary.grandVisa)+'</b>':'')+' • saved by '+esc(cd.summary.by||"")+'</p>';
     }
     html+=inlineAiHtml("cash","e.g. show month totals / short only / excess only");
     html+='</div>';
@@ -3713,11 +3789,11 @@ async function saveCashUpload(){
   var cleaned=cashCleanRows(up.rows,up.month);
   var skippedTotal=(up.skipped||0)+cleaned.skipped;
   if(!cleaned.rows.length){alert("No Staff ID-matched cash card rows to save. Check the Staff IDs in the file match staff saved in the system.");renderCash();return}
-  var savedRows=cleaned.rows.map(function(r){return {staffId:String(r.staffId),date:String(r.date),amount:Number(r.amount)}});
-  var totals={};savedRows.forEach(function(r){totals[r.staffId]=(totals[r.staffId]||0)+r.amount});
-  var summaryRows=Object.keys(totals).sort().map(function(id){var st=state.staff.find(function(x){return String(x.staffId)===String(id)});return [id,st?st.name:"—",totals[id]]});
+  var savedRows=cleaned.rows.map(function(r){return {staffId:String(r.staffId),date:String(r.date),amount:Number(r.amount),cash:cashComp(r.cash),visa:cashComp(r.visa)}});
+  var totals=cashStaffTotals(savedRows),grandT=cashRowTotals(savedRows);
+  var summaryRows=Object.keys(totals).sort().map(function(id){var st=state.staff.find(function(x){return String(x.staffId)===String(id)});var t=totals[id];return [id,st?st.name:"—",t.hasCash?t.cash:null,t.hasVisa?t.visa:null,t.net]});
   state.cashDiff={month:up.month,rows:savedRows,uploadedAt:new Date().toISOString(),by:me.username,
-    summary:{month:up.month,command:"Excel upload",rows:summaryRows,grand:summaryRows.reduce(function(a,r){return a+r[2]},0),generatedAt:new Date().toISOString(),by:me.username}};
+    summary:{month:up.month,command:"Excel upload",rows:summaryRows,grand:grandT.net,grandCash:grandT.hasCash?grandT.cash:null,grandVisa:grandT.hasVisa?grandT.visa:null,generatedAt:new Date().toISOString(),by:me.username}};
   cashLookupResult=null;aiDraft.cashUpload=null;aiDraft.cash=null;
   audit("Cash Card Difference uploaded",up.month+" — "+savedRows.length+" rows"+(skippedTotal?", skipped "+skippedTotal+" unknown/error/extra":""));
   saveLocal();renderCash();
@@ -3738,11 +3814,12 @@ function lookupCash(){
   var rows=cashData().rows.filter(function(r){return String(r.staffId).trim()===id||String(r.staffId).trim().replace(/^0+(?=\d)/,"")===id.replace(/^0+(?=\d)/,"")})
     .sort(function(a,b){return String(a.date).localeCompare(String(b.date))});
   if(!rows.length){cashLookupResult='<div class="ok">No cash card difference found for this Staff ID in '+(esc(cashData().month||"this month"))+'.</div>';box.innerHTML=cashLookupResult;return}
-  var total=rows.reduce(function(s,r){return s+Number(r.amount||0)},0);
-  var st=state.staff.find(function(s){return String(s.staffId)===id});
-  cashLookupResult='<div class="ok">'+(st?esc(st.name)+" • ":"")+'Month total difference: <b style="font-size:18px">'+fmtMoney(total)+'</b> ('+(total>0?"Excess":total<0?"Short":"No difference")+')</div>'+
-    '<div class="tblwrap"><table><tr><th>Date</th><th>Difference</th></tr>'+
-    rows.map(function(r){return '<tr><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td><b>'+fmtMoney(r.amount)+'</b> '+(Number(r.amount)>0?"Excess":Number(r.amount)<0?"Short":"")+'</td></tr>'}).join("")+
+  var lt=cashRowTotals(rows),total=lt.net;
+  var st=state.staff.find(function(s){return cashNormId(s.staffId)===cashNormId(id)});
+  cashLookupResult='<div class="ok">'+(st?esc(st.name)+" • ":"")+'Cash Difference total: <b>'+(lt.hasCash?fmtMoney(lt.cash):"—")+'</b> • Visa/Card Difference total: <b>'+(lt.hasVisa?fmtMoney(lt.visa):"—")+'</b><br>Month Net Difference: <b style="font-size:18px">'+fmtMoney(total)+'</b> ('+(total>0?"Excess":total<0?"Short":"No difference")+')</div>'+
+    '<div class="tblwrap"><table><tr><th>Date</th><th>Cash Difference</th><th>Visa/Card Difference</th><th>Net Difference</th></tr>'+
+    rows.map(function(r){return '<tr><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td>'+fmtCashComp(r.cash)+'</td><td>'+fmtCashComp(r.visa)+'</td><td><b>'+fmtMoney(r.amount)+'</b> '+(Number(r.amount)>0?"Excess":Number(r.amount)<0?"Short":"")+'</td></tr>'}).join("")+
+    '<tr><td><b>Month Total</b></td><td><b>'+(lt.hasCash?fmtMoney(lt.cash):"—")+'</b></td><td><b>'+(lt.hasVisa?fmtMoney(lt.visa):"—")+'</b></td><td><b>'+fmtMoney(total)+'</b></td></tr>'+
     '</table></div>';
   box.innerHTML=cashLookupResult;
 }
