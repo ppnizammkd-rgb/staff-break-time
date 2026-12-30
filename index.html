@@ -3103,38 +3103,18 @@ function aiMonthYear(label){
   var y=t.match(/20\d{2}/);return (mi>=0&&y)?{m:mi,y:+y[0]}:null;
 }
 function aiValidateCashRows(rows,month,parseIssues,extraWarnings){
+  /* Cash Card Excel: extra/error data is ignored, never blocks Save.
+     Only Staff ID-matched daily difference rows are kept (see
+     cashCleanRows); unknown/error rows are skipped with a count note. */
   var errors=[],warnings=(extraWarnings||[]).slice();
   rows=rows||[];
-  if(!rows.length)errors.push("No cash card rows found.");
-  if(!String(month||"").trim())warnings.push("Month label is empty — type the month, e.g. December 2026.");
-  (parseIssues||[]).forEach(function(x){errors.push(x)});
-  var seen={},ids={},my=aiMonthYear(month);
-  var masterIds={};
-  (state.staff||[]).forEach(function(st){if(st.staffId){masterIds[String(st.staffId)]=(masterIds[String(st.staffId)]||0)+1}});
-  Object.keys(masterIds).forEach(function(id){if(masterIds[id]>1)errors.push("Duplicate Staff ID in staff list: "+id+" ("+masterIds[id]+" staff). Fix in Admin Panel.")});
-  rows.forEach(function(r,i){
-    var id=String(r.staffId==null?"":r.staffId).trim(),rowNo=r._sheet?("Sheet \""+r._sheet+"\" row "+(r._row||i+1)):("Row "+(i+1));
-    if(!id)errors.push(rowNo+": Staff ID is empty.");
-    else{
-      ids[id]=true;
-      var st=(state.staff||[]).find(function(x){return String(x.staffId)===id});
-      if(!st)errors.push(rowNo+": Staff ID "+id+" not found in staff list (unknown staff).");
-      else if(!inCurrentBranch(st))errors.push(rowNo+": Staff ID "+id+" ("+st.name+") is in another branch ("+branchName(st.branchId)+").");
-      else if(st.active===false)warnings.push(rowNo+": "+st.name+" is inactive staff.");
-    }
-    var d=schedParseDate(r.date||"");
-    if(!String(r.date||"").trim())errors.push(rowNo+": Date is empty.");
-    else if(!d)errors.push(rowNo+": Date \""+r.date+"\" is not a correct date.");
-    else if(my&&(d.getMonth()!==my.m||d.getFullYear()!==my.y))errors.push(rowNo+": Date "+schedFmtDate(d)+" is outside month \""+month+"\". Check month label / file.");
-    if(r.amount===null||r.amount===undefined||isNaN(Number(r.amount)))errors.push(rowNo+": Difference amount is empty / not a number.");
-    else if(Number(r.amount)===0)warnings.push(rowNo+": Difference amount is 0.");
-    else if(Math.abs(Number(r.amount))>10000)warnings.push(rowNo+": Difference amount "+r.amount+" is very big — check decimal point.");
-    var key=cashNormId(id)+"|"+(cashParseDateCell(r.date||"")||String(r.date||""));
-    if(id&&r.date){if(seen[key])errors.push("Duplicate entry: Staff ID "+id+" on "+r.date+" appears more than once. Delete the extra row below.");seen[key]=true}
-  });
+  if(!rows.length)errors.push("No Staff ID-matched cash card rows found.");
+  (parseIssues||[]).forEach(function(x){warnings.push(x)});
+  var ids={};
+  rows.forEach(function(r){if(r.staffId)ids[String(r.staffId)]=true});
   var cashiers=activeStaff().filter(function(st){return /cashier/i.test(sectionOf(st).name)});
   var missing=cashiers.filter(function(st){return st.staffId&&!ids[String(st.staffId)]});
-  if(cashiers.length&&missing.length)warnings.push(missing.length+" cashier(s) have no cash rows: "+missing.slice(0,12).map(function(st){return st.name}).join(", ")+(missing.length>12?"…":""));
+  if(cashiers.length&&missing.length)warnings.push(missing.length+" cashier(s) have no cash rows: "+missing.slice(0,12).map(function(st){return st.name}).join(", ")+(missing.length>12?"\u2026":""));
   return {errors:errors,warnings:warnings};
 }
 function aiKnownScheduleCell(v){
@@ -3460,7 +3440,7 @@ function fmtMoney(n){var v=Number(n)||0;return (v<0?"-":"")+Math.abs(v).toFixed(
 
 /* ---- Cash Card Difference Excel reading: ALL sheets, column mapping by
    Staff ID / Date / Excess / Short header variations, wide date-column
-   sheets, sheet-name dates. Preview first; AI errors block Save. ---- */
+   sheets, sheet-name dates. Preview first; unknown/error rows skipped, never block Save. ---- */
 function cashNormId(v){
   var s=String(v==null?"":v).trim().replace(/\.0$/,"").replace(/[\s\-]/g,"");
   if(/^\d+$/.test(s))s=s.replace(/^0+(?=\d)/,"");
@@ -3551,11 +3531,34 @@ function cashMapHeaderRow(row,ctx){
   map.ok=map.idC>=0&&(map.amtC>=0||map.excessC>=0||map.shortC>=0||map.dateCols.length>=2);
   return map;
 }
+function cashCleanRows(rows,monthLabel){
+  /* Keep ONLY daily cash card difference rows whose Staff ID matches a
+     staff already saved in the system (name in file is ignored — system
+     name is used). Unknown ID / bad date / bad amount / outside-month
+     rows are skipped and counted, never blocking Save. Multiple entries
+     for the same staff+date are combined into one daily difference. */
+  var master={};
+  (state.staff||[]).forEach(function(st){if(st.staffId){var k=cashNormId(st.staffId);if(!master[k])master[k]=st}});
+  var my=aiMonthYear(monthLabel||"");
+  var out=[],byKey={},skipped=0,merged=0;
+  (rows||[]).forEach(function(r){
+    var st=r.staffId?master[cashNormId(r.staffId)]:null;
+    var dateKey=cashParseDateCell(r.date||"");
+    var amt=(r.amount===null||r.amount===undefined||r.amount==="")?null:Number(r.amount);
+    if(!st||!dateKey||amt===null||isNaN(amt)){skipped++;return}
+    if(my){var d=schedParseDate(dateKey);if(!d||d.getMonth()!==my.m||d.getFullYear()!==my.y){skipped++;return}}
+    var sid=String(st.staffId),key=sid+"|"+dateKey;
+    if(byKey[key]){byKey[key].amount+=amt;merged++;return}
+    var row={staffId:sid,date:dateKey,amount:amt,_sheet:r._sheet||"",_row:r._row||""};
+    byKey[key]=row;out.push(row);
+  });
+  out.sort(function(a,b){return String(a.staffId).localeCompare(String(b.staffId))||String(a.date).localeCompare(String(b.date))});
+  return {rows:out,skipped:skipped,merged:merged};
+}
 function parseCashSheets(sheets,monthLabel){
   var rows=[],parseIssues=[],warnings=[],sheetReports=[],skipped=0;
   var master={};
   (state.staff||[]).forEach(function(st){if(st.staffId){var k=cashNormId(st.staffId);if(!master[k])master[k]=st}});
-  var nameWarned={};
   (sheets||[]).forEach(function(sh){
     var data=sh.rows||[];
     var nonBlank=data.filter(function(r){return r&&r.some(function(c){return String(c==null?"":c).trim()!==""})}).length;
@@ -3587,17 +3590,15 @@ function parseCashSheets(sheets,monthLabel){
       if(cashHeaderNorm(sidRaw)===cashHeaderNorm(head[best.idC])||/^(grand\s*)?total\b|^sub\s*total\b|^summary\b/i.test(sidRaw)||/^(grand\s*)?total\b|^sub\s*total\b/i.test(nameRaw))continue;
       var st=sidRaw?master[cashNormId(sidRaw)]:null;
       var sid=st?String(st.staffId):sidRaw;
-      if(st&&nameRaw&&!nameWarned[sid]&&cashHeaderNorm(nameRaw)!==cashHeaderNorm(st.name)){
-        nameWarned[sid]=true;
-        warnings.push("Sheet \""+sh.sheet+"\": Staff ID "+sid+" name in file is \""+nameRaw+"\" but staff list name is \""+st.name+"\" — check this is the correct staff.");
-      }
+      /* Name in file is ignored: Staff ID match decides the staff,
+         system name is shown. Wrong/blank names never block. */
       function pushRow(dateKey,amount){
         rows.push({staffId:sid,date:dateKey,amount:amount,_sheet:sh.sheet,_row:r+1});report.rows++;
       }
       if(best.dateCols.length){
         if(!sidRaw){
           if(row.some(function(c,ci){return ci!==best.idC&&ci!==best.nameC&&String(c==null?"":c).trim()!==""})){
-            skipped++;parseIssues.push("Skipped sheet \""+sh.sheet+"\" row "+(r+1)+": Staff ID empty but amounts are present. Fix the file, or remove skipped rows in preview.");
+            skipped++;
           }
           continue;
         }
@@ -3605,7 +3606,7 @@ function parseCashSheets(sheets,monthLabel){
           var raw=row[dc.col];
           if(String(raw==null?"":raw).trim()==="")return;
           var amt=cellAmount(raw);
-          if(amt===null){parseIssues.push("Sheet \""+sh.sheet+"\" row "+(r+1)+", "+dc.label+": amount \""+raw+"\" is not a number.");pushRow(dc.date,null);return}
+          if(amt===null){skipped++;return}
           if(amt!==0)pushRow(dc.date,amt);
         });
         continue;
@@ -3620,9 +3621,9 @@ function parseCashSheets(sheets,monthLabel){
         if(ex!==null||so!==null){amount=(ex||0)-Math.abs(so||0);hasAmount=true}
       }
       if(!sidRaw&&!hasAmount&&!String(rawDate==null?"":rawDate).trim())continue;
-      if(!sidRaw){skipped++;parseIssues.push("Skipped sheet \""+sh.sheet+"\" row "+(r+1)+": Staff ID empty. Fix the file, or remove skipped rows in preview.");continue}
-      /* Keep problem rows in the preview (date/amount errors) so they can be
-         seen and deleted there; AI validation blocks Save until fixed. */
+      if(!sidRaw){skipped++;continue}
+      /* Unknown/error rows are filtered out by cashCleanRows below and
+         only counted as skipped — they never block Save. */
       pushRow(dateKey||String(rawDate==null?"":rawDate).trim(),amount);
     }
   });
@@ -3633,10 +3634,15 @@ function parseCashSheets(sheets,monthLabel){
     if(bestKey){
       var mn=["January","February","March","April","May","June","July","August","September","October","November","December"];
       monthGuess=mn[+bestKey.slice(5,7)-1]+" "+bestKey.slice(0,4);
-      if(Object.keys(counts).length>1)warnings.push("File dates cover more than one month ("+Object.keys(counts).sort().join(", ")+"). Month taken as "+monthGuess+" — rows outside it will be errors below.");
+      if(Object.keys(counts).length>1)warnings.push("File dates cover more than one month ("+Object.keys(counts).sort().join(", ")+"). Month taken as "+monthGuess+" — rows outside it are skipped.");
     }
   }
-  return {rows:rows,skipped:skipped,parseIssues:parseIssues,warnings:warnings,sheetReports:sheetReports,monthGuess:monthGuess};
+  var cleaned=cashCleanRows(rows,String(monthLabel||"").trim()||monthGuess);
+  sheetReports.forEach(function(sr){if(!sr.ignored)sr.rows=cleaned.rows.filter(function(r){return r._sheet===sr.sheet}).length});
+  skipped+=cleaned.skipped;
+  if(cleaned.merged)warnings.push(cleaned.merged+" duplicate staff+date entr"+(cleaned.merged===1?"y was":"ies were")+" combined into one daily difference.");
+  if(skipped)parseIssues.push("Skipped "+skipped+" unknown / error / extra row(s) — only Staff ID-matched daily cash card difference rows are kept.");
+  return {rows:cleaned.rows,skipped:skipped,merged:cleaned.merged,parseIssues:parseIssues,warnings:warnings,sheetReports:sheetReports,monthGuess:monthGuess};
 }
 
 function renderCash(){
@@ -3654,7 +3660,7 @@ function renderCash(){
     '<button class="btn amber" onclick="lookupCash()">Show My Difference</button></div><div id="cashResult" style="margin-top:12px">'+(cashLookupResult||"")+'</div></div>';
   if(canSupervisor()){
     html+='<div class="card"><h2>⬆ Upload Cash Card Difference (Supervisor / Admin)</h2>'+
-      '<p class="note">Upload month Excel (.xlsx) or CSV — <b>all sheets in the file are read</b>. AI maps the columns by <b>Staff ID</b> (Staff/Employee/Cashier/Card ID, Code or No), <b>Date</b>, and <b>Difference</b> or separate <b>Excess / Short</b> columns, in any order and with title rows above the headings. Date columns across the top and sheets named by date also work. Staff IDs are visible only to Admin; Supervisor sees names only. After upload, verify the preview and AI check, then Save — errors block Save.</p>'+
+      '<p class="note">Upload month Excel (.xlsx) or CSV — <b>all sheets in the file are read</b>. AI maps the columns by <b>Staff ID</b> (Staff/Employee/Cashier/Card ID, Code or No), <b>Date</b>, and <b>Difference</b> or separate <b>Excess / Short</b> columns, in any order and with title rows above the headings. Date columns across the top and sheets named by date also work. Staff IDs are visible only to Admin; Supervisor sees names only. Extra/error data in the file is ignored: only rows whose <b>Staff ID matches staff saved in the system</b> are kept (name in file is ignored), as one daily difference per staff/date. Unknown/error rows are skipped with a count — they never block Save. Verify the preview, then Save.</p>'+
       '<label>Month label</label><input id="cashMonth" placeholder="e.g. December 2026" value="'+esc(cd.month||"")+'">'+
       '<label>Excel / CSV file</label><input id="cashFile" type="file" accept=".xlsx,.xls,.csv">'+
       '<div style="height:12px"></div><div class="row"><button class="btn" onclick="uploadCashDiff()">⬆ Upload &amp; Generate Preview</button>'+
@@ -3683,10 +3689,9 @@ function renderCash(){
         '<div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Date</th><th>Difference</th><th>Source</th><th>Fix</th></tr>'+
         up.rows.slice(0,200).map(function(r,ri){var st3=state.staff.find(function(s){return String(s.staffId)===String(r.staffId)});var okDate=/^\d{4}-\d{2}-\d{2}$/.test(String(r.date||""));return '<tr>'+(isMain()?'<td>'+esc(r.staffId)+'</td>':'')+'<td>'+esc(st3?st3.name:"—")+'</td><td>'+esc(okDate?fmtDutyDateKey(r.date):(r.date||"—"))+'</td><td><b>'+(r.amount===null||r.amount===undefined||isNaN(Number(r.amount))?"—":fmtMoney(r.amount))+'</b>'+(Number(r.amount)>0?' Excess':Number(r.amount)<0?' Short':'')+'</td><td class="note">'+esc(r._sheet?r._sheet+" row "+r._row:"")+'</td><td><button class="btn red sm" onclick="deleteCashDraftRow('+ri+')">Delete row</button></td></tr>'}).join("")+
         '</table></div>'+(up.rows.length>200?'<p class="note">Showing first 200 rows of '+up.rows.length+'.</p>':"")+'</div>'+
-        '<div class="row" style="margin-top:10px"><button class="btn green" '+(aiDraftBlocked(up)?'disabled style="opacity:.45" title="Fix AI errors first"':"")+' onclick="saveCashUpload()">💾 Save</button>'+
+        '<div class="row" style="margin-top:10px"><button class="btn green" onclick="saveCashUpload()">💾 Save</button>'+
         '<button class="btn ghost" onclick="aiDraft.cashUpload=null;renderCash()">Discard</button>'+
-        ((up.parseIssues&&up.parseIssues.length)?'<button class="btn amber" onclick="aiDraft.cashUpload.parseIssues=[];aiDraft.cashUpload.skipped=0;aiDraft.cashUpload.validation=null;renderCash()">Remove skipped rows &amp; re-check</button>':"")+
-        '<span class="note">'+(aiDraftBlocked(up)?'❌ Fix the AI errors above — Save is blocked. Delete wrong rows or fix the file and upload again.':'Not saved yet — verify above, then Save.')+'</span></div>';
+        '<span class="note">Not saved yet — verify above, then Save.'+(up.skipped?' Skipped '+up.skipped+' unknown / error / extra row(s).':"")+'</span></div>';
     }
     if(cd.summary&&Array.isArray(cd.summary.rows)){
       html+='<h3>Saved AI Summary — '+esc(cd.summary.month||"")+'</h3><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Month Total</th></tr>'+
@@ -3705,24 +3710,25 @@ function deleteCashDraftRow(i){
 async function saveCashUpload(){
   if(!requireSupervisor())return;
   var up=aiDraft.cashUpload;if(!up)return;
-  up.validation=aiValidateCashRows(up.rows,up.month,up.parseIssues||[],up.warnings||[]);
-  if(aiDraftBlocked(up)){alert("AI found "+up.validation.errors.length+" error(s). Fix them first — Save is blocked.\n\n"+up.validation.errors.slice(0,8).join("\n"));renderCash();return}
-  var savedRows=up.rows.map(function(r){return {staffId:String(r.staffId),date:String(r.date),amount:Number(r.amount)}});
+  var cleaned=cashCleanRows(up.rows,up.month);
+  var skippedTotal=(up.skipped||0)+cleaned.skipped;
+  if(!cleaned.rows.length){alert("No Staff ID-matched cash card rows to save. Check the Staff IDs in the file match staff saved in the system.");renderCash();return}
+  var savedRows=cleaned.rows.map(function(r){return {staffId:String(r.staffId),date:String(r.date),amount:Number(r.amount)}});
   var totals={};savedRows.forEach(function(r){totals[r.staffId]=(totals[r.staffId]||0)+r.amount});
   var summaryRows=Object.keys(totals).sort().map(function(id){var st=state.staff.find(function(x){return String(x.staffId)===String(id)});return [id,st?st.name:"—",totals[id]]});
   state.cashDiff={month:up.month,rows:savedRows,uploadedAt:new Date().toISOString(),by:me.username,
     summary:{month:up.month,command:"Excel upload",rows:summaryRows,grand:summaryRows.reduce(function(a,r){return a+r[2]},0),generatedAt:new Date().toISOString(),by:me.username}};
   cashLookupResult=null;aiDraft.cashUpload=null;aiDraft.cash=null;
-  audit("Cash Card Difference uploaded",up.month+" — "+savedRows.length+" rows");
+  audit("Cash Card Difference uploaded",up.month+" — "+savedRows.length+" rows"+(skippedTotal?", skipped "+skippedTotal+" unknown/error/extra":""));
   saveLocal();renderCash();
   var savedEl=document.getElementById("cashSavedData");if(savedEl)savedEl.scrollIntoView({behavior:"smooth",block:"start"});
-  msg("appMsg","Cash Card Difference saved: "+savedRows.length+" rows. Saving to cloud...");
+  msg("appMsg","Cash Card Difference saved: "+savedRows.length+" Staff ID-matched rows"+(skippedTotal?" (skipped "+skippedTotal+" unknown/error/extra)":"")+". Saving to cloud...");
   if(saveTimer){clearTimeout(saveTimer);saveTimer=null}
   var ok=await cloudSaveNow();
   if(!ok&&!bootSyncDone){save();ok=true}
   renderCash();
   var el2=document.getElementById("cashSavedData");if(el2)el2.scrollIntoView({behavior:"smooth",block:"start"});
-  msg("appMsg",ok?"✅ Cash Card Difference saved to cloud: "+savedRows.length+" rows. Cashiers can check with their Staff ID.":"⚠️ Saved on this device, cloud save failed — check internet and press Save again.",ok?"ok":"alert");
+  msg("appMsg",ok?"✅ Cash Card Difference saved to cloud: "+savedRows.length+" rows"+(skippedTotal?" (skipped "+skippedTotal+" unknown/error/extra)":"")+". Cashiers can check with their Staff ID.":"⚠️ Saved on this device, cloud save failed — check internet and press Save again.",ok?"ok":"alert");
   if(typeof showToast==="function")showToast(ok?"✅ Data Saved":"⚠️ Cloud save failed");
 }
 function lookupCash(){
@@ -3750,14 +3756,14 @@ function uploadCashDiff(){
     if(err){msg("cashAdminMsg",err.message,"alert");return}
     var parsed=parseCashSheets(sheets,month);
     if(!parsed.rows.length){
-      msg("cashAdminMsg","No cash card rows found in any sheet ("+sheets.map(function(x){return x.sheet}).join(", ")+"). Check each sheet has Staff ID, Date and Difference / Excess / Short columns.","alert");
+      msg("cashAdminMsg","No Staff ID-matched cash card rows found in any sheet ("+sheets.map(function(x){return x.sheet}).join(", ")+")"+(parsed.skipped?"; skipped "+parsed.skipped+" unknown/error/extra row(s)":"")+". Check Staff IDs in the file match staff saved in the system, with Date and Difference / Excess / Short columns.","alert");
       return;
     }
     var useMonth=month||parsed.monthGuess||"Current month";
     aiDraft.cashUpload={month:useMonth,rows:parsed.rows,skipped:parsed.skipped,parseIssues:parsed.parseIssues,warnings:parsed.warnings,sheetReports:parsed.sheetReports,
       validation:aiValidateCashRows(parsed.rows,useMonth,parsed.parseIssues,parsed.warnings)};
     renderCash();
-    msg("appMsg","Preview generated: "+parsed.rows.length+" rows from "+sheets.length+" sheet(s). AI check: "+aiDraft.cashUpload.validation.errors.length+" error(s), "+aiDraft.cashUpload.validation.warnings.length+" warning(s). Fix errors, then Save.");
+    msg("appMsg","Preview generated: "+parsed.rows.length+" Staff ID-matched daily difference rows from "+sheets.length+" sheet(s)"+(parsed.skipped?"; skipped "+parsed.skipped+" unknown/error/extra row(s)":"")+". Verify, then Save.");
   });
 }
 function deleteCashDiff(){
