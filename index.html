@@ -8538,9 +8538,12 @@ input,select{font-size:14.5px}
     if(!ignoreFeatureFilter&&updFeature==="over")return "";
     var rows=featureRows(from,to,ignoreFeatureFilter);
     if(!rows.length)return ignoreFeatureFilter?""
-      :'<h3>'+pubIcon("award")+' Feature Activity</h3><p class="note">No Loyalty, Behaviour or board activity for the selected dates / filters.</p>';
+      :'<h3>'+pubIcon("award")+' Performance Data</h3><p class="note">No Loyalty, Behaviour or board data for the selected dates / filters.</p>';
     var shown=rows; /* ALL rows, no cap */
-    return '<h3>'+pubIcon("award")+' Feature Activity ('+rows.length+')</h3>'+
+    /* Merged standard table: Performance Data + Feature Activity are
+       ONE table (Date | Name | Section | Feature | Detail). The
+       Performance Summary graph table below it is kept as-is. */
+    return '<h3>'+pubIcon("award")+' Performance Data ('+rows.length+')</h3>'+
       '<div class="tblwrap"><table class="home-compact"><tr><th>Date</th><th>Name</th><th>Section</th><th>Feature</th><th>Detail</th></tr>'+
       shown.map(function(r){
         return '<tr><td>'+esc(fmtDutyDateKey(r.date))+(r.time?'<br><span class="meta">'+esc(r.time)+'</span>':"")+'</td>'+
@@ -8548,7 +8551,7 @@ input,select{font-size:14.5px}
           '<td><span class="spec-label spec-duty">'+esc(r.label)+'</span></td>'+
           '<td>'+esc(r.detail)+'</td></tr>';
       }).join("")+'</table></div>'+
-      (rows.length>shown.length?'<p class="note">Showing latest '+shown.length+' of '+rows.length+' feature activity rows. Select shorter dates or a filter to see the rest.</p>':"");
+      (rows.length>shown.length?'<p class="note">Showing latest '+shown.length+' of '+rows.length+' performance data rows. Select shorter dates or a filter to see the rest.</p>':"");
   }
 
   /* ---------- daily Duty / Week Off / Sick / Absent status ----------
@@ -8738,7 +8741,7 @@ input,select{font-size:14.5px}
     if(!isPublic()||!state)return;
     var el=document.getElementById("homeSummary");if(!el)return;
     var dk=dutyTodayKey();
-    var perfToday=featureHtml(dk,dk,true)+perfHtml(dk,dk,"Performance — Today","");
+    var perfToday=featureHtml(dk,dk,true)+perfHtml(dk,dk,"Performance Summary — Today","");
     var extra=document.createElement("div");
     extra.innerHTML=
       (currentOnHtml()||overHtml(dk,dk,"Over Activity — Today","")
@@ -9253,7 +9256,7 @@ th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 2px #123a7a;font-weight:650}
   window.perfManageDateSet=function(v){manageDate=v||dutyTodayKey();renderPerformance()};
   window.perfAddForManageDate=function(kind){
     if(!canSupervisor()){alert("Admin or Supervisor / Manager (Action Login) only.");return}
-    var d=manageDate||dutyTodayKey();
+    var d=(typeof perfF!=="undefined"&&perfF.to)||manageDate||dutyTodayKey();
     if(kind==="loyalty")perfLoyaltyForm({date:d});
     else if(kind==="behaviour")perfBehaviourForm({date:d});
     else perfBoardEntryForm(kind,{date:d});
@@ -9277,32 +9280,11 @@ th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 2px #123a7a;font-weight:650}
     if(!state)return;
     var el=document.getElementById("homeSummary");if(!el)return;
     var old=document.getElementById("homePerfTodayFull");if(old)old.remove();
+    if(!me)return; /* Public Home already shows Performance Data + Summary */
     var dk=dutyTodayKey(),card=document.createElement("div");
     card.className="card homecard";card.id="homePerfTodayFull";
-    card.innerHTML=listHtml(dk,"Performance — Updated Today (Full List)")+
-      (canSupervisor()?'<div class="row" style="margin-top:10px"><button class="btn ghost sm" onclick="showSection(\'performance\')">Manage by Date — Edit / Delete / Re-add</button></div>':"");
-    el.appendChild(card);
-  };
-  /* Performance page: manage-by-date panel for authorized users */
-  var prevRenderPerformance=renderPerformance;
-  renderPerformance=function(){
-    prevRenderPerformance();
-    if(!state||!canSupervisor())return;
-    var el=document.getElementById("view-performance");if(!el)return;
-    if(!manageDate)manageDate=dutyTodayKey();
-    var old=document.getElementById("perfManageByDate");if(old)old.remove();
-    var boards="";try{boards=perfBoards().map(function(b){
-      return '<button class="btn ghost sm" onclick="perfAddForManageDate(\''+esc(b.id)+'\')">+ '+esc(b.name)+'</button>'}).join(" ")}catch(e){}
-    var card=document.createElement("div");
-    card.className="card";card.id="perfManageByDate";
-    card.innerHTML='<h2 style="margin:0">Manage Performance by Date</h2>'+
-      '<p class="note">Admin / Supervisor / Manager: select a date, then Edit, Delete or Re-add any entry. Re-add opens the same entry as new — change the date there if needed.</p>'+
-      '<div class="row" style="align-items:end;gap:10px;flex-wrap:wrap"><div><label>Date</label>'+
-      '<input type="date" value="'+esc(manageDate)+'" onchange="perfManageDateSet(this.value)"></div>'+
-      '<button class="btn ghost sm" onclick="perfManageDateSet(\''+dutyTodayKey()+'\')">Today</button>'+
-      '<button class="btn teal sm" onclick="perfAddForManageDate(\'loyalty\')">+ Loyalty</button>'+
-      '<button class="btn sm" onclick="perfAddForManageDate(\'behaviour\')">+ Behaviour</button> '+boards+'</div>'+
-      listHtml(manageDate,"Performance Entries — "+fmtDutyDateKey(manageDate));
+    card.innerHTML=listHtml(dk,"Performance Data — Today")+
+      (canSupervisor()?'<div class="row" style="margin-top:10px"><button class="btn ghost sm" onclick="showSection(\'performance\')">Performance Data — Edit / Delete / Re-add</button></div>':"");
     el.appendChild(card);
   };
   /* After a performance save from Home, refresh Home list too */
@@ -9384,12 +9366,16 @@ th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 2px #123a7a;font-weight:650}
       boards.map(function(b){var v="board:"+b.id;
         return '<option value="'+esc(v)+'"'+(feature===v?" selected":"")+'>'+esc(b.name)+'</option>'}).join("");
     var summary=Object.keys(counts).map(function(k){return esc(k)+": <b>"+counts[k]+"</b>"}).join(" • ");
-    return '<h2 style="margin:0">Performance Data — From date to To date</h2>'+
+    var addBtns=auth?'<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">'+
+      '<button class="btn teal sm" onclick="perfAddForManageDate(\'loyalty\')">+ Loyalty</button>'+
+      '<button class="btn sm" onclick="perfAddForManageDate(\'behaviour\')">+ Behaviour</button>'+
+      boards.map(function(b){return '<button class="btn ghost sm" onclick="perfAddForManageDate(\''+esc(b.id)+'\')">+ '+esc(b.name)+'</button>'}).join(" ")+'</div>':"";
+    return '<h2 style="margin:0">Performance Data ('+rows.length+')</h2>'+
       '<p class="note">Select From date and To date to see the total updated data for Loyalty, Behaviour and every board/feature.'+
       (auth?" Correct any entry with Edit / Delete / Re-add — Home dashboard and this table update by that date.":"")+'</p>'+
       '<div class="row" style="align-items:end;gap:10px;flex-wrap:wrap">'+rangeControls()+
       '<div><label>Feature</label><select onchange="perfRangeFeatureSet(this.value)">'+opts+'</select></div></div>'+
-      '<p class="note" style="margin-top:8px"><b>'+rows.length+' entr'+(rows.length===1?"y":"ies")+'</b> • '+
+      '<p class="note" style="margin-top:8px">'+
       esc(fmtDutyDateKey(perfF.from))+' to '+esc(fmtDutyDateKey(perfF.to))+
       (summary?" • "+summary:"")+
       (downloads?" • Loyalty downloads: <b>"+downloads+"</b>":"")+
@@ -9406,7 +9392,7 @@ th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 2px #123a7a;font-weight:650}
               '<button class="btn ghost sm" onclick="perfReaddEntry(\''+r.kind+'\',\''+r.e.id+'\')">Re-add</button> '+
               '<button class="btn red sm" onclick="perfDeleteEntry(\''+r.kind+'\',\''+r.e.id+'\')">Delete</button></td>':"")+'</tr>';
         }).join("")+'</table></div>'
-        :'<p class="note">No performance data in the selected From–To dates.</p>');
+        :'<p class="note">No performance data in the selected From–To dates.</p>')+addBtns;
   }
   /* Correction tracking: after save, expand range to the corrected
      entry's date and refresh dashboard (Home) + Performance + Reports */
@@ -9454,6 +9440,9 @@ th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 2px #123a7a;font-weight:650}
       el.insertBefore(ctl,el.firstChild);
     }
     var old=document.getElementById("perfRangeData");if(old)old.remove();
+    /* Public/Staff already see the merged Performance Data table +
+       Performance Summary above — no second Performance Data card. */
+    if(!me||(typeof isStaff==="function"&&isStaff()))return;
     var card=document.createElement("div");card.className="card";card.id="perfRangeData";
     card.innerHTML=rangeCardHtml();
     el.appendChild(card);
