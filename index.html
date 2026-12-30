@@ -3518,10 +3518,23 @@ function cashMapHeaderRow(row,ctx){
   var map={idC:-1,nameC:-1,dateC:-1,amtC:-1,excessC:-1,shortC:-1,cashC:-1,visaC:-1,cashExcessC:-1,cashShortC:-1,visaExcessC:-1,visaShortC:-1,dateCols:[],score:0};
   var plainCardC=-1;
   var amtScore=-1,dateScore=-1,idScore=-1;
+  /* Exact Cash Closing Summary format (e.g. CARD CASH DIFFERENCE file):
+     SL N | ID NO | NAME | CASH(physical) | ZCAS(Z report) | DIFFERENCE(cash)
+     | CARD(physical) | ZVIS(Z report) | DIFFERENCE(card) | NET DIFFER(net)
+     Physical CASH/CARD and ZCAS/ZVIS are NOT differences — only the
+     DIFFERENCE column after ZCAS (cash), after ZVIS (card) and NET DIFFER. */
+  var zcasC=cells.indexOf("zcas"),zvisC=cells.indexOf("zvis");
+  var closingFmt=zcasC>=0||zvisC>=0;
+  cells.forEach(function(h,i){
+    if(/^net differ/.test(h)||h==="net difference"){map.amtC=i;amtScore=99}
+    else if(h==="difference"&&zcasC>=0&&i>zcasC&&(zvisC<0||i<zvisC)&&map.cashC<0)map.cashC=i;
+    else if(h==="difference"&&zvisC>=0&&i>zvisC&&map.visaC<0)map.visaC=i;
+  });
   cells.forEach(function(h,i){
     if(!h)return;
     var is=null;
     if(/(staff|employee|cashier|operator|card|till|pos|emp).*(id|code|no|number|num)/.test(h)||/^(staff|employee|cashier|card|till|pos|emp) (id|code|no|number)$/.test(h))is=10;
+    else if(/^id (no|number|code|num)$/.test(h))is=20; /* ID NO beats POS ID extra column */
     else if(/^(id|code|no|number)$/.test(h))is=7;
     else if(/^(staff|employee|cashier|operator|card|till|pos)$/.test(h))is=5;
     if(is!==null&&is>idScore){idScore=is;map.idC=i}
@@ -3538,7 +3551,7 @@ function cashMapHeaderRow(row,ctx){
     var isVisa=/\b(visa|mastercard|master card|credit card|debit card|bank card|card payment)\b/.test(h)||(/\bcard\b/.test(h)&&!/\bcash\b/.test(h));
     var isCash=/\bcash\b/.test(h)&&!/\b(visa|card)\b/.test(h);
     var both=/excess/.test(h)&&/short/.test(h);
-    if(h==="card")plainCardC=i;
+    if(h==="card"&&!closingFmt)plainCardC=i;
     if(!both&&/excess|overage/.test(h)){
       if(isVisa){if(map.visaExcessC<0)map.visaExcessC=i}
       else if(isCash){if(map.cashExcessC<0)map.cashExcessC=i}
@@ -3548,8 +3561,11 @@ function cashMapHeaderRow(row,ctx){
       else if(isCash){if(map.cashShortC<0)map.cashShortC=i}
       else if(map.shortC<0)map.shortC=i;
     }else if(h==="visa"||h==="cash"){
-      if(h==="visa"&&map.visaC<0)map.visaC=i;
-      if(h==="cash"&&map.cashC<0)map.cashC=i;
+      if(closingFmt){/* physical amount, not difference */}
+      else if(h==="visa"&&map.visaC<0)map.visaC=i;
+      else if(h==="cash"&&map.cashC<0)map.cashC=i;
+    }else if(closingFmt&&(h==="difference"||/^net differ/.test(h)||h==="zcas"||h==="zvis")){
+      /* already mapped exactly above */
     }else if(/difference|\bdiff\b|variance|\bnet\b|balance|\bamount\b|\btotal\b|over short|short excess/.test(h)){
       if(isVisa){if(map.visaC<0)map.visaC=i}
       else if(isCash){if(map.cashC<0)map.cashC=i}
