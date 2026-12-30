@@ -43,6 +43,7 @@ nav.tabs button.on{background:#fff;color:#123a7a}
 .summarycard .chips{display:flex;flex-wrap:wrap;gap:4px 14px;margin:5px 0;font-size:13px;color:#3c4a57}
 .summarycard .chip{white-space:nowrap;font-weight:600}
 .summarycard .overline{font-size:12.5px;font-weight:600;color:#c62828}
+.summarycard .overbtn{background:none;border:none;padding:4px 2px;font:inherit;color:#c62828;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px;align-items:start}
 .panel{min-width:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:13px 14px}
 .panelhead{font-size:16px;font-weight:800;color:var(--ink);padding-bottom:9px;border-bottom:3px solid var(--line);margin-bottom:4px}
@@ -1225,7 +1226,7 @@ function renderDashboard(){
   document.getElementById("summaryCard").innerHTML=
     '<div class="sumline">🏬 '+esc(branchName())+' '+sep+' 👥 Total Staff: <b>'+activeStaff().length+"</b> "+sep+" On Duty Today: <b>"+active.length+"</b> "+sep+" Available: <b>"+Math.max(0,active.length-out.break-out.prayer-out.other)+"</b></div>"+
     '<div class="chips">'+sectionChipsHtml(active)+"</div>"+
-    '<div class="overline">🔴 Over Break: '+over.break+' • Over Prayer: '+over.prayer+' • Over Other: '+over.other+"</div>";
+    '<div class="overline">🔴 <button type="button" class="overbtn" onclick="showOverList(\'break\')">Over Break: '+over.break+'</button> • <button type="button" class="overbtn" onclick="showOverList(\'prayer\')">Over Prayer: '+over.prayer+'</button> • <button type="button" class="overbtn" onclick="showOverList(\'other\')">Over Other: '+over.other+'</button></div>';
   renderHighlightPanels(active);
   var list=active.filter(function(s){
     if(secF&&s.sectionId!==secF)return false;
