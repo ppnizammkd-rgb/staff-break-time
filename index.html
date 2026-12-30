@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Staff Hub — Retail &amp; Wholesale</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#123a7a">
@@ -107,6 +107,63 @@ nav.sections button.on{background:#123a7a;color:#fff;border-color:#123a7a}
 #loginIconBtn{border-radius:999px}
 .perfbar{display:grid;grid-template-columns:130px 1fr 60px;gap:8px;align-items:center;margin:7px 0;font-size:13px}.perfbar .track{height:20px;background:#eef1f4;border-radius:999px;overflow:hidden}.perfbar .fill{height:100%;background:#123a7a;border-radius:999px;min-width:2px}.perfbar .fill.neg{background:#c62828}.perfgrade{display:inline-block;padding:2px 9px;border-radius:999px;font-weight:800;font-size:12px;background:#eef1f4}.perfgrade.Gold{background:#fff3cd;color:#7a5200}.perfgrade.Silver{background:#e9ecef;color:#495057}.perfgrade.Bronze{background:#f3e2d3;color:#7a3b12}.perfstatus{font-weight:800}.perfstatus.pending{color:#b45309}.perfstatus.verified{color:#15803d}.perfstatus.rejected{color:#c62828}.perfthumb{max-width:100%;max-height:55vh;border-radius:8px;border:1px solid var(--line)}
 @media(max-width:760px){.panels{grid-template-columns:1fr}}@media(max-width:700px){h1{font-size:16px}.sub{display:none}.headright{margin-left:0;align-items:flex-start}.headbtns{justify-content:flex-start}#whoami{text-align:left}.clockbox .t{font-size:15px}.card{padding:12px}.panelrow{flex-wrap:wrap}}
+
+/* ===== Staff Hub redesign (UI only) ===== */
+:root{--bg:#eef2f7;--card:#fff;--ink:#16283c;--muted:#68798c;--accent:#123a7a;--accent2:#1d5bbf;--line:#dde6f0;--radius:18px;--shadow:0 8px 28px rgba(18,58,122,.08),0 1px 3px rgba(18,58,122,.06)}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:linear-gradient(180deg,#e8eff8 0,#eef2f7 260px,#eef2f7 100%);line-height:1.45;padding:16px 16px 36px;letter-spacing:-.01em}
+.wrap{max-width:1200px}
+header.top{position:sticky;top:10px;z-index:40;background:linear-gradient(135deg,#0d2f66,#123a7a 55%,#1d5bbf);border-radius:22px;padding:16px 18px;margin-bottom:14px;box-shadow:0 14px 34px rgba(13,47,102,.28)}
+.logo{width:46px;height:46px;border-radius:14px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);font-size:22px}
+h1{font-size:22px;letter-spacing:-.02em}.sub{font-size:12px;color:#bfd2ee;margin-top:2px}
+.clockbox .t{font-size:19px;font-variant-numeric:tabular-nums}.clockbox .d,#whoami,.branchsel{color:#bfd2ee}
+.branchsel select{min-height:40px;border:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+nav.tabs button{min-height:40px;padding:8px 14px;border-radius:999px;font-size:13.5px;transition:.15s}
+nav.tabs button.on{box-shadow:0 4px 14px rgba(0,0,0,.2)}
+nav.sections{position:sticky;top:104px;z-index:39;gap:8px;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:8px;margin-bottom:14px;box-shadow:var(--shadow)}
+nav.sections button{flex:1 1 150px;min-height:52px;border:0;background:transparent;border-radius:13px;font-size:14.5px;color:#42566c;transition:.15s}
+nav.sections button:hover{background:#eaf1fa;color:var(--accent)}
+nav.sections button.on{background:linear-gradient(135deg,#123a7a,#1d5bbf);color:#fff;box-shadow:0 8px 20px rgba(18,58,122,.3)}
+.card,.panel,.summarycard,.staffcard,.rostersec{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.card{padding:20px;margin-bottom:14px}.panel{padding:18px}.summarycard{padding:16px 18px;margin-bottom:12px}.staffcard{padding:16px}
+.card h2{font-size:18px;letter-spacing:-.02em;margin-bottom:12px}.card h3{font-size:15px}
+label{font-size:13.5px;color:#33475e;margin:14px 0 6px}
+input,select,textarea{min-height:48px;padding:11px 13px;border:1.5px solid #cbd8e8;border-radius:12px;font-size:16px;transition:border-color .15s,box-shadow .15s}
+textarea{min-height:88px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent2);box-shadow:0 0 0 4px rgba(29,91,191,.15)}
+.btn{min-height:48px;padding:11px 18px;border-radius:12px;font-size:15px;background:linear-gradient(135deg,#123a7a,#1d5bbf);box-shadow:0 6px 16px rgba(18,58,122,.22);transition:transform .12s,box-shadow .12s,opacity .12s}
+.btn:active{transform:scale(.97)}.btn.ghost{background:#eaf1fa;color:var(--accent);box-shadow:none}.btn.red{background:#fff1f1;box-shadow:none}
+.btn.sm{min-height:40px;padding:8px 13px;font-size:13.5px;border-radius:10px}
+.btn.teal,.btn.amber,.btn.violet,.btn.green{box-shadow:0 6px 16px rgba(18,58,122,.16)}
+.row{gap:10px}.grid,.panels{gap:14px}.grid2{gap:16px}
+.panelhead{font-size:17px;padding-bottom:11px}
+.avatar{width:42px;height:42px;flex-basis:42px;background:#e3edfb;color:var(--accent)}
+.name{font-size:16px}.badge{padding:3px 10px;font-size:11.5px}
+.actions{gap:9px;margin-top:10px}.actions .btn{min-height:56px;border-radius:13px}
+table{font-size:14px}th,td{padding:11px 12px}th{background:#eef4fc;color:#33506f;letter-spacing:.04em}
+.tblwrap{border-radius:14px;box-shadow:inset 0 0 0 1px var(--line)}
+tbody tr{transition:background .12s}tbody tr:hover{background:#f6faff}
+.alert,.ok{border-radius:14px;padding:14px 16px;margin-bottom:14px;box-shadow:var(--shadow)}
+.modal{background:rgba(10,25,47,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.modal .box{border-radius:20px;padding:22px;box-shadow:0 24px 60px rgba(10,25,47,.35)}
+.homecard{padding:20px}.homecard h2{font-size:21px}
+.homechips{gap:7px;margin:10px 0}.homechips button{min-height:42px;padding:8px 14px;border-radius:999px;background:#f2f7fd;border-color:#d3e1f2}
+.schedcounts span,.schedcounts button{min-height:42px;padding:9px 15px}
+.schedthumb{border-radius:16px;padding:10px}
+footer{padding:10px 0 4px}
+@media(max-width:760px){
+ body{padding:10px 10px calc(104px + env(safe-area-inset-bottom))}
+ header.top{top:6px;border-radius:18px;padding:13px 14px;margin-bottom:10px}
+ h1{font-size:19px}.logo{width:40px;height:40px}
+ nav.sections{position:fixed;left:10px;right:10px;top:auto;bottom:calc(10px + env(safe-area-inset-bottom));z-index:60;flex-wrap:nowrap;gap:2px;padding:6px;border-radius:20px;box-shadow:0 16px 40px rgba(13,47,102,.3)}
+ nav.sections button{flex:1 1 0;min-width:0;min-height:58px;padding:6px 2px;font-size:10.5px;line-height:1.25;border-radius:15px;overflow-wrap:anywhere}
+ .card{padding:16px;border-radius:16px}.homecard{padding:16px}
+ .grid{grid-template-columns:1fr}
+ input,select,textarea{font-size:16px}
+ .modal{padding:0;align-items:end}.modal .box{border-radius:22px 22px 0 0;max-height:94dvh;padding:20px 16px calc(20px + env(safe-area-inset-bottom))}
+ .headright{margin-left:auto;align-items:flex-end}.headbtns{justify-content:flex-end}#whoami{text-align:right}
+}
+@media(max-width:420px){.branchsel{font-size:0}.branchsel select{font-size:13.5px;max-width:150px}.clockbox .d{display:none}}
 </style>
 </head>
 <body>
