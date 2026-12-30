@@ -7672,5 +7672,227 @@ window.STAFFHUB_V2_AUTH = { enabled: true, url: "https://kfdwzatuomojmhajyfvp.su
   }
 })();
 </script>
+
+<style>
+/* PUBLIC_ADMIN_SPEC_V1 */
+.spec-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
+.spec-count{background:#f6f7f9;border:1px solid #e4e7ec;border-radius:12px;padding:14px;text-align:center}
+.spec-count b{display:block;font-size:28px;color:#123a7a}.spec-count span{font-size:13px;color:#475467}
+.spec-label{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.spec-duty{background:#dcfae6;color:#067647}.spec-off{background:#fef0c7;color:#b54708}.spec-pending{background:#ffe6d5;color:#b54708}
+.spec-sick{background:#fee4e2;color:#b42318}.spec-absent{background:#fecdca;color:#7a271a}.spec-extra{background:#e0eaff;color:#3538cd}
+.spec-stars{color:#d99a00;letter-spacing:2px;white-space:nowrap}.spec-bar{height:10px;background:#eaecf0;border-radius:99px;overflow:hidden;min-width:90px}
+.spec-bar i{display:block;height:100%;background:#f79009;border-radius:99px}
+</style>
+<script>
+/* PUBLIC_ADMIN_SPEC_V1 — Public/Admin UI.
+   Server-side enforcement is the v2 Supabase Auth + RLS layer; this UI
+   additionally never renders the full staff list/counts/details, full
+   schedule, or reports for logged-out (Public) users. Cash Card
+   Difference rendering is intentionally not overridden. */
+(function(){
+  var origRenderHome=renderHome,origRenderDashboard=renderDashboard,
+      origRenderSchedule=renderSchedule,origRenderPerformance=renderPerformance,
+      origRenderReport=renderReport,origRenderAll=renderAll;
+  function isPublic(){return !me}
+  function isAdminUser(){return isMain()}
+  /* Reports: Admin only (was Supervisor/Admin). */
+  canReports=function(){return isMain()};
+  requireReports=function(){if(canReports())return true;alert("Reports are for Admin login only.");return false};
+
+  function cellFor(st,dateObj){
+    try{var disp=scheduleDisplayGridForDate(dateObj),grid=disp?disp.grid:null;
+      if(!grid)return "";var row=scheduleRowForStaff(grid,st);
+      return row?String(row[((dateObj.getDay()+6)%7)+2]||""):"";}catch(e){return ""}
+  }
+  function statusOf(st,dateObj){
+    var key=calDateKey(dateObj),cell=cellFor(st,dateObj),mark=null;
+    try{mark=dutyStatusMarkFor(st.id,key)}catch(e){}
+    if(mark&&mark.status&&key===dutyTodayKey()){
+      var ml=dutyStatusLabel(mark.status);
+      return {key:ml==="Duty"?"duty":ml==="Week Off"?"off":ml==="Pending Off"?"pending":ml==="Sick Leave"?"sick":ml==="Absent"?"absent":"extra",label:ml,cell:cell};
+    }
+    var t=String(cell||"").toLowerCase();
+    if(/pending/.test(t))return{key:"pending",label:"Pending Off",cell:cell};
+    if(/sick/.test(t))return{key:"sick",label:"Sick Leave",cell:cell};
+    if(/absent/.test(t))return{key:"absent",label:"Absent",cell:cell};
+    if(/annual|vacation|leave/.test(t))return{key:"extra",label:/vacation/.test(t)?"Vacation":"Annual Leave",cell:cell};
+    if(/week\s*off|day\s*off|\boff\b|\bwo\b|holiday|rest/.test(t))return{key:"off",label:"Week Off",cell:cell};
+    if(cell)return{key:"duty",label:"Duty",cell:cell};
+    var onDuty=false;try{onDuty=dutyStaffList(key).some(function(x){return x.id===st.id})}catch(e){}
+    return onDuty?{key:"duty",label:"Duty",cell:cell}:{key:"off",label:"Week Off",cell:cell};
+  }
+  function fmtHM(hm){
+    var m=String(hm||"").match(/^(\d{1,2}):(\d{2})$/);if(!m)return hm||"";
+    var h=+m[1],ap=h>=12?"PM":"AM";h=h%12||12;return h+":"+m[2]+" "+ap;
+  }
+  function shiftOf(st,status){
+    if(status.key!=="duty")return "—";
+    var cell=String(status.cell||"").trim();
+    if(/\d{1,2}(:\d{2})?\s*(am|pm)?\s*(to|-|–)\s*\d{1,2}/i.test(cell))return cell;
+    var start=(state.settings&&state.settings.dutyStart)||"08:00";
+    var hours=st.dutyOverride?Number(st.dutyOverride):Number(sectionOf(st).dutyHours||9);
+    var m=start.match(/^(\d{1,2}):(\d{2})$/);
+    if(m&&hours>0){var end=(+m[1]*60+ +m[2]+hours*60)%(24*60);
+      return fmtHM(start)+" – "+fmtHM(String(Math.floor(end/60)).padStart(2,"0")+":"+String(end%60).padStart(2,"0"));}
+    return fmtHM(start);
+  }
+  function breakOutToday(st){
+    var dk=dutyTodayKey();
+    var list=(state.movements||[]).filter(function(m){return m.staffId===st.id&&m.type==="break"&&movementDutyDate(m)===dk})
+      .sort(function(a,b){return new Date(a.outAt)-new Date(b.outAt)});
+    return list.length?list[0].outAt:null;
+  }
+  function onBreakNow(){
+    return activeStaff().map(function(st){var om=openMovement(st.id);
+      return om&&om.type==="break"?{staff:st,outAt:om.outAt}:null}).filter(Boolean)
+      .sort(function(a,b){return new Date(a.outAt)-new Date(b.outAt)});
+  }
+  function simpleBreakTable(rows){
+    return '<div class="tblwrap"><table><tr><th>Name</th><th>Break Out</th></tr>'+
+      (rows.length?rows.map(function(r){return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td>'+fmtTime(r.outAt)+'</td></tr>'}).join("")
+        :'<tr><td colspan="2" class="empty">No one is on break now.</td></tr>')+'</table></div>';
+  }
+  function dutyTimingText(){
+    var st=(state.settings&&state.settings.dutyStart)||"08:00",co=(state.settings&&state.settings.dutyCutoff)||"02:00";
+    return fmtHM(st)+" – "+fmtHM(co)+" (next day)";
+  }
+
+  renderHome=function(){
+    var el=document.getElementById("homeSummary");if(!el||!state)return;
+    if(isStaff()){origRenderHome();return}
+    if(isPublic()){
+      el.innerHTML='<div class="card homecard"><h2>🏠 Today</h2>'+
+        '<p class="note" style="font-size:16px">Duty timing: <b>'+esc(dutyTimingText())+'</b></p>'+
+        '<h3>☕ On Break Now</h3>'+simpleBreakTable(onBreakNow())+'</div>';
+      return;
+    }
+    var today=new Date();today=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+    var staff=activeStaff(),counts={duty:0,off:0,pending:0,sick:0,absent:0,extra:0};
+    var rows=staff.map(function(st){var s=statusOf(st,today);counts[s.key]++;return{staff:st,status:s}});
+    var cards=[["On Duty",counts.duty],["Week Off",counts.off],["Pending Off",counts.pending],
+      ["Sick Leave",counts.sick],["Absent",counts.absent],["Extra Offs / Leaves",counts.extra]]
+      .map(function(c){return '<div class="spec-count"><b>'+c[1]+'</b><span>'+c[0]+'</span></div>'}).join("");
+    var table='<div class="tblwrap"><table><tr><th>Staff Name</th><th>Shift</th><th>Status</th><th>Break</th></tr>'+
+      rows.map(function(r){var bo=breakOutToday(r.staff);
+        return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td>'+esc(shiftOf(r.staff,r.status))+'</td>'+
+        '<td><span class="spec-label spec-'+r.status.key+'">'+esc(r.status.label)+'</span></td>'+
+        '<td>'+(bo?fmtTime(bo):"—")+'</td></tr>'}).join("")+'</table></div>';
+    var breakRows=staff.map(function(st){var bo=breakOutToday(st);return bo?{staff:st,outAt:bo}:null}).filter(Boolean)
+      .sort(function(a,b){return new Date(a.outAt)-new Date(b.outAt)});
+    el.innerHTML='<div class="card homecard"><h2>🏠 Today — '+esc(branchName())+'</h2>'+
+      '<div class="spec-counts">'+cards+'</div><h3>Staff</h3>'+table+
+      '<h3>☕ Break</h3>'+simpleBreakTable(breakRows)+'</div>';
+  };
+
+  renderDashboard=function(){
+    if(!state)return;
+    if(!isPublic()){var sf0=document.getElementById("sectionFilter");if(sf0)sf0.classList.remove("hidden");origRenderDashboard();return}
+    ["rosterCard","aiCard","highlightPanels","idSearchResult"].forEach(function(id){
+      var e=document.getElementById(id);if(e){e.innerHTML="";e.classList.add("hidden")}});
+    var sb=document.getElementById("searchBox");if(sb&&sb.parentElement)sb.parentElement.classList.add("hidden");
+    var sf=document.getElementById("sectionFilter");if(sf)sf.classList.add("hidden");
+    var bt=document.getElementById("boardTitle");if(bt)bt.textContent="⏰ Timing";
+    var db=document.getElementById("dutyBanner");if(db)db.textContent="Duty timing: "+dutyTimingText();
+    var sc=document.getElementById("summaryCard");
+    if(sc)sc.innerHTML='<div class="sumline">Duty timing: <b>'+esc(dutyTimingText())+'</b></div>';
+    var grid=document.getElementById("staffGrid");
+    if(grid)grid.innerHTML='<div><h3>☕ On Break Now</h3>'+simpleBreakTable(onBreakNow())+'</div>';
+  };
+
+  var pubSchedResult="";
+  window.publicScheduleSearch=function(){
+    var inp=document.getElementById("pubSchedSearch"),q=String(inp?inp.value:"").trim().toLowerCase();
+    if(!q){pubSchedResult='<p class="note">Enter your name or Staff ID.</p>';renderSchedule();return}
+    var matches=activeStaff().filter(function(st){
+      return String(st.name||"").toLowerCase()===q||String(st.staffId||"").trim().toLowerCase()===q});
+    if(matches.length!==1){
+      pubSchedResult='<p class="note">'+(matches.length?"More than one staff with this name — enter your Staff ID.":"No staff found. Check your name or Staff ID.")+'</p>';
+      renderSchedule();return;
+    }
+    var st=matches[0],now=new Date(),y=now.getFullYear(),mo=now.getMonth(),days=new Date(y,mo+1,0).getDate();
+    var rows="";
+    for(var d=1;d<=days;d++){var dt=new Date(y,mo,d),s=statusOf(st,dt);
+      rows+='<tr><td>'+esc(fmtDutyDateKey(calDateKey(dt)))+'</td><td>'+esc(SCHED_DAY_FULL[(dt.getDay()+6)%7])+'</td>'+
+        '<td>'+esc(shiftOf(st,s))+'</td><td><span class="spec-label spec-'+s.key+'">'+esc(s.label)+'</span></td></tr>';}
+    pubSchedResult='<h3>'+esc(st.name)+' — '+esc(now.toLocaleDateString("en-GB",{month:"long",year:"numeric"}))+'</h3>'+
+      '<div class="tblwrap"><table><tr><th>Date</th><th>Day</th><th>Shift</th><th>Status</th></tr>'+rows+'</table></div>';
+    renderSchedule();
+    var r=document.getElementById("pubSchedResult");if(r)r.innerHTML=pubSchedResult;
+    var i2=document.getElementById("pubSchedSearch");if(i2)i2.value=inp.value;
+  };
+  renderSchedule=function(){
+    var el=document.getElementById("view-schedule");if(!el||!state)return;
+    if(!isPublic()){origRenderSchedule();return}
+    el.innerHTML='<div class="card"><h2>📅 My Schedule</h2>'+
+      '<label>Your name or Staff ID</label>'+
+      '<div class="row"><input id="pubSchedSearch" autocomplete="off" placeholder="Enter name or Staff ID" style="flex:1" onkeydown="if(event.key===\'Enter\')publicScheduleSearch()">'+
+      '<button class="btn" onclick="publicScheduleSearch()">Search</button></div>'+
+      '<div id="pubSchedResult" style="margin-top:12px">'+pubSchedResult+'</div></div>';
+  };
+
+  function publicPerformanceRows(){
+    var pf=perfData(),map={};
+    function add(id,score){if(!id)return;if(!map[id])map[id]={score:0,updated:false};map[id].score+=score;map[id].updated=true}
+    (pf.loyalty||[]).forEach(function(e){if(e.status!=="rejected")add(e.staffId,perfLoyaltyPoints(e))});
+    (pf.behaviour||[]).forEach(function(e){if(e.status!=="rejected")add(e.staffId,perfBehaviourPoints(e))});
+    perfBoards().forEach(function(b){
+      var ids={};activeStaff().forEach(function(st){ids[st.id]=true});
+      activeStaff().forEach(function(st){
+        var stt=perfBoardStats(b,st.id,{from:"0000-01-01",to:"9999-12-31"},ids);
+        if(stt.entries)add(st.id,stt.percent);
+      });
+    });
+    var rows=Object.keys(map).map(function(id){var st=staffById(id);
+      return st&&inCurrentBranch(st)?{staff:st,score:map[id].score}:null}).filter(Boolean)
+      .sort(function(a,b){return b.score-a.score});
+    var max=rows.length?Math.max.apply(null,rows.map(function(r){return r.score})):0;
+    rows.forEach(function(r){r.pct=max>0?Math.max(0,r.score/max*100):0;r.stars=Math.round(r.pct/10)});
+    return rows;
+  }
+  renderPerformance=function(){
+    var el=document.getElementById("view-performance");if(!el||!state)return;
+    if(!isPublic()){origRenderPerformance();return}
+    var rows=publicPerformanceRows();
+    el.innerHTML='<div class="card"><h2>🏆 Rewards</h2>'+
+      (rows.length?'<div class="tblwrap"><table><tr><th>Name</th><th>Rating</th><th>Graph</th></tr>'+
+        rows.map(function(r){var stars="";for(var i=0;i<10;i++)stars+=i<r.stars?"★":"☆";
+          return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td><span class="spec-stars">'+stars+'</span> '+r.stars+'/10</td>'+
+          '<td><div class="spec-bar"><i style="width:'+Math.round(r.pct)+'%"></i></div></td></tr>'}).join("")+'</table></div>'
+        :'<p class="note">No rewards yet.</p>')+'</div>';
+  };
+
+  renderReport=function(){
+    if(!state)return;
+    if(!isAdminUser()){
+      var ra=document.getElementById("reportActions");if(ra)ra.classList.add("hidden");
+      var rh=document.getElementById("reportLoginHint");
+      if(rh){rh.classList.remove("hidden");rh.textContent="🔒 Reports are for Admin login only."}
+      ["reportChart","reportTimeTables","reportCashTables","reportScheduleTables","reportPerfTables"].forEach(function(id){
+        var e=document.getElementById(id);if(e){e.innerHTML="";e.classList.add("hidden")}});
+      return;
+    }
+    ["reportChart","reportTimeTables","reportCashTables","reportScheduleTables","reportPerfTables"].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove("hidden")});
+    origRenderReport();
+    /* Branch filter (Staff / Section / From / To already exist). */
+    var sec=document.getElementById("rSection");
+    if(sec&&!document.getElementById("rBranch")){
+      var wrap=document.createElement("div");
+      wrap.innerHTML='<label>Branch</label><select id="rBranch" onchange="switchBranch(this.value);renderReport()">'+
+        branchesList().map(function(b){return '<option value="'+esc(b.id)+'"'+(b.id===currentBranch()?" selected":"")+">"+esc(b.name)+"</option>"}).join("")+'</select>';
+      sec.parentElement.parentElement.insertBefore(wrap,sec.parentElement);
+    }
+    var rb=document.getElementById("rBranch");if(rb)rb.value=currentBranch();
+  };
+
+  function applyAccessUI(){
+    document.querySelectorAll('[data-v2tool="reports"]').forEach(function(b){
+      b.style.display=isAdminUser()?"":"none"});
+    var tab=document.getElementById("tab-reports");if(tab)tab.style.display=isAdminUser()?"":"none";
+  }
+  renderAll=function(){origRenderAll();applyAccessUI()};
+  applyAccessUI();
+})();
+</script>
 </body>
 </html>
