@@ -1708,6 +1708,11 @@ function showOnList(type){
   openModal("<h2>"+icon+" On "+label+" ("+rows.length+')</h2><p class="note" style="margin-bottom:10px">Staff currently on '+label.toLowerCase()+" — duty date "+fmtDutyDateKey(dk)+".</p>"+body+
     '<div style="height:8px"></div><button class="btn ghost" onclick="closeModal()">Close</button>');
 }
+/* Staff ID next to name in duty roster editor: logged-in only
+   (Customer Service / Supervisor / Admin via canAct()), never public. */
+function rosterStaffLabelHtml(s){
+  return esc(s.name)+(canAct()?' <span class="meta" style="font-weight:600;white-space:nowrap">'+(s.staffId?'ID '+esc(s.staffId):'No ID')+'</span>':"");
+}
 function renderRosterCard(){
   var el=document.getElementById("rosterCard");if(!el)return;
   var dk=dutyTodayKey(),duty=dutyStaffList(dk),saved=rosterIdsFor(dk),src=dutyRosterSource(dk);
@@ -1739,14 +1744,14 @@ function renderRosterCard(){
       '<button class="btn ghost sm" onclick="rosterSection(\''+sec.id+'\',false)">None</button></span></div>';
     if(!members.length)html+='<p class="note">No active staff.</p>';
     members.forEach(function(s){
-      var _mark=dutyStatusMarkFor(s.id);html+='<div class="rosteritem" style="flex-wrap:wrap"><label style="display:flex;gap:8px;align-items:center;flex:1"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+esc(s.name)+'</label>'+(_mark?' <span class="badge '+dutyStatusBadgeClass(_mark.status)+'">'+esc(dutyStatusLabel(_mark.status))+'</span>':"")+dutyStatusSelectHtml(s.id)+(_mark&&_mark.explanation?'<div class="explaincol" style="flex:1 1 100%"><b>Explanation:</b> '+esc(_mark.explanation)+'</div>':"")+'</div>';
+      var _mark=dutyStatusMarkFor(s.id);html+='<div class="rosteritem" style="flex-wrap:wrap"><label style="display:flex;gap:8px;align-items:center;flex:1"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+rosterStaffLabelHtml(s)+'</label>'+(_mark?' <span class="badge '+dutyStatusBadgeClass(_mark.status)+'">'+esc(dutyStatusLabel(_mark.status))+'</span>':"")+dutyStatusSelectHtml(s.id)+(_mark&&_mark.explanation?'<div class="explaincol" style="flex:1 1 100%"><b>Explanation:</b> '+esc(_mark.explanation)+'</div>':"")+'</div>';
     });
     html+='</div>';
   });
   var noSec=activeStaff().filter(function(s){return !branchSections().some(function(sec){return sec.id===s.sectionId})});
   if(noSec.length){
     html+='<div class="rostersec"><b>Other / No Section</b>';
-    noSec.forEach(function(s){var _mark=dutyStatusMarkFor(s.id);html+='<div class="rosteritem" style="flex-wrap:wrap"><label style="display:flex;gap:8px;align-items:center;flex:1"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+esc(s.name)+'</label>'+(_mark?' <span class="badge '+dutyStatusBadgeClass(_mark.status)+'">'+esc(dutyStatusLabel(_mark.status))+'</span>':"")+dutyStatusSelectHtml(s.id)+(_mark&&_mark.explanation?'<div class="explaincol" style="flex:1 1 100%"><b>Explanation:</b> '+esc(_mark.explanation)+'</div>':"")+'</div>'});
+    noSec.forEach(function(s){var _mark=dutyStatusMarkFor(s.id);html+='<div class="rosteritem" style="flex-wrap:wrap"><label style="display:flex;gap:8px;align-items:center;flex:1"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+rosterStaffLabelHtml(s)+'</label>'+(_mark?' <span class="badge '+dutyStatusBadgeClass(_mark.status)+'">'+esc(dutyStatusLabel(_mark.status))+'</span>':"")+dutyStatusSelectHtml(s.id)+(_mark&&_mark.explanation?'<div class="explaincol" style="flex:1 1 100%"><b>Explanation:</b> '+esc(_mark.explanation)+'</div>':"")+'</div>'});
     html+='</div>';
   }
   el.innerHTML=html+'</div></div>';
