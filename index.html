@@ -3067,7 +3067,318 @@ function reportTableHtml(headers,rows){
     (rows.length?rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")
       :'<tr><td colspan="'+headers.length+'">No entries in this period.</td></tr>')+"</table>";
 }
-/* Structured report body shared by Excel / Word / PDF: graph + tables. */
+/* ============ PDF report: varied, clearly labelled charts ============ */
+function pdfMakeCanvas(h){
+  var cv=document.createElement("canvas");cv.width=1200;cv.height=h;
+  var x=cv.getContext("2d");x.fillStyle="#ffffff";x.fillRect(0,0,1200,h);
+  x.strokeStyle="#d7e0ea";x.lineWidth=2;x.strokeRect(1,1,1198,h-2);
+  return{cv:cv,x:x,W:1200,H:h};
+}
+function pdfTrunc(x,t,maxW){
+  t=String(t==null?"":t);
+  if(x.measureText(t).width<=maxW)return t;
+  while(t.length>1&&x.measureText(t+"…").width>maxW)t=t.slice(0,-1);
+  return t+"…";
+}
+function pdfRoundRect(x,px,py,w,h,r){
+  x.beginPath();
+  if(x.roundRect)x.roundRect(px,py,w,h,r);else x.rect(px,py,w,h);
+  x.fill();
+}
+function pdfChartHead(p,title,subtitle){
+  var x=p.x;
+  x.fillStyle="#123a7a";x.font="bold 36px Arial";x.textAlign="left";x.textBaseline="alphabetic";
+  x.fillText(pdfTrunc(x,title,p.W-96),48,60);
+  x.fillStyle="#5d6d7e";x.font="24px Arial";
+  x.fillText(pdfTrunc(x,subtitle,p.W-96),48,98);
+  x.strokeStyle="#d7e0ea";x.lineWidth=2;
+  x.beginPath();x.moveTo(48,118);x.lineTo(p.W-48,118);x.stroke();
+}
+function pdfShortDate(key){
+  var parts=String(key||"").split("-");
+  var months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  if(parts.length<3)return String(key||"");
+  return Number(parts[2])+" "+(months[Number(parts[1])-1]||parts[1]);
+}
+function pdfNoData(p,message){
+  var x=p.x;x.fillStyle="#6b7885";x.font="bold 30px Arial";x.textAlign="center";
+  x.fillText(message,p.W/2,p.H/2+30);x.textAlign="left";
+}
+/* Line chart: entries by day, one line per series, values on points. */
+function pdfLineChartCanvas(d,c,showTime,showPerf){
+  var p=pdfMakeCanvas(640),x=p.x;
+  pdfChartHead(p,"Entries by day — line chart",
+    (c.daySeries.length&&c.daySeries[0].weekly?"Weekly totals. ":"Daily totals. ")+
+    "Each point is labelled with its entry count.");
+  var series=[];
+  if(showTime&&showPerf){
+    series.push({label:"Total entries",color:"#123a7a",key:"total"});
+    series.push({label:"Time Management",color:"#0b7a55",key:"time"});
+    series.push({label:"Staff Performance",color:"#d97706",key:"perf"});
+  }else if(showTime){
+    series.push({label:"Time Management entries",color:"#0b7a55",key:"time"});
+  }else{
+    series.push({label:"Staff Performance entries",color:"#d97706",key:"perf"});
+  }
+  var data=c.daySeries||[];
+  var L=100,R=p.W-56,T=205,B=500;
+  var maxV=0;
+  data.forEach(function(day){series.forEach(function(s){maxV=Math.max(maxV,day[s.key]||0)})});
+  var yMax=Math.max(4,Math.ceil(maxV/4)*4);
+  /* Legend */
+  var lx=L;
+  x.font="bold 23px Arial";
+  series.forEach(function(s){
+    x.strokeStyle=s.color;x.lineWidth=6;x.beginPath();x.moveTo(lx,158);x.lineTo(lx+44,158);x.stroke();
+    x.fillStyle=s.color;x.beginPath();x.arc(lx+22,158,7,0,Math.PI*2);x.fill();
+    x.fillStyle="#1c2733";x.fillText(s.label,lx+56,166);
+    lx+=56+x.measureText(s.label).width+42;
+  });
+  /* Grid + y-axis labels */
+  x.font="22px Arial";
+  for(var gi=0;gi<=4;gi++){
+    var gv=yMax*gi/4,gy=B-(B-T)*gi/4;
+    x.strokeStyle=gi===0?"#9fb2c8":"#e3eaf2";x.lineWidth=gi===0?3:2;
+    x.beginPath();x.moveTo(L,gy);x.lineTo(R,gy);x.stroke();
+    x.fillStyle="#5d6d7e";x.textAlign="right";x.fillText(String(Math.round(gv)),L-14,gy+8);x.textAlign="left";
+  }
+  x.fillStyle="#5d6d7e";x.font="bold 20px Arial";x.fillText("Entries",L,190);
+  if(!data.length){pdfNoData(p,"No entries in this period.");return p.cv}
+  function px(i){return data.length===1?(L+R)/2:L+(R-L)*i/(data.length-1)}
+  function py(v){return B-(B-T)*(v/yMax)}
+  series.forEach(function(s){
+    x.strokeStyle=s.color;x.lineWidth=s.key==="total"?6:5;x.lineJoin="round";x.lineCap="round";
+    x.beginPath();
+    data.forEach(function(day,i){var X=px(i),Y=py(day[s.key]||0);if(i===0)x.moveTo(X,Y);else x.lineTo(X,Y)});
+    x.stroke();
+    data.forEach(function(day,i){
+      var X=px(i),Y=py(day[s.key]||0),v=day[s.key]||0;
+      x.fillStyle="#ffffff";x.beginPath();x.arc(X,Y,9,0,Math.PI*2);x.fill();
+      x.fillStyle=s.color;x.beginPath();x.arc(X,Y,6,0,Math.PI*2);x.fill();
+      var showLabel=data.length<=14||i===0||i===data.length-1||v===maxV;
+      if(showLabel){
+        x.font="bold 22px Arial";x.textAlign="center";
+        x.fillText(String(v),X,Math.max(T-12,Y-16));x.textAlign="left";
+      }
+    });
+  });
+  /* Date labels, thinned so they never overlap */
+  var step=Math.max(1,Math.ceil(data.length/10));
+  x.fillStyle="#34495e";x.font="bold 21px Arial";
+  data.forEach(function(day,i){
+    if(i%step!==0&&i!==data.length-1)return;
+    x.save();x.translate(px(i),B+28);x.rotate(-0.55);x.textAlign="right";
+    x.fillText(pdfShortDate(day.key),0,0);x.restore();
+  });
+  x.textAlign="left";
+  return p.cv;
+}
+/* Donut chart: share of a total, legend carries label + value + %. */
+function pdfDonutChartCanvas(title,subtitle,items,centerValue,centerLabel){
+  var shown=items.filter(function(i){return i.value>0});
+  var h=Math.max(580,220+Math.max(items.length,1)*62);
+  var p=pdfMakeCanvas(h),x=p.x;
+  pdfChartHead(p,title,subtitle);
+  var total=shown.reduce(function(n,i){return n+i.value},0);
+  var cx=330,cy=h/2+55,rOut=195,rIn=112;
+  if(!total){
+    x.strokeStyle="#dfe6ee";x.lineWidth=rOut-rIn;
+    x.beginPath();x.arc(cx,cy,(rOut+rIn)/2,0,Math.PI*2);x.stroke();
+    pdfNoData(p,"No data in this period.");
+  }else{
+    var angle=-Math.PI/2;
+    shown.forEach(function(i){
+      var sweep=Math.PI*2*i.value/total;
+      x.fillStyle=i.color;x.beginPath();
+      x.arc(cx,cy,rOut,angle,angle+sweep);
+      x.arc(cx,cy,rIn,angle+sweep,angle,true);
+      x.closePath();x.fill();
+      x.strokeStyle="#ffffff";x.lineWidth=4;x.stroke();
+      var pct=i.value/total*100;
+      if(pct>=9){
+        var mid=angle+sweep/2,lr=(rOut+rIn)/2;
+        x.fillStyle="#ffffff";x.font="bold 27px Arial";x.textAlign="center";
+        x.fillText(Math.round(pct)+"%",cx+Math.cos(mid)*lr,cy+Math.sin(mid)*lr+9);
+        x.textAlign="left";
+      }
+      angle+=sweep;
+    });
+    x.fillStyle="#123a7a";x.font="bold 46px Arial";x.textAlign="center";
+    x.fillText(pdfTrunc(x,centerValue,205),cx,cy+4);
+    x.fillStyle="#5d6d7e";x.font="bold 21px Arial";
+    x.fillText(pdfTrunc(x,centerLabel,205),cx,cy+40);x.textAlign="left";
+  }
+  /* Legend with exact values */
+  var ly=185;
+  items.forEach(function(i){
+    var pct=total?Math.round(i.value/total*100):0;
+    x.fillStyle=i.value>0?i.color:"#cbd6e2";pdfRoundRect(x,625,ly-27,34,34,7);
+    x.fillStyle="#1c2733";x.font="bold 27px Arial";
+    x.fillText(pdfTrunc(x,i.label,300),675,ly);
+    x.fillStyle="#34495e";x.font="bold 25px Arial";x.textAlign="right";
+    x.fillText(pdfTrunc(x,i.display+"  •  "+pct+"%",205),p.W-48,ly);x.textAlign="left";
+    ly+=62;
+  });
+  if(!items.length)pdfNoData(p,"No data in this period.");
+  return p.cv;
+}
+/* Column chart: vertical bars, signed values supported, value on each bar. */
+function pdfColumnChartCanvas(title,subtitle,items,format){
+  var p=pdfMakeCanvas(640),x=p.x;
+  pdfChartHead(p,title,subtitle);
+  if(!items.length){pdfNoData(p,"No data in this period.");return p.cv}
+  var L=118,R=p.W-56,T=205,B=500;
+  var minV=Math.min.apply(null,items.map(function(i){return i.value}).concat([0]));
+  var maxV=Math.max.apply(null,items.map(function(i){return i.value}).concat([0]));
+  if(maxV===minV){maxV+=1;minV-=1}
+  var pad=(maxV-minV)*0.14;maxV+=pad;if(minV<0)minV-=pad;
+  function py(v){return B-(B-T)*(v-minV)/(maxV-minV)}
+  x.font="21px Arial";
+  for(var gi=0;gi<=4;gi++){
+    var gv=minV+(maxV-minV)*gi/4,gy=py(gv);
+    x.strokeStyle="#e3eaf2";x.lineWidth=2;
+    x.beginPath();x.moveTo(L,gy);x.lineTo(R,gy);x.stroke();
+    x.fillStyle="#5d6d7e";x.textAlign="right";
+    x.fillText(pdfTrunc(x,format(gv),96),L-12,gy+7);x.textAlign="left";
+  }
+  var zeroY=py(0);
+  x.strokeStyle="#7d93ad";x.lineWidth=3;
+  x.beginPath();x.moveTo(L,zeroY);x.lineTo(R,zeroY);x.stroke();
+  var slot=(R-L)/items.length,barW=Math.min(128,slot*0.58);
+  items.forEach(function(i,idx){
+    var cx=L+slot*idx+slot/2,top=py(Math.max(i.value,0)),bot=py(Math.min(i.value,0));
+    x.fillStyle=i.color;
+    pdfRoundRect(x,cx-barW/2,top,barW,Math.max(4,bot-top),9);
+    x.fillStyle=i.value<0?"#b71c1c":"#123a7a";x.font="bold 25px Arial";x.textAlign="center";
+    x.fillText(pdfTrunc(x,i.display,slot-8),cx,i.value<0?bot+34:Math.max(T-14,top-14));
+    x.fillStyle="#1c2733";x.font="bold 23px Arial";
+    if(items.length>5||i.label.length>14){
+      x.save();x.translate(cx,B+30);x.rotate(-0.5);x.textAlign="right";
+      x.fillText(pdfTrunc(x,i.label,210),0,0);x.restore();
+    }else{
+      x.fillText(pdfTrunc(x,i.label,slot-8),cx,B+38);
+    }
+    x.textAlign="left";
+  });
+  return p.cv;
+}
+/* Horizontal ranked bars: name, bar and exact value; signed values supported. */
+function pdfHBarChartCanvas(title,subtitle,items,format){
+  var rows=Math.max(items.length,1);
+  var p=pdfMakeCanvas(215+rows*62+58),x=p.x;
+  pdfChartHead(p,title,subtitle);
+  if(!items.length){pdfNoData(p,"No data in this period.");return p.cv}
+  var labelW=360,valueW=205,L=48+labelW,R=p.W-48-valueW,T=178;
+  var minV=Math.min.apply(null,items.map(function(i){return i.value}).concat([0]));
+  var maxV=Math.max.apply(null,items.map(function(i){return i.value}).concat([0]));
+  if(maxV===minV)maxV=minV+1;
+  function px(v){return L+(R-L)*(v-minV)/(maxV-minV)}
+  var zeroX=px(0),bottom=T+items.length*62;
+  x.font="20px Arial";
+  for(var gi=0;gi<=4;gi++){
+    var gv=minV+(maxV-minV)*gi/4,gx=px(gv);
+    x.strokeStyle="#e3eaf2";x.lineWidth=2;
+    x.beginPath();x.moveTo(gx,T-8);x.lineTo(gx,bottom-16);x.stroke();
+    x.fillStyle="#5d6d7e";x.textAlign="center";
+    x.fillText(pdfTrunc(x,format(gv),130),gx,bottom+28);x.textAlign="left";
+  }
+  x.strokeStyle="#7d93ad";x.lineWidth=3;
+  x.beginPath();x.moveTo(zeroX,T-8);x.lineTo(zeroX,bottom-16);x.stroke();
+  items.forEach(function(i,idx){
+    var y=T+idx*62;
+    x.fillStyle=i.over?"#b71c1c":"#1c2733";x.font="bold 25px Arial";
+    x.fillText(pdfTrunc(x,(idx+1)+". "+i.label,labelW-16),48,y+34);
+    x.fillStyle="#edf2f7";pdfRoundRect(x,L,y+4,R-L,34,17);
+    var bx=Math.min(zeroX,px(i.value)),bw=Math.max(6,Math.abs(px(i.value)-zeroX));
+    x.fillStyle=i.over?"#c62828":i.color;pdfRoundRect(x,bx,y+4,bw,34,17);
+    x.fillStyle=i.over?"#b71c1c":"#123a7a";x.font="bold 25px Arial";x.textAlign="right";
+    x.fillText(pdfTrunc(x,i.display,valueW-14),p.W-48,y+34);x.textAlign="left";
+  });
+  return p.cv;
+}
+function pdfChartCard(title,reading,canvas){
+  var img="";
+  try{img="<img src='"+canvas.toDataURL("image/jpeg",0.94)+"' alt='"+esc(title)+"'>"}catch(e){}
+  return "<section class='pdf-chart'><h3>"+esc(title)+"</h3>"+
+    "<p class='pdf-reading'>"+esc(reading)+"</p>"+img+"</section>";
+}
+function reportPdfHtml(d){
+  var c=reportChartData(d),showTime=reportIncludesTime(),showPerf=reportIncludesPerf();
+  var kpis=[["Staff",String(d.totals.length)]];
+  if(showTime)kpis.push(["Time entries",String(d.entries.length)],
+    ["Total time out",fmtDur(c.totalMins)],
+    ["Over limit",String(c.overList.length)],
+    ["Still out",String(c.stillOut)]);
+  if(showPerf)kpis.push(["Performance entries",String(c.perfTotals.entries)],
+    ["App downloads",String(c.perfTotals.downloads)],
+    ["Loyalty + Behaviour",c.perfTotals.overall+" pts"]);
+  var html="<header class='pdf-head'><div class='pdf-brand'>STAFF HUB • RETAIL &amp; WHOLESALE</div>"+
+    "<h1>"+esc(reportTitle(d))+"</h1>"+
+    "<p>"+esc(reportFilterLabel(d))+" &nbsp;•&nbsp; "+esc(fmtDutyDateKey(d.range.fromKey))+
+    " to "+esc(fmtDutyDateKey(d.range.toKey))+"</p></header>"+
+    "<div class='pdf-kpis'>"+kpis.map(function(k){
+      var over=k[0]==="Over limit"&&c.overList.length;
+      return "<div class='pdf-kpi"+(over?" over":"")+"'><b>"+esc(k[1])+"</b><span>"+esc(k[0])+"</span></div>";
+    }).join("")+"</div>"+
+    "<h2 class='pdf-section'>Charts</h2>"+
+    "<p class='pdf-intro'>Each chart is separate and labelled with exact values: line for daily trend, "+
+    "donut for share of total, columns for comparing groups, and ranked bars for staff/board order.</p>";
+  html+=pdfChartCard("1. Entries by day",
+    "Line chart — follow the trend across the selected period. Points show the exact entry count.",
+    pdfLineChartCanvas(d,c,showTime,showPerf));
+  if(showTime){
+    html+=pdfChartCard("2. Time by activity",
+      "Donut chart — each slice is that activity's share of all time out. The legend gives exact time, entry count and percentage.",
+      pdfDonutChartCanvas("Time by activity","Share of total time out",
+        c.acts.map(function(a){return{label:a.name,value:a.mins,color:a.color,
+          display:fmtDur(a.mins)+" ("+a.count+")"}}),
+        fmtDur(c.totalMins),"TOTAL TIME OUT"));
+    html+=pdfChartCard("3. Time by section",
+      "Column chart — compare sections side by side. The exact total is printed above every column.",
+      pdfColumnChartCanvas("Time by section","Total time out per section",
+        c.sections.map(function(s){return{label:s.name+" ("+s.staff+")",value:s.mins,
+          color:s.over>0?"#c62828":"#1d4e89",display:fmtDur(s.mins)+(s.over>0?" OVER":"")}}),
+        function(v){return fmtDur(Math.max(0,Math.round(v)))}));
+    html+=pdfChartCard("4. Top staff — total time out",
+      "Ranked bars — highest total time out first. Red means the staff member is over a limit.",
+      pdfHBarChartCanvas("Top staff — total time out","Ranked highest to lowest",
+        c.top.map(function(t){return{label:t.name,value:t.mins,color:"#3d6ea5",
+          over:t.overNames.length>0,display:fmtDur(t.mins)+(t.overNames.length?" OVER":"")}}),
+        function(v){return fmtDur(Math.max(0,Math.round(v)))}));
+    html+="<p class='pdf-alert"+(c.overList.length?"":" ok")+"'>"+
+      (c.overList.length?"🔴 Over limit: "+c.overList.map(function(t){return esc(t.staff.name)}).join(", ")
+        :"✅ Nobody over limit in this period.")+"</p>";
+  }
+  if(showPerf){
+    var n=showTime?5:2;
+    html+=pdfChartCard(n+". Performance points",
+      "Column chart — Loyalty and Behaviour points side by side. A bar below the line means negative points.",
+      pdfColumnChartCanvas("Performance points","Loyalty and Behaviour totals",
+        [{label:"Loyalty",value:c.perfTotals.loyalty,color:"#0b7a55",display:c.perfTotals.loyalty+" pts"},
+         {label:"Behaviour",value:c.perfTotals.behaviour,
+          color:c.perfTotals.behaviour<0?"#c62828":"#6a3fb5",
+          display:(c.perfTotals.behaviour>0?"+":"")+c.perfTotals.behaviour+" pts"}],
+        function(v){return String(Math.round(v))}));
+    html+=pdfChartCard((n+1)+". Staff Performance by board",
+      "Ranked bars — grade boards show average percentage; count/points boards show their total. Entry counts are in brackets.",
+      pdfHBarChartCanvas("Staff Performance by board","Ranked by board result",
+        c.perfBoards.slice().sort(function(a,b){return b.value-a.value})
+          .map(function(b){return{label:b.name,value:b.value,color:"#d97706",display:b.display}}),
+        function(v){return String(Math.round(v))}));
+    html+=pdfChartCard((n+2)+". Top staff — Loyalty + Behaviour",
+      "Ranked bars — highest combined points first, with app downloads shown beside the points.",
+      pdfHBarChartCanvas("Top staff — Loyalty + Behaviour","Ranked highest to lowest",
+        c.perfTop.map(function(t){return{label:t.name,value:t.overall,
+          color:t.overall<0?"#c62828":"#0b7a55",
+          display:t.overall+" pts • "+t.downloads+" downloads"}}),
+        function(v){return String(Math.round(v))}));
+  }
+  html+="<h2 class='pdf-section'>Detailed tables</h2>"+reportTablesHtml(d)+
+    "<footer class='pdf-footer'>Staff Hub • Retail &amp; Wholesale • Generated "+
+    esc(new Date().toLocaleString())+"</footer>";
+  return html;
+}
+/* Structured report body shared by Excel / Word: graph + tables. */
 function reportBodyHtml(d,includeChart){
   var c=reportChartData(d),html="";
   html+="<h2>📊 Staff Hub "+esc(reportTitle(d))+"</h2>"+
@@ -3079,6 +3390,11 @@ function reportBodyHtml(d,includeChart){
   if(includeChart){
     try{html+="<img src='"+reportChartCanvas(d).toDataURL("image/jpeg",0.9)+"' style='width:100%;max-width:760px;display:block;margin:10px auto'>"}catch(e){}
   }
+  html+=reportTablesHtml(d);
+  return html;
+}
+function reportTablesHtml(d){
+  var html="";
   if(reportIncludesTime()){
     html+="<h3>⏰ Time Management — Totals per staff</h3>"+
       reportTableHtml(["Staff","Section","Duty Hours"].concat(activityTypes().map(function(a){return a.name})).concat(["Over Limit"]),
@@ -3137,10 +3453,43 @@ function downloadPDF(){
   var d=reportData();
   var w=window.open("","_blank");
   if(!w){alert("Please allow pop-ups to download PDF.");return}
-  w.document.write("<html><head><title>Staff Hub "+esc(reportTitle(d))+"</title><style>"+REPORT_DOC_CSS+
-    "@media print{h3{page-break-after:avoid}table{page-break-inside:auto}tr{page-break-inside:avoid}}</style></head><body>"+
-    reportBodyHtml(d,true)+
-    "<scr"+"ipt>window.onload=function(){window.print()}<\/scr"+"ipt></body></html>");
+  var css="@page{size:A4;margin:12mm}"+
+    "*{box-sizing:border-box}"+
+    "body{font-family:Arial,Helvetica,sans-serif;color:#1c2733;margin:0;"+
+    "-webkit-print-color-adjust:exact;print-color-adjust:exact}"+
+    ".pdf-head{background:#123a7a;color:#fff;border-radius:14px;padding:22px 26px;margin-bottom:16px}"+
+    ".pdf-brand{font-size:11px;font-weight:700;letter-spacing:.16em;color:#bfd2ee}"+
+    ".pdf-head h1{font-size:27px;line-height:1.25;margin:7px 0 6px}"+
+    ".pdf-head p{margin:0;color:#dbe7f5;font-size:14px}"+
+    ".pdf-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin:0 0 20px}"+
+    ".pdf-kpi{background:#eef4fb;border:1px solid #cfdff2;border-radius:12px;padding:13px 10px;text-align:center}"+
+    ".pdf-kpi b{display:block;font-size:24px;color:#123a7a;line-height:1.15}"+
+    ".pdf-kpi span{display:block;margin-top:5px;font-size:10.5px;font-weight:700;"+
+    "letter-spacing:.06em;text-transform:uppercase;color:#5d6d7e}"+
+    ".pdf-kpi.over{background:#fdecec;border-color:#efb3b3}.pdf-kpi.over b{color:#b71c1c}"+
+    ".pdf-section{color:#123a7a;font-size:21px;border-bottom:3px solid #123a7a;"+
+    "padding-bottom:7px;margin:24px 0 8px;page-break-after:avoid}"+
+    ".pdf-intro{color:#5d6d7e;font-size:13px;line-height:1.55;margin:0 0 14px}"+
+    ".pdf-chart{border:1px solid #d7e0ea;border-radius:14px;padding:16px 18px 12px;"+
+    "margin:0 0 16px;background:#fff;page-break-inside:avoid}"+
+    ".pdf-chart h3{color:#123a7a;font-size:18px;margin:0 0 4px}"+
+    ".pdf-reading{color:#5d6d7e;font-size:12.5px;line-height:1.5;margin:0 0 10px}"+
+    ".pdf-chart img{display:block;width:100%;height:auto}"+
+    ".pdf-alert{background:#fdecec;border:1px solid #efb3b3;color:#8e1414;border-radius:10px;"+
+    "padding:12px 15px;font-weight:700;font-size:13.5px;page-break-inside:avoid}"+
+    ".pdf-alert.ok{background:#e8f6ee;border-color:#a9d8bc;color:#0b6b3a}"+
+    "h3{color:#123a7a;font-size:16px;margin:18px 0 6px;page-break-after:avoid}"+
+    "table{border-collapse:collapse;width:100%;margin:6px 0 18px;font-size:11.5px}"+
+    "th{background:#123a7a;color:#fff;text-align:left;padding:7px 8px}"+
+    "td{border-bottom:1px solid #dbe3ec;padding:6px 8px;text-align:left;vertical-align:top}"+
+    "tr:nth-child(even) td{background:#f5f8fc}"+
+    ".pdf-footer{color:#6b7885;font-size:11px;text-align:center;margin:22px 0 4px}"+
+    "@media print{body{margin:0}table{page-break-inside:auto}tr{page-break-inside:avoid}"+
+    "thead{display:table-header-group}}";
+  w.document.write("<html><head><meta charset='UTF-8'><title>Staff Hub "+esc(reportTitle(d))+
+    "</title><style>"+css+"</style></head><body>"+
+    reportPdfHtml(d)+
+    "<scr"+"ipt>window.onload=function(){setTimeout(function(){window.print()},250)}<\/scr"+"ipt></body></html>");
   w.document.close();
 }
 function shareWhatsApp(){
