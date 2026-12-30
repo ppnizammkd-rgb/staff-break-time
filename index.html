@@ -42,9 +42,9 @@ nav.tabs button.on{background:#fff;color:#123a7a}
 .summarycard .sumsep{color:#c4cdd6;margin:0 2px}
 .summarycard .chips{display:flex;flex-wrap:wrap;gap:4px 14px;margin:5px 0;font-size:13px;color:#3c4a57}
 .summarycard .chip{white-space:nowrap;font-weight:600}
-.summarycard .overline{font-size:12.5px;font-weight:600;color:#c62828}
-.summarycard .overbtn{background:none;border:none;padding:4px 2px;font:inherit;color:#c62828;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
-.panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px;align-items:start}
+.summarycard .overline{font-size:15px;font-weight:800;color:#b71c1c;background:#fdecec;border:1px solid #f3c2c2;border-radius:8px;padding:9px 11px;margin-top:8px;line-height:1.7}
+.summarycard .overbtn{background:#fff;border:1.5px solid #e57373;border-radius:999px;padding:5px 12px;margin:2px 1px;font:inherit;font-size:15px;font-weight:800;color:#b71c1c;cursor:pointer;white-space:nowrap}.summarycard .overbtn b{font-size:18px}.summarycard .overbtn:active{transform:scale(.97)}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:10px;align-items:start}
 .panel{min-width:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:13px 14px}
 .panelhead{font-size:16px;font-weight:800;color:var(--ink);padding-bottom:9px;border-bottom:3px solid var(--line);margin-bottom:4px}
 .breakpanel .panelhead{color:var(--break);border-bottom-color:var(--break)}
@@ -80,7 +80,7 @@ nav.tabs button.on{background:#fff;color:#123a7a}
 .limitrow button:hover{background:#eef1f4;color:var(--accent)}
 .limitrow .dot{color:#c4cdd6}
 .dutybanner{color:#52616e;font-weight:600;font-size:12.5px;margin:2px 0 9px;text-align:center}
-.actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:7px}.actions .btn{padding:14px 4px;font-size:15.5px;font-weight:800;border-radius:9px;line-height:1.2}.actions .full{grid-column:1/-1;padding:14px 8px;font-size:15px}
+.actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:7px;margin-top:7px}.actions .btn{padding:14px 4px;font-size:15.5px;font-weight:800;border-radius:9px;line-height:1.2}.actions .full{grid-column:1/-1;padding:14px 8px;font-size:15px}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
 th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{background:#f4f6f8;font-size:12px;text-transform:uppercase;color:#3c4a57}
@@ -229,6 +229,55 @@ async function hashPw(pw){
     return Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,"0")}).join("");
   }catch(e){var h=0;for(var i=0;i<pw.length;i++){h=(h*31+pw.charCodeAt(i))>>>0}return "x"+h.toString(16)}
 }
+
+function defaultActivityTypes(){return[
+ {id:"break",name:"Break",icon:"☕",color:"#d96c00",defaultLimit:60},
+ {id:"prayer",name:"Prayer",icon:"🕌",color:"#0f766e",defaultLimit:15},
+ {id:"other",name:"Other",icon:"📌",color:"#7c3aed",defaultLimit:30}
+]}
+function activityTypes(){return (state&&Array.isArray(state.activityTypes)&&state.activityTypes.length)?state.activityTypes:defaultActivityTypes()}
+function activityType(id){return activityTypes().find(function(a){return a.id===id})||null}
+function activityLabel(t){var a=activityType(t);if(a)return a.name;return String(t||"Activity").replace(/[-_]+/g," ").replace(/\b\w/g,function(c){return c.toUpperCase()})}
+function activityIcon(t){var a=activityType(t);return a?(a.icon||"📌"):"📌"}
+function activityColor(t){var a=activityType(t);return a&&/^#[0-9a-fA-F]{6}$/.test(a.color||"")?a.color:"#1d4e89"}
+function activityDefaultLimit(t){var a=activityType(t);if(a&&Number(a.defaultLimit)>0)return Number(a.defaultLimit);return t==="prayer"?15:t==="other"?30:60}
+function syncActivitySettings(){activityTypes().forEach(function(a){if(a.id==="break")state.settings.breakLimitMins=Number(a.defaultLimit)||60;if(a.id==="prayer")state.settings.prayerLimitMins=Number(a.defaultLimit)||15;if(a.id==="other")state.settings.otherLimitMins=Number(a.defaultLimit)||30})}
+function allowanceForType(staffId,type,day){
+  if(type==="break")return allowanceFor(staffId,day);
+  if(type==="prayer")return prayerAllowanceFor(staffId,day);
+  if(type==="other")return otherAllowanceFor(staffId,day);
+  var key=typeof day==="string"?day:dateKey(day||new Date());
+  var v=state.activityAllowances&&state.activityAllowances[key]&&state.activityAllowances[key][staffId]?Number(state.activityAllowances[key][staffId][type]):NaN;
+  return v>0?v:activityDefaultLimit(type);
+}
+function editActivityAllowance(staffId,type){
+  if(type==="break")return editAllowance(staffId);
+  if(type==="prayer")return editPrayerAllowance(staffId);
+  if(type==="other")return editOtherAllowance(staffId);
+  if(!requireAction()||!guardStaffBranch(staffId))return;
+  var s=staffById(staffId),today=todayInputVal(),cur=allowanceForType(staffId,type,today),label=activityLabel(type);
+  openModal("<h2>"+activityIcon(type)+" "+esc(label)+" limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(activityDefaultLimit(type))+". This change is only for this duty date.</p>"+
+   '<div class="row" style="margin-top:12px">'+[15,30,45,60,90].map(function(m){return '<button class="btn '+(cur===m?"":"ghost")+' sm" onclick="setActivityAllowance(\''+staffId+'\',\''+type+'\','+m+')">'+fmtDur(m)+"</button>"}).join("")+"</div>"+
+   '<label>Custom minutes</label><input id="actAllowMins" type="number" min="1" value="'+cur+'">'+
+   '<div style="height:14px"></div><div class="row"><button class="btn" onclick="setActivityAllowance(\''+staffId+'\',\''+type+'\',Number(document.getElementById(\'actAllowMins\').value))">Save</button>'+
+   '<button class="btn ghost" onclick="resetActivityAllowance(\''+staffId+'\',\''+type+'\')">Use default</button>'+
+   '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+}
+function setActivityAllowance(staffId,type,mins){
+  if(!canAct())return;if(!(mins>0)){alert("Enter minutes more than 0.");return}
+  var today=todayInputVal();
+  if(!state.activityAllowances)state.activityAllowances={};
+  if(!state.activityAllowances[today])state.activityAllowances[today]={};
+  if(!state.activityAllowances[today][staffId])state.activityAllowances[today][staffId]={};
+  state.activityAllowances[today][staffId][type]=mins;
+  audit(activityLabel(type)+" limit changed",staffById(staffId).name+" — "+fmtDur(mins)+" on "+today);
+  save();closeModal();renderAll();
+}
+function resetActivityAllowance(staffId,type){
+  if(!canAct())return;var today=todayInputVal();
+  if(state.activityAllowances&&state.activityAllowances[today]&&state.activityAllowances[today][staffId])delete state.activityAllowances[today][staffId][type];
+  audit(activityLabel(type)+" limit reset",staffById(staffId).name+" — "+today);save();closeModal();renderAll();
+}
 var SEED_SECTIONS=[
   {id:"sec-cashiers",name:"Cashiers",dutyHours:9},
   {id:"sec-csd",name:"CSD",dutyHours:9},
@@ -280,7 +329,7 @@ async function defaultState(){
     admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true,branchId:""}],
     sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours,branchId:"branch-main"}}),
     staff:[],movements:[],approvals:[],audit:[],
-    settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{}
+    activityTypes:defaultActivityTypes(),activityAllowances:{},settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{}
   };
 }
 function setSync(text){var el=document.getElementById("syncStatus");if(el)el.textContent=text}
@@ -338,6 +387,20 @@ function normalizeState(){
   if(!state.allowances||typeof state.allowances!=="object")state.allowances={};
   if(!state.prayerAllowances||typeof state.prayerAllowances!=="object")state.prayerAllowances={};
   if(!state.otherAllowances||typeof state.otherAllowances!=="object")state.otherAllowances={};
+  if(!state.activityAllowances||typeof state.activityAllowances!=="object"||Array.isArray(state.activityAllowances))state.activityAllowances={};
+  if(!Array.isArray(state.activityTypes)||!state.activityTypes.length){
+    state.activityTypes=defaultActivityTypes();
+    state.activityTypes[0].defaultLimit=state.settings.breakLimitMins||60;
+    state.activityTypes[1].defaultLimit=state.settings.prayerLimitMins||15;
+    state.activityTypes[2].defaultLimit=state.settings.otherLimitMins||30;
+  }else{
+    var seenAct={};
+    state.activityTypes=state.activityTypes.filter(function(a){return a&&a.id&&a.name&&!seenAct[a.id]&&(seenAct[a.id]=true)}).map(function(a){
+      return{id:String(a.id),name:String(a.name),icon:String(a.icon||"📌"),color:/^#[0-9a-fA-F]{6}$/.test(a.color||"")?a.color:"#1d4e89",defaultLimit:Number(a.defaultLimit)>0?Number(a.defaultLimit):30};
+    });
+    if(!state.activityTypes.length)state.activityTypes=defaultActivityTypes();
+  }
+  syncActivitySettings();
   if(!state.dutyRoster||typeof state.dutyRoster!=="object"||Array.isArray(state.dutyRoster))state.dutyRoster={};
   if(Array.isArray(state.admins))state.admins.forEach(function(a){if(a.role==="sub")a.role="action";if(a.role==="main")a.branchId="";else if(!a.branchId||!validB[a.branchId])a.branchId=""});
   state.sections.forEach(function(sec){if(!sec.branchId||!validB[sec.branchId])sec.branchId=defB});
@@ -748,26 +811,26 @@ function sectionOf(s){return state.sections.find(function(x){return x.id===s.sec
 function staffById(id){return state.staff.find(function(s){return s.id===id})}
 function openMovement(staffId){return state.movements.find(function(m){return m.staffId===staffId&&!m.inAt})}
 function totalsFor(staffId,from,to){
-  var t={break:0,prayer:0,other:0,count:0};
+  var t={break:0,prayer:0,other:0,count:0};activityTypes().forEach(function(a){if(t[a.id]==null)t[a.id]=0});
   state.movements.forEach(function(m){
     if(m.staffId!==staffId)return;
     var out=new Date(m.outAt);
     if(from&&out<from)return;if(to&&out>to)return;
     var end=m.inAt?new Date(m.inAt):new Date();
-    t[m.type]+=Math.max(0,(end-out)/60000);t.count++;
+    t[m.type]=(t[m.type]||0)+Math.max(0,(end-out)/60000);t.count++;
   });
   return t;
 }
 function initials(name){return name.trim().split(/\s+/).slice(0,2).map(function(w){return w[0].toUpperCase()}).join("")}
 function dateKey(d){return typeof d==="string"?d:dutyDateKeyFor(d||new Date())}
 function totalsForDuty(staffId,fromKey,toKey){
-  var t={break:0,prayer:0,other:0,count:0};
+  var t={break:0,prayer:0,other:0,count:0};activityTypes().forEach(function(a){if(t[a.id]==null)t[a.id]=0});
   state.movements.forEach(function(m){
     if(m.staffId!==staffId)return;
     var dk=movementDutyDate(m);
     if(fromKey&&dk<fromKey)return;if(toKey&&dk>toKey)return;
     var end=m.inAt?new Date(m.inAt):new Date();
-    t[m.type]+=Math.max(0,(end-new Date(m.outAt))/60000);t.count++;
+    t[m.type]=(t[m.type]||0)+Math.max(0,(end-new Date(m.outAt))/60000);t.count++;
   });
   return t;
 }
@@ -871,7 +934,6 @@ function resetOtherAllowance(staffId){
   audit("Other limit reset",staffById(staffId).name+" — "+today);
   save();closeModal();renderAll();
 }
-function activityLabel(t){return t==="prayer"?"Prayer":t==="other"?"Other":"Break"}
 
 /* ============ Daily duty roster ============ */
 var rosterDraft=null,rosterDraftDate="",rosterExpanded=null,rosterExpandedDate="";
@@ -927,10 +989,10 @@ function sectionChipsHtml(duty){
 }
 function showOverList(type){
   if(!state)return;
-  var label=activityLabel(type),icon=type==="prayer"?"🕌":type==="other"?"📌":"☕",dk=dutyTodayKey(),rows=[];
+  var label=activityLabel(type),icon=activityIcon(type),dk=dutyTodayKey(),rows=[];
   dutyStaffList(dk).forEach(function(st){
     var t=totalsForDuty(st.id,dk,dk);
-    var allow=type==="prayer"?prayerAllowanceFor(st.id,dk):type==="other"?otherAllowanceFor(st.id,dk):allowanceFor(st.id,dk);
+    var allow=allowanceForType(st.id,type,dk);
     if(t[type]>allow)rows.push({s:st,mins:t[type],allow:allow});
   });
   rows.sort(function(a,b){return (b.mins-b.allow)-(a.mins-a.allow)});
@@ -943,11 +1005,11 @@ function showOverList(type){
 }
 function showOnList(type){
   if(!state)return;
-  var label=activityLabel(type),icon=type==="prayer"?"🕌":type==="other"?"📌":"☕",dk=dutyTodayKey(),rows=[];
+  var label=activityLabel(type),icon=activityIcon(type),dk=dutyTodayKey(),rows=[];
   dutyStaffList(dk).forEach(function(st){
     var om=openMovement(st.id);
     if(om&&om.type===type){
-      var allow=type==="prayer"?prayerAllowanceFor(st.id,dk):type==="other"?otherAllowanceFor(st.id,dk):allowanceFor(st.id,dk);
+      var allow=allowanceForType(st.id,type,dk);
       var t=totalsForDuty(st.id,dk,dk);
       rows.push({s:st,om:om,allow:allow,over:t[type]>allow,elapsed:(Date.now()-new Date(om.outAt))/60000});
     }
@@ -1154,12 +1216,10 @@ function runAiCommand(){
   var def=/default\s*(break|prayer|other)?\s*(\d+)|(?:break|prayer|other)\s*default\s*(\d+)/.exec(t);
   if(def){
     var mins=Number(def[2]||def[3]),kind=def[1]||"break";
-    if(!isMain()){aiResultHtml='<p>🔒 Default '+kind+' limit can be changed only with <b>Admin login</b>. Current default: <b>'+(kind==="prayer"?(state.settings.prayerLimitMins||15):kind==="other"?(state.settings.otherLimitMins||30):state.settings.breakLimitMins)+' minutes</b>.</p>'}
+    if(!isMain()){aiResultHtml='<p>🔒 Default '+esc(activityLabel(kind))+' limit can be changed only with <b>Admin login</b>. Current default: <b>'+activityDefaultLimit(kind)+' minutes</b>.</p>'}
     else if(!(mins>0&&mins<=600)){aiResultHtml='<p>Please give minutes between 1 and 600, e.g. <b>default break 45</b>.</p>'}
     else{
-      if(kind==="prayer")state.settings.prayerLimitMins=mins;
-      else if(kind==="other")state.settings.otherLimitMins=mins;
-      else state.settings.breakLimitMins=mins;
+      var actDef=activityType(kind);if(actDef)actDef.defaultLimit=mins;syncActivitySettings();
       audit("Default "+kind+" limit changed by AI command",mins+" minutes");
       save();aiResultHtml='<p>✅ Default <b>'+kind+'</b> limit set to <b>'+mins+' minutes</b>. Per-staff daily edits still work on each staff card.</p>';
       renderDashboard();return;
@@ -1178,14 +1238,17 @@ function runAiCommand(){
   if(/(how many|count|total|ethra|كم|عدد)/.test(t)&&/(staff|today|duty|موظف|اليوم)/.test(t)){
     aiResultHtml='<h3 style="margin-top:0">📋 Staff Today</h3><p><b>'+duty.length+'</b> staff on duty today out of <b>'+activeStaff().length+'</b> active staff.</p><p>'+rosterCounts(duty)+'</p>';
   }else if(/(over|exceed|late|കൂടുതൽ|تجاوز|متأخر)/.test(t)){
-    var overB=[],overP=[],overO=[];
+    var overBy={};activityTypes().forEach(function(a){overBy[a.id]=[]});
     duty.forEach(function(s){
       var tt=totalsForDuty(s.id,dk,dk);
-      if(tt.break>allowanceFor(s.id,dk))overB.push(s.name+" ("+fmtDur(tt.break)+"/"+fmtDur(allowanceFor(s.id,dk))+")");
-      if(tt.prayer>prayerAllowanceFor(s.id,dk))overP.push(s.name+" ("+fmtDur(tt.prayer)+"/"+fmtDur(prayerAllowanceFor(s.id,dk))+")");
-      if(tt.other>otherAllowanceFor(s.id,dk))overO.push(s.name+" ("+fmtDur(tt.other)+"/"+fmtDur(otherAllowanceFor(s.id,dk))+")");
+      activityTypes().forEach(function(a){
+        var lim=allowanceForType(s.id,a.id,dk);
+        if((tt[a.id]||0)>lim)overBy[a.id].push(s.name+" ("+fmtDur(tt[a.id])+"/"+fmtDur(lim)+")");
+      });
     });
-    aiResultHtml='<h3 style="margin-top:0">🔴 Over Limit Today</h3><p><b>Break:</b> '+(overB.length?esc(overB.join(", ")):"Nobody.")+'</p><p><b>Prayer:</b> '+(overP.length?esc(overP.join(", ")):"Nobody.")+'</p><p><b>Other:</b> '+(overO.length?esc(overO.join(", ")):"Nobody.")+'</p>';
+    aiResultHtml='<h3 style="margin-top:0">🔴 Over Limit Today</h3>'+activityTypes().map(function(a){
+      return '<p><b>'+esc(a.icon||"")+" "+esc(a.name)+':</b> '+(overBy[a.id].length?esc(overBy[a.id].join(", ")):"Nobody.")+'</p>';
+    }).join("");
   }else if(/(completed|finished|done|kazhinju|انتهى|خلص)/.test(t)){
     var type=/prayer|صلاة/.test(t)?"prayer":/other|أخرى/.test(t)?"other":"break";
     var doneList=duty.filter(function(s){return totalsForDuty(s.id,dk,dk)[type]>0&&!(openMovement(s.id)&&openMovement(s.id).type===type)});
@@ -1213,20 +1276,18 @@ function renderDashboard(){
   var active=dutyStaffList(dutyTodayKey());
   renderRosterCard();renderAiCard();
   var bt=document.getElementById("boardTitle");if(bt)bt.textContent="Staff Board — "+branchName()+" — Duty Date ("+active.length+" on duty)";
-  var out={break:0,prayer:0,other:0};
-  active.forEach(function(s){var om=openMovement(s.id);if(om)out[om.type]++});
-  var dk=dutyTodayKey(),over={break:0,prayer:0,other:0};
+  var outCount=0,dk=dutyTodayKey(),over={};
+  activityTypes().forEach(function(a){over[a.id]=0});
   active.forEach(function(s){
+    var om=openMovement(s.id);if(om)outCount++;
     var tt=totalsForDuty(s.id,dk,dk);
-    if(tt.break>allowanceFor(s.id,dk))over.break++;
-    if(tt.prayer>prayerAllowanceFor(s.id,dk))over.prayer++;
-    if(tt.other>otherAllowanceFor(s.id,dk))over.other++;
+    activityTypes().forEach(function(a){if((tt[a.id]||0)>allowanceForType(s.id,a.id,dk))over[a.id]++});
   });
   var sep='<span class="sumsep">•</span>';
   document.getElementById("summaryCard").innerHTML=
-    '<div class="sumline">🏬 '+esc(branchName())+' '+sep+' 👥 Total Staff: <b>'+activeStaff().length+"</b> "+sep+" On Duty Today: <b>"+active.length+"</b> "+sep+" Available: <b>"+Math.max(0,active.length-out.break-out.prayer-out.other)+"</b></div>"+
+    '<div class="sumline">🏬 '+esc(branchName())+' '+sep+' 👥 Total Staff: <b>'+activeStaff().length+"</b> "+sep+" On Duty Today: <b>"+active.length+"</b> "+sep+" Available: <b>"+Math.max(0,active.length-outCount)+"</b></div>"+
     '<div class="chips">'+sectionChipsHtml(active)+"</div>"+
-    '<div class="overline">🔴 <button type="button" class="overbtn" onclick="showOverList(\'break\')">Over Break: '+over.break+'</button> • <button type="button" class="overbtn" onclick="showOverList(\'prayer\')">Over Prayer: '+over.prayer+'</button> • <button type="button" class="overbtn" onclick="showOverList(\'other\')">Over Other: '+over.other+'</button></div>';
+    '<div class="overline">🔴 OVER: '+activityTypes().map(function(a){return '<button type="button" class="overbtn" onclick="showOverList(\''+a.id+'\')">'+esc(a.icon||"")+" Over "+esc(a.name)+": <b>"+(over[a.id]||0)+"</b></button>"}).join(" ")+'</div>';
   renderHighlightPanels(active);
   var list=active.filter(function(s){
     if(secF&&s.sectionId!==secF)return false;
@@ -1238,17 +1299,19 @@ function renderDashboard(){
   grid.innerHTML=list.map(function(s){
     var sec=sectionOf(s),om=openMovement(s.id);
     var t=totalsForDuty(s.id,dutyTodayKey(),dutyTodayKey());
-    var meta=allowanceMetaFor(s.id),allow=meta.mins,pAllow=prayerAllowanceFor(s.id),oAllow=otherAllowanceFor(s.id);
-    var overBreak=t.break>allow,overPrayer=t.prayer>pAllow,overOther=t.other>oAllow,over=overBreak||overPrayer||overOther;
+    var meta=allowanceMetaFor(s.id);
+    var overTypes=activityTypes().filter(function(a){return (t[a.id]||0)>allowanceForType(s.id,a.id)});
+    var over=overTypes.length>0;
     var duty=s.dutyOverride?Number(s.dutyOverride):sec.dutyHours;
     var status=om?om.type:"duty";
-    var statusLabel=om?("On "+om.type.charAt(0).toUpperCase()+om.type.slice(1)):"On Duty";
-    var limits=canAct()?'<div class="limitrow"><button title="Edit break limit" onclick="editAllowance(\''+s.id+'\')">☕ Break '+fmtDur(allow)+' ✏️</button><span class="dot">·</span>'+
-      '<button title="Edit prayer limit" onclick="editPrayerAllowance(\''+s.id+'\')">🕌 Prayer '+fmtDur(pAllow)+' ✏️</button><span class="dot">·</span>'+
-      '<button title="Edit other limit" onclick="editOtherAllowance(\''+s.id+'\')">📌 Other '+fmtDur(oAllow)+' ✏️</button></div>'
-      :'<div class="limitrow"><span>☕ Break '+fmtDur(allow)+'</span><span class="dot">·</span><span>🕌 Prayer '+fmtDur(pAllow)+'</span><span class="dot">·</span><span>📌 Other '+fmtDur(oAllow)+"</span></div>";
+    var statusLabel=om?("On "+activityLabel(om.type)):"On Duty";
+    var limits='<div class="limitrow">'+activityTypes().map(function(a){
+      var lim=fmtDur(allowanceForType(s.id,a.id));
+      return canAct()?'<button title="Edit '+esc(a.name)+' limit" onclick="editActivityAllowance(\''+s.id+'\',\''+a.id+'\')">'+esc(a.icon||"")+" "+esc(a.name)+" "+lim+' ✏️</button>'
+        :'<span>'+esc(a.icon||"")+" "+esc(a.name)+" "+lim+"</span>";
+    }).join('<span class="dot">·</span>')+"</div>";
     var head='<div class="row" style="justify-content:space-between;align-items:flex-start"><div class="row" style="align-items:flex-start"><div class="avatar">'+esc(initials(s.name))+'</div>'+
-      '<div><div class="name">'+esc(s.name)+(overBreak?' <span class="badge over">🔴 OVER BREAK</span>':"")+(overPrayer?' <span class="badge over">🔴 OVER PRAYER</span>':"")+(overOther?' <span class="badge over">🔴 OVER OTHER</span>':"")+'</div>'+
+      '<div><div class="name">'+esc(s.name)+overTypes.map(function(a){return ' <span class="badge over">🔴 OVER '+esc(a.name.toUpperCase())+"</span>"}).join("")+'</div>'+
       '<div class="meta">ID: '+esc(dispId(s))+" • "+esc(sec.name)+" • Duty "+duty+"h</div>"+limits+"</div></div>"+
       '<span class="badge '+status+'">'+statusLabel+"</span></div>";
     var mid="";
@@ -1256,32 +1319,26 @@ function renderDashboard(){
       mid='<div style="margin-top:7px"><span class="note">Went at '+fmtTime(om.outAt)+' • </span>'+
         '<span class="timer'+(over?" over":"")+'" data-timer="'+om.outAt+'">--</span></div>';
     }
-    var totals='<div class="totals">Today — Break: <b>'+fmtDur(t.break)+"</b> / "+fmtDur(allow)+
-      " • Prayer: <b>"+fmtDur(t.prayer)+"</b> / "+fmtDur(pAllow)+" • Other: <b>"+fmtDur(t.other)+"</b> / "+fmtDur(oAllow)+
+    var totals='<div class="totals">Today — '+activityTypes().map(function(a){return esc(a.name)+": <b>"+fmtDur(t[a.id]||0)+"</b> / "+fmtDur(allowanceForType(s.id,a.id))}).join(" • ")+
       (meta.split?"<br>Split break"+(meta.note?": "+esc(meta.note):""):"")+"</div>";
     var acts=!canAct()?'<div class="actions"><div class="note" style="text-align:center;padding:6px">🔒 Login to note time</div></div>':om?
       '<div class="actions"><button class="btn green full" onclick="cameBack(\''+s.id+'\')">↩ Came Back from '+activityLabel(om.type)+' — '+fmtTime(new Date().toISOString())+"</button></div>":
-      '<div class="actions">'+
-      '<button class="btn amber" onclick="goOut(\''+s.id+'\',\'break\')">☕ Break</button>'+
-      '<button class="btn teal" onclick="goOut(\''+s.id+'\',\'prayer\')">🕌 Prayer</button>'+
-      '<button class="btn violet" onclick="goOut(\''+s.id+'\',\'other\')">📌 Other</button></div>';
-    return '<div class="staffcard '+(om?"out-"+om.type:"")+(over?" over":"")+'">'+head+mid+totals+acts+"</div>";
+      '<div class="actions">'+activityTypes().map(function(a){
+        return '<button class="btn" style="background:'+activityColor(a.id)+'" onclick="goOut(\''+s.id+'\',\''+a.id+'\')">'+esc(a.icon||"")+" "+esc(a.name)+"</button>";
+      }).join("")+"</div>";
+    return '<div class="staffcard'+(over?" over":"")+'"'+(om?' style="border-left:4px solid '+activityColor(om.type)+'"':"")+'>'+head+mid+totals+acts+"</div>";
   }).join("");
   updateTimers();
 }
 function renderHighlightPanels(active){
   var dk=dutyTodayKey();
-  var defs=[
-    {type:"break",icon:"☕",cls:"breakpanel"},
-    {type:"prayer",icon:"🕌",cls:"prayerpanel"},
-    {type:"other",icon:"📌",cls:"otherpanel"}
-  ];
+  var defs=activityTypes().map(function(a){return{type:a.id,icon:a.icon||"📌",color:activityColor(a.id)}});
   document.getElementById("highlightPanels").innerHTML=defs.map(function(def){
     var type=def.type,label=activityLabel(type);
     var nowRows=[],doneRows=[];
     active.forEach(function(s){
       var om=openMovement(s.id),t=totalsForDuty(s.id,dk,dk);
-      var allow=type==="prayer"?prayerAllowanceFor(s.id,dk):type==="other"?otherAllowanceFor(s.id,dk):allowanceFor(s.id,dk);
+      var allow=allowanceForType(s.id,type,dk);
       var meta=type==="break"?allowanceMetaFor(s.id,dk):null;
       var splitNote=meta&&meta.split?("Split"+(meta.note?": "+meta.note:"")):"";
       if(om&&om.type===type){
@@ -1295,10 +1352,10 @@ function renderHighlightPanels(active){
     });
     nowRows.sort(function(a,b){return new Date(a.om.outAt)-new Date(b.om.outAt)});
     doneRows.sort(function(a,b){return b.total-a.total});
-    var html='<div class="panel '+def.cls+'"><div class="panelhead">'+def.icon+" "+label+"</div>";
-    html+='<div class="panelsection nowsec"><h3 class="subhead">Now on '+label+" ("+nowRows.length+")</h3>";
+    var html='<div class="panel"><div class="panelhead" style="color:'+def.color+';border-bottom-color:'+def.color+'">'+esc(def.icon)+" "+esc(label)+"</div>";
+    html+='<div class="panelsection nowsec"><h3 class="subhead" style="color:'+def.color+'">Now on '+esc(label)+" ("+nowRows.length+")</h3>";
     html+=nowRows.length?nowRows.map(function(r){
-      return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div><b>'+esc(r.s.name)+'</b> <span class="badge '+type+'">'+label+"</span>"+
+      return '<div class="panelrow'+(r.over?" overrow2":"")+'"><div><b>'+esc(r.s.name)+'</b> <span class="badge" style="color:'+def.color+'">'+esc(label)+"</span>"+
         '<div class="meta">Went '+fmtTime(r.om.outAt)+" • Limit "+fmtDur(r.allow)+(r.splitNote?" • "+esc(r.splitNote):"")+(r.over?' • <b style="color:var(--red)">🔴 OVER</b>':"")+"</div></div>"+
         '<div style="text-align:right"><div class="timer'+(r.over?" over":"")+'" data-timer="'+r.om.outAt+'">'+fmtDur(r.elapsed)+"</div>"+
         (canAct()?'<button class="btn green" style="margin-top:6px" onclick="cameBack(\''+r.s.id+'\')">↩ Came Back from '+label+"</button>":"")+"</div></div>";
@@ -1341,6 +1398,8 @@ function cameBack(staffId){
 /* ============ Manual entry & approvals ============ */
 function renderManual(){
   if(!state)return;
+  var mt=document.getElementById("mType"),curType=mt?mt.value:"";
+  if(mt)mt.innerHTML=activityTypes().map(function(a){return '<option value="'+a.id+'"'+(a.id===curType?" selected":"")+">"+esc(a.icon||"")+" "+esc(a.name)+"</option>"}).join("");
   document.getElementById("manualNote").textContent=!canAct()?
     "🔒 Public view is view only. Staff Login (Customer Service / Supervisor / Manager) or Admin login is needed to add a manual entry.":
     isMain()?"Admin manual entries apply directly.":
@@ -1407,8 +1466,15 @@ function reportData(){
   }).sort(function(a,b){return new Date(a.outAt)-new Date(b.outAt)});
   var totals=staffList.map(function(s){
     var t=totalsForDuty(s.id,r.fromKey,r.toKey);var sec=sectionOf(s);
-    return{staff:s,section:sec.name,duty:s.dutyOverride?Number(s.dutyOverride):sec.dutyHours,
-      breakMins:t.break,prayerMins:t.prayer,otherMins:t.other,overBreak:t.break>(r.period==="daily"?allowanceFor(s.id,r.fromKey):state.settings.breakLimitMins),overPrayer:t.prayer>(r.period==="daily"?prayerAllowanceFor(s.id,r.fromKey):(state.settings.prayerLimitMins||15)),overOther:t.other>(r.period==="daily"?otherAllowanceFor(s.id,r.fromKey):(state.settings.otherLimitMins||30))};
+    var mins={},overs={};
+    activityTypes().forEach(function(a){
+      mins[a.id]=t[a.id]||0;
+      var lim=r.period==="daily"?allowanceForType(s.id,a.id,r.fromKey):activityDefaultLimit(a.id);
+      overs[a.id]=mins[a.id]>lim;
+    });
+    return{staff:s,section:sec.name,duty:s.dutyOverride?Number(s.dutyOverride):sec.dutyHours,mins:mins,overs:overs,
+      breakMins:t.break||0,prayerMins:t.prayer||0,otherMins:t.other||0,
+      overBreak:!!overs.break,overPrayer:!!overs.prayer,overOther:!!overs.other};
   });
   return{range:r,entries:entries,totals:totals};
 }
@@ -1419,17 +1485,18 @@ function renderReport(){
   var d=reportData();
   var rn=document.getElementById("reportRosterNote");
   if(rn){var rIds=rosterIdsFor(d.range.fromKey);rn.textContent=d.range.period==="daily"?("🏬 "+branchName()+" • 📋 Duty roster "+fmtDutyDateKey(d.range.fromKey)+": "+dutyStaffList(d.range.fromKey).length+" staff on duty"+(rIds?"":" (no roster saved, all active)")):"🏬 "+branchName()}
-  var th="<tr><th>Staff</th><th>ID</th><th>Section</th><th>Duty</th><th>Break</th><th>Prayer</th><th>Other</th><th>Status</th></tr>";
+  var th="<tr><th>Staff</th><th>ID</th><th>Section</th><th>Duty</th>"+activityTypes().map(function(a){return "<th>"+esc(a.icon||"")+" "+esc(a.name)+"</th>"}).join("")+"<th>Status</th></tr>";
   document.getElementById("totalsTable").innerHTML=th+(d.totals.length?d.totals.map(function(t){
-    return '<tr class="'+((t.overBreak||t.overPrayer||t.overOther)?"overrow":"")+'"><td>'+esc(t.staff.name)+"</td><td>"+esc(dispId(t.staff))+"</td><td>"+esc(t.section)+
-      "</td><td>"+t.duty+"h</td><td>"+fmtDur(t.breakMins)+"</td><td>"+fmtDur(t.prayerMins)+"</td><td>"+fmtDur(t.otherMins)+
-      "</td><td>"+([t.overBreak?"break":null,t.overPrayer?"prayer":null,t.overOther?"other":null].filter(Boolean).length?"🔴 Over "+[t.overBreak?"break":null,t.overPrayer?"prayer":null,t.overOther?"other":null].filter(Boolean).join(" + "):"OK")+"</td></tr>";
-  }).join(""):'<tr><td colspan="8" class="empty">No staff.</td></tr>');
+    var overNames=activityTypes().filter(function(a){return t.overs[a.id]}).map(function(a){return a.name});
+    return '<tr class="'+(overNames.length?"overrow":"")+'"><td>'+esc(t.staff.name)+"</td><td>"+esc(dispId(t.staff))+"</td><td>"+esc(t.section)+
+      "</td><td>"+t.duty+"h</td>"+activityTypes().map(function(a){return "<td>"+fmtDur(t.mins[a.id]||0)+"</td>"}).join("")+
+      "</td><td>"+(overNames.length?"🔴 Over "+esc(overNames.join(" + ")):"OK")+"</td></tr>";
+  }).join(""):'<tr><td colspan="'+(5+activityTypes().length)+'" class="empty">No staff.</td></tr>');
   var eh="<tr><th>Date</th><th>Staff</th><th>Type</th><th>Went</th><th>Came Back</th><th>Duration</th><th>Note</th><th>By</th><th></th></tr>";
   document.getElementById("entriesTable").innerHTML=eh+(d.entries.length?d.entries.map(function(m){
     var s=staffById(m.staffId)||{name:"(deleted)",staffId:""};
     var dur=m.inAt?fmtDur(durMins(m.outAt,m.inAt)):fmtDur((Date.now()-new Date(m.outAt))/60000)+" (still out)";
-    return "<tr><td>"+fmtDutyDateKey(movementDutyDate(m))+"</td><td>"+esc(s.name)+"</td><td>"+esc(m.type)+"</td><td>"+fmtTime(m.outAt)+
+    return "<tr><td>"+fmtDutyDateKey(movementDutyDate(m))+"</td><td>"+esc(s.name)+"</td><td>"+esc(activityIcon(m.type))+" "+esc(activityLabel(m.type))+"</td><td>"+fmtTime(m.outAt)+
       "</td><td>"+fmtTime(m.inAt)+"</td><td>"+dur+"</td><td>"+esc(m.note||"")+"</td><td>"+esc(m.by||"")+
       "</td><td>"+(isMain()?'<button class="btn ghost sm" onclick="editMovement(\''+m.id+'\')">Edit</button> <button class="btn red sm" onclick="deleteMovement(\''+m.id+'\')">Delete</button>':"")+"</td></tr>";
   }).join(""):'<tr><td colspan="10" class="empty">No entries in this period.</td></tr>');
@@ -1440,7 +1507,7 @@ function editMovement(id){
   var dateVal=movementDutyDate(m);
   function tv(iso){if(!iso)return"";var x=new Date(iso);return String(x.getHours()).padStart(2,"0")+":"+String(x.getMinutes()).padStart(2,"0")}
   openModal("<h2>✏️ Edit Entry</h2>"+
-    '<label>Type</label><select id="eType">'+["break","prayer","other"].map(function(t){return '<option value="'+t+'"'+(m.type===t?" selected":"")+">"+t+"</option>"}).join("")+"</select>"+
+    '<label>Type</label><select id="eType">'+(activityType(m.type)?"":'<option value="'+esc(m.type)+'" selected>'+esc(activityLabel(m.type))+" (deleted)</option>")+activityTypes().map(function(a){return '<option value="'+a.id+'"'+(m.type===a.id?" selected":"")+">"+esc(a.icon||"")+" "+esc(a.name)+"</option>"}).join("")+"</select>"+
     '<label>Duty date</label><input id="eDate" type="date" value="'+dateVal+'">'+
     '<div class="grid2"><div><label>Went</label><input id="eOut" type="time" value="'+tv(m.outAt)+'"></div>'+
     '<div><label>Came back</label><input id="eIn" type="time" value="'+tv(m.inAt)+'"></div></div>'+
@@ -1483,12 +1550,12 @@ function downloadBlob(content,type,filename){
 }
 function reportRows(){
   var d=reportData();
-  var rows=[["Branch: "+branchName()],[],["Staff","Staff ID","Section","Duty Hours","Break","Prayer","Other","Over Limit"]];
+  var rows=[["Branch: "+branchName()],[],["Staff","Staff ID","Section","Duty Hours"].concat(activityTypes().map(function(a){return a.name})).concat(["Over Limit"])];
   if(d.range.period==="daily"){var rIds2=rosterIdsFor(d.range.fromKey);rows.splice(2,0,["Duty roster "+fmtDutyDateKey(d.range.fromKey)+": "+dutyStaffList(d.range.fromKey).length+" staff on duty"+(rIds2?"":" (all active, no roster saved)")],[])}
-  d.totals.forEach(function(t){rows.push([t.staff.name,dispId(t.staff),t.section,t.duty,fmtDur(t.breakMins),fmtDur(t.prayerMins),fmtDur(t.otherMins),(t.overBreak||t.overPrayer||t.overOther)?"YES":"No"])});
+  d.totals.forEach(function(t){rows.push([t.staff.name,dispId(t.staff),t.section,t.duty].concat(activityTypes().map(function(a){return fmtDur(t.mins[a.id]||0)})).concat([activityTypes().some(function(a){return t.overs[a.id]})?"YES":"No"]))});
   rows.push([]);rows.push(["Date","Staff","Type","Went","Came Back","Duration","Note","Entered By"]);
   d.entries.forEach(function(m){var s=staffById(m.staffId)||{name:""};
-    rows.push([fmtDutyDateKey(movementDutyDate(m)),s.name,m.type,fmtTime(m.outAt),fmtTime(m.inAt),m.inAt?fmtDur(durMins(m.outAt,m.inAt)):"Still out",m.note||"",m.by||""])});
+    rows.push([fmtDutyDateKey(movementDutyDate(m)),s.name,activityLabel(m.type),fmtTime(m.outAt),fmtTime(m.inAt),m.inAt?fmtDur(durMins(m.outAt,m.inAt)):"Still out",m.note||"",m.by||""])});
   return{rows:rows,data:d};
 }
 function fileStamp(){return todayInputVal()}
@@ -1523,7 +1590,8 @@ function shareWhatsApp(){
     d.range.period+" • Duty date "+fmtDutyDateKey(d.range.fromKey)+" to "+fmtDutyDateKey(d.range.toKey),
     "Duty roster: "+dutyStaffList(d.range.fromKey).length+" staff on duty",""];
   d.totals.forEach(function(t){
-    lines.push(((t.overBreak||t.overPrayer||t.overOther)?"🔴 ":"• ")+t.staff.name+" ("+dispId(t.staff)+") — Break "+fmtDur(t.breakMins)+", Prayer "+fmtDur(t.prayerMins)+", Other "+fmtDur(t.otherMins)+(t.overBreak?" — OVER BREAK":"")+(t.overPrayer?" — OVER PRAYER":"")+(t.overOther?" — OVER OTHER":""));
+    var overNames=activityTypes().filter(function(a){return t.overs[a.id]}).map(function(a){return "OVER "+a.name.toUpperCase()});
+    lines.push((overNames.length?"🔴 ":"• ")+t.staff.name+" ("+dispId(t.staff)+") — "+activityTypes().map(function(a){return a.name+" "+fmtDur(t.mins[a.id]||0)}).join(", ")+(overNames.length?" — "+overNames.join(", "):""));
   });
   if(!d.totals.length)lines.push("No staff data.");
   var idx=document.getElementById("waManager").value;
@@ -1571,16 +1639,29 @@ function renderAdmin(){
       '<button class="btn red sm" onclick="deleteBranch(\''+b.id+'\')">Delete</button></td></tr>';
   });
   html+="</table></div></div>";
+
+  /* Activity types */
+  html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🏷️ Activity Types</h2>'+
+    '<button class="btn sm" onclick="activityTypeForm()">+ Add Activity</button></div>'+
+    '<p class="note">Break, Prayer, Other and any new activity you add. Rename, change icon/colour/default limit, or delete. Dashboard columns, staff buttons, Over line, manual entry and reports update automatically. Deleting is blocked if staff have entries today; old entries are kept.</p>'+
+    '<div style="height:10px"></div><div class="tblwrap"><table><tr><th>Activity</th><th>Default Limit</th><th>Entries Today</th><th></th></tr>';
+  activityTypes().forEach(function(a){
+    var dkA=dutyTodayKey(),nToday=state.movements.filter(function(m){return m.type===a.id&&movementDutyDate(m)===dkA}).length;
+    html+='<tr><td><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:'+activityColor(a.id)+';vertical-align:-2px"></span> <b>'+esc(a.icon||"")+" "+esc(a.name)+'</b></td><td>'+fmtDur(a.defaultLimit)+'</td><td>'+nToday+'</td>'+
+      '<td><button class="btn ghost sm" onclick="activityTypeForm(\''+a.id+'\')">Edit / Rename</button> '+
+      '<button class="btn red sm" onclick="deleteActivityType(\''+a.id+'\')">Delete</button></td></tr>';
+  });
+  html+="</table></div></div>";
   /* Staff */
   html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">👥 Staff</h2>'+
     '<button class="btn sm" onclick="staffForm()">+ Add Staff</button></div><p class="note">Showing staff of <b>'+esc(branchName())+'</b>. Switch branch at the top to manage another branch.</p><div style="height:10px"></div><div class="tblwrap"><table>'+
-    "<tr><th>Name</th><th>Staff ID</th><th>Branch</th><th>Section</th><th>Duty</th><th>Break Limit (Duty Date)</th><th>Prayer Limit (Duty Date)</th><th>Other Limit (Duty Date)</th><th>Phone</th><th>Joined</th><th>Status</th><th></th></tr>";
+    "<tr><th>Name</th><th>Staff ID</th><th>Branch</th><th>Section</th><th>Duty</th><th>Limits (Duty Date)</th><th>Phone</th><th>Joined</th><th>Status</th><th></th></tr>";
   var branchStaffAll=state.staff.filter(function(x){return inCurrentBranch(x)});
-  if(!branchStaffAll.length)html+='<tr><td colspan="12" class="empty">No staff in this branch yet. Click Add Staff.</td></tr>';
+  if(!branchStaffAll.length)html+='<tr><td colspan="10" class="empty">No staff in this branch yet. Click Add Staff.</td></tr>';
   branchStaffAll.forEach(function(s){
     var sec=sectionOf(s);
     html+="<tr><td>"+esc(s.name)+"</td><td>"+esc(dispId(s))+"</td><td>"+esc(branchName(s.branchId))+"</td><td>"+esc(sec.name)+"</td><td>"+
-      (s.dutyOverride?Number(s.dutyOverride):sec.dutyHours)+'h</td><td>'+fmtDur(allowanceFor(s.id))+(allowanceMetaFor(s.id).split?" (Split)":"")+' <button class="btn ghost sm" onclick="editAllowance(\''+s.id+'\')">Edit</button></td><td>'+fmtDur(prayerAllowanceFor(s.id))+' <button class="btn ghost sm" onclick="editPrayerAllowance(\''+s.id+'\')">Edit</button></td><td>'+fmtDur(otherAllowanceFor(s.id))+' <button class="btn ghost sm" onclick="editOtherAllowance(\''+s.id+'\')">Edit</button></td><td>'+esc(s.phone||"")+"</td><td>"+esc(s.joiningDate||"")+
+      (s.dutyOverride?Number(s.dutyOverride):sec.dutyHours)+'h</td><td>'+activityTypes().map(function(a){return esc(a.icon||"")+" "+esc(a.name)+" "+fmtDur(allowanceForType(s.id,a.id))+(a.id==="break"&&allowanceMetaFor(s.id).split?" (Split)":"")+' <button class="btn ghost sm" onclick="editActivityAllowance(\''+s.id+'\',\''+a.id+'\')">Edit</button>'}).join("<br>")+'</td><td>'+esc(s.phone||"")+"</td><td>"+esc(s.joiningDate||"")+
       "</td><td>"+(s.active===false?"Inactive":"Active")+"</td>"+
       '<td><button class="btn ghost sm" onclick="staffForm(\''+s.id+'\')">Edit</button> '+
       '<button class="btn amber sm" onclick="toggleStaff(\''+s.id+'\')">'+(s.active===false?"Activate":"Deactivate")+"</button> "+
@@ -1624,9 +1705,7 @@ function renderAdmin(){
     '<label>Branch (assigned branch staff can only see/note that branch)</label><select id="actBranch">'+branchOptionsHtml(currentBranch(),true)+'</select>'+
     '<div style="height:12px"></div><button class="btn teal sm" onclick="createActionAccount()">+ Create Staff Login</button></div>';
   html+='<div class="card"><h2>⚙️ Settings</h2>'+
-    '<label>Default break limit (minutes per day, editable per staff per day)</label><input id="setLimit" type="number" min="1" value="'+state.settings.breakLimitMins+'">'+
-    '<label>Default prayer limit (minutes per day, editable per staff per day)</label><input id="setPrayerLimit" type="number" min="1" value="'+(state.settings.prayerLimitMins||15)+'">'+
-    '<label>Default other limit (minutes per day, editable per staff per day)</label><input id="setOtherLimit" type="number" min="1" value="'+(state.settings.otherLimitMins||30)+'">'+
+    '<p class="note">Default activity limits are set in <b>🏷️ Activity Types</b> above. Per-staff daily limits can be edited on each staff card.</p>'+
     '<label>Duty start time</label><input id="setDutyStart" type="time" value="'+esc(state.settings.dutyStart||"08:00")+'">'+
     '<label>Duty end / day cutoff time (next day — entries before this belong to previous duty date)</label><input id="setDutyCutoff" type="time" value="'+esc(state.settings.dutyCutoff||"02:00")+'">'+
     '<p class="note">Example: duty 8:00 AM to 2:00 AM next day. A break noted at 1:30 AM counts in the previous duty date.</p>'+
@@ -1648,6 +1727,56 @@ function renderAdmin(){
   });
   html+="</table></div></div>";
   el.innerHTML=html;
+}
+
+function activityTypeForm(id){
+  if(!requireAdmin())return;
+  var a=id?activityType(id):{name:"",icon:"📌",color:"#1d4e89",defaultLimit:30};
+  if(id&&!a)return;
+  openModal("<h2>"+(id?"✏️ Edit Activity":"➕ Add Activity")+"</h2>"+
+   '<label>Activity name *</label><input id="fActName" value="'+esc(a.name)+'" placeholder="e.g. Tea, Meeting, Delivery">'+
+   '<label>Icon (emoji)</label><input id="fActIcon" value="'+esc(a.icon||"📌")+'" maxlength="4">'+
+   '<label>Colour</label><input id="fActColor" type="color" value="'+activityColor(id||"")+'" style="height:44px;padding:4px">'+
+   '<label>Default limit (minutes per day)</label><input id="fActLimit" type="number" min="1" value="'+(a.defaultLimit||30)+'">'+
+   '<p class="note" style="margin-top:8px">'+(id?"Renaming keeps all existing entries — only the name changes.":"New activity appears on dashboard, staff cards, manual entry and reports.")+'</p>'+
+   '<div style="height:16px"></div><div class="row"><button class="btn" onclick="saveActivityType(\''+(id||"")+'\')">Save Activity</button>'+
+   '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+  var inp=document.getElementById("fActName");if(inp)inp.focus();
+}
+function saveActivityType(id){
+  if(!requireAdmin())return;
+  var name=document.getElementById("fActName").value.trim();
+  var icon=document.getElementById("fActIcon").value.trim()||"📌";
+  var color=document.getElementById("fActColor").value;
+  var limit=Number(document.getElementById("fActLimit").value);
+  if(!name){alert("Activity name is required.");return}
+  if(!(limit>0)){alert("Default limit must be more than 0 minutes.");return}
+  if(activityTypes().some(function(a){return a.id!==id&&a.name.toLowerCase()===name.toLowerCase()})){alert("An activity with this name already exists.");return}
+  if(id){
+    var a=activityType(id);a.name=name;a.icon=icon;a.color=color;a.defaultLimit=limit;
+    audit("Activity edited",name+" — default "+limit+" mins");
+  }else{
+    var base=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"activity",newId=base,n=2;
+    while(activityType(newId)){newId=base+"-"+n;n++}
+    state.activityTypes.push({id:newId,name:name,icon:icon,color:color,defaultLimit:limit});
+    audit("Activity added",name+" — default "+limit+" mins");
+  }
+  syncActivitySettings();save();closeModal();renderAll();
+  msg("appMsg","Activity saved: "+name);
+}
+function deleteActivityType(id){
+  if(!requireAdmin())return;
+  var a=activityType(id);if(!a)return;
+  if(activityTypes().length<=1){alert("Cannot delete the only activity.");return}
+  var dk=dutyTodayKey();
+  var today=state.movements.filter(function(m){return m.type===id&&movementDutyDate(m)===dk});
+  if(today.length){alert("Cannot delete "+a.name+": "+today.length+" entr"+(today.length===1?"y":"ies")+" today. Delete or edit those entries first, or delete this activity tomorrow.");return}
+  var open=state.movements.filter(function(m){return m.type===id&&!m.inAt});
+  if(open.length){alert("Cannot delete "+a.name+": staff are still out on it. Note Came Back first.");return}
+  if(!confirm("Delete activity "+a.name+"? Old entries are kept in history/reports entries, but the column and button will be removed."))return;
+  state.activityTypes=state.activityTypes.filter(function(x){return x.id!==id});
+  audit("Activity deleted",a.name);save();renderAll();
+  msg("appMsg","Activity deleted: "+a.name);
 }
 function branchForm(id){
   if(!requireAdmin())return;
@@ -1765,14 +1894,10 @@ function deleteSection(id){
 }
 function saveSettings(){
   if(!requireAdmin())return;
-  var v=Number(document.getElementById("setLimit").value);
-  var pv=Number(document.getElementById("setPrayerLimit").value);
-  var ov=Number(document.getElementById("setOtherLimit").value);
   var ds=document.getElementById("setDutyStart").value,dc=document.getElementById("setDutyCutoff").value;
-  if(!(v>0)||!(pv>0)||!(ov>0)){alert("Break, prayer and other limits must be more than 0 minutes.");return}
   if(!ds||!dc){alert("Set duty start and duty end / cutoff time.");return}
-  state.settings.breakLimitMins=v;state.settings.prayerLimitMins=pv;state.settings.otherLimitMins=ov;state.settings.dutyStart=ds;state.settings.dutyCutoff=dc;state.settings.dutyCutoffUserSet=true;
-  audit("Settings changed","Break limit "+v+" mins, prayer limit "+pv+" mins, other limit "+ov+" mins, duty "+fmtHM(ds)+" to "+fmtHM(dc)+" next day");
+  state.settings.dutyStart=ds;state.settings.dutyCutoff=dc;state.settings.dutyCutoffUserSet=true;
+  audit("Settings changed","Duty "+fmtHM(ds)+" to "+fmtHM(dc)+" next day");
   document.getElementById("rDate").value=todayInputVal();document.getElementById("mDate").value=todayInputVal();
   save();renderAll();msg("appMsg","Settings saved.");
 }
