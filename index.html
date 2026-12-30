@@ -356,7 +356,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
     <div class="card" style="max-width:640px">
       <h2>✍️ Manual Time Entry</h2>
       <p class="note" id="manualNote"></p>
-      <label>Staff</label><select id="mStaff"></select>
+      <label>Staff — search by Staff ID or name</label><input id="mStaffSearch" autocomplete="off" placeholder="🔎 Type Staff ID or name" oninput="filterStaffSelect(this,'mStaff')"><div style="height:6px"></div><select id="mStaff"></select>
       <label>Type</label>
       <select id="mType"><option value="break">Break</option><option value="prayer">Prayer</option><option value="other">Other</option></select>
       <label>Duty date</label><input id="mDate" type="date">
@@ -379,7 +379,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
           <select id="rPeriod" onchange="renderReport()"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></div>
         <div><label>Duty date</label><input id="rDate" type="date" onchange="renderReport()"></div>
         <div><label>Section</label><select id="rSection" onchange="renderReport()"></select></div>
-        <div><label>Staff</label><select id="rStaff" onchange="renderReport()"></select></div>
+        <div><label>Staff — search by Staff ID or name</label><input id="rStaffSearch" autocomplete="off" placeholder="🔎 Type Staff ID or name" oninput="filterStaffSelect(this,'rStaff')"><div style="height:6px"></div><select id="rStaff" onchange="renderReport()"></select></div>
       </div>
       <div style="height:14px"></div>
       <div class="row" id="reportActions">
@@ -1165,10 +1165,65 @@ function refreshFilters(){
   document.getElementById("rSection").innerHTML=secOpts;
   var staffLabel=function(s){return esc(s.name)+(canAct()?(s.staffId?" • ID "+esc(s.staffId):" • No ID"):"")+" ("+esc(sectionOf(s).name)+")"};
   var staffOpts='<option value="">All staff</option>'+state.staff.filter(function(s){return s.active!==false&&inCurrentBranch(s)}).map(function(s){return '<option value="'+s.id+'">'+staffLabel(s)+"</option>"}).join("");
-  document.getElementById("rStaff").innerHTML=staffOpts;
-  document.getElementById("mStaff").innerHTML=state.staff.filter(function(s){return s.active!==false&&inCurrentBranch(s)}).map(function(s){return '<option value="'+s.id+'">'+staffLabel(s)+"</option>"}).join("")||'<option value="">No staff yet — add in Admin Panel</option>';
+  var _rs=document.getElementById("rStaff");_rs.innerHTML=staffOpts;_rs._staffSearchCache=null;
+  var _ms=document.getElementById("mStaff");_ms._staffSearchCache=null;_ms.innerHTML=state.staff.filter(function(s){return s.active!==false&&inCurrentBranch(s)}).map(function(s){return '<option value="'+s.id+'">'+staffLabel(s)+"</option>"}).join("")||'<option value="">No staff yet — add in Admin Panel</option>';
   var mgr=state.settings.managers;
   document.getElementById("waManager").innerHTML='<option value="">WhatsApp: choose chat</option>'+mgr.map(function(m,i){return '<option value="'+i+'">'+esc(m.name)+" ("+esc(m.phone)+")</option>"}).join("");
+}
+
+/* ===== Universal staff search: ID or name in the same box =====
+   Logged in (Customer Service / Supervisor / Admin): typing Staff ID
+   OR name finds the staff. Public: name only, Staff ID never used/shown. */
+function staffMatchesSearch(st,q){
+  q=String(q||"").trim().toLowerCase();if(!q)return true;
+  if(String(st&&st.name||"").toLowerCase().indexOf(q)>=0)return true;
+  return !!(canAct()&&st&&st.staffId&&String(st.staffId).toLowerCase().indexOf(q)>=0);
+}
+function staffSearchData(st){
+  return String(st&&st.name||"")+(canAct()&&st&&st.staffId?" "+st.staffId:"");
+}
+function staffSearchDataByName(name,sec){
+  var st=(state&&state.staff||[]).find(function(x){return normNameKey(x.name)===normNameKey(name)&&(!sec||normNameKey(sectionOf(x).name)===normNameKey(sec))})
+      ||(state&&state.staff||[]).find(function(x){return normNameKey(x.name)===normNameKey(name)});
+  return st?staffSearchData(st):String(name||"");
+}
+function staffSearchPlaceholder(){return canAct()?"🔎 Search Staff ID or name":"🔎 Search name"}
+/* Filter a staff <select> by typing ID or name; options are rebuilt so it
+   works on iPhone Safari too. "All staff" always stays. */
+function filterStaffSelect(input,selectId){
+  var sel=document.getElementById(selectId);if(!sel)return;
+  if(!sel._staffSearchCache){
+    sel._staffSearchCache=Array.prototype.map.call(sel.options,function(o){return{value:o.value,text:o.text}});
+  }
+  var q=String(input&&input.value||"").trim().toLowerCase(),prev=sel.value;
+  var opts=sel._staffSearchCache.filter(function(o){
+    if(!q||o.value==="")return true;
+    return o.text.toLowerCase().indexOf(q)>=0;
+  });
+  sel.innerHTML=opts.map(function(o){return '<option value="'+esc(o.value)+'">'+esc(o.text)+'</option>'}).join("")
+    ||'<option value="">No staff found — check ID / name</option>';
+  var firstMatch=q?opts.find(function(o){return o.value!==""}):null;
+  var keep=opts.some(function(o){return o.value===prev});
+  sel.value=firstMatch?firstMatch.value:(keep?prev:(opts.length?opts[0].value:""));
+  if(sel.value!==prev)sel.dispatchEvent(new Event("change",{bubbles:true}));
+}
+function staffSearchInputHtml(selectId){
+  return '<input autocomplete="off" placeholder="'+staffSearchPlaceholder()+'" oninput="filterStaffSelect(this,\''+selectId+'\')"><div style="height:6px"></div>';
+}
+/* Filter staff rows/items in place (no re-render, typing keeps focus).
+   Rows carry data-staff-search="NAME [ID if logged in]". */
+function filterStaffRows(input,scopeSelector){
+  var q=String(input&&input.value||"").trim().toLowerCase();
+  var scope=scopeSelector?document.querySelector(scopeSelector):document;
+  if(!scope)return;
+  scope.querySelectorAll("[data-staff-search]").forEach(function(row){
+    row.style.display=(!q||String(row.getAttribute("data-staff-search")||"").toLowerCase().indexOf(q)>=0)?"":"none";
+  });
+  scope.querySelectorAll(".rostersec").forEach(function(sec){
+    var any=false;
+    sec.querySelectorAll("[data-staff-search]").forEach(function(r){if(r.style.display!=="none")any=true});
+    sec.style.display=(!q||any)?"":"none";
+  });
 }
 /* ============ Staff helpers ============ */
 function sectionOf(s){return state.sections.find(function(x){return x.id===s.sectionId})||{name:"—",dutyHours:0}}
@@ -1488,9 +1543,16 @@ function openAddDutyStaff(){
    shown as ambiguous instead of silently picking the first person. */
 function addDutyStaffMatches(v){
   v=String(v||"").trim().toLowerCase();if(!v)return [];
-  var byId=activeStaff().filter(function(x){return x.staffId&&String(x.staffId).trim().toLowerCase()===v});
-  if(byId.length)return byId;
-  return activeStaff().filter(function(x){return normNameKey(x.name)===normNameKey(v)});
+  var exact=activeStaff().filter(function(x){
+    return (x.staffId&&String(x.staffId).trim().toLowerCase()===v)||normNameKey(x.name)===normNameKey(v);
+  });
+  if(exact.length)return exact;
+  /* Partial typing: ID or name both show matching staff to pick from. */
+  return activeStaff().filter(function(x){return staffMatchesSearch(x,v)});
+}
+function pickAddDutyStaff(staffIdValue){
+  var el=document.getElementById("addDutyStaffId");if(!el)return;
+  el.value=staffIdValue;previewAddDutyStaff();el.focus();
 }
 function addDutyStaffMatch(v){
   var m=addDutyStaffMatches(v);
@@ -1514,8 +1576,8 @@ function previewAddDutyStaff(){
   if(!v){box.innerHTML='<p class="note">Type the Staff ID or name — name, ID, section, branch and today\'s schedule status will appear here.</p>';return}
   var matches=addDutyStaffMatches(v),s=matches.length===1?matches[0]:null;
   if(matches.length>1){
-    box.innerHTML='<div class="alert">⚠️ '+matches.length+' staff match — search by Staff ID to pick the correct person:<br>'+
-      matches.map(function(x){return '<b>'+esc(x.name)+'</b>'+(x.staffId?' · ID '+esc(x.staffId):' · No ID')+' · '+esc(sectionOf(x).name)}).join('<br>')+'</div>';
+    box.innerHTML='<div class="ok">🔎 '+matches.length+' staff match — tap the correct person:<br>'+
+      matches.slice(0,10).map(function(x){return '<button type="button" class="btn ghost sm" style="margin:4px 4px 0 0" onclick="pickAddDutyStaff(\''+esc(x.staffId||x.name)+'\')"><b>'+esc(x.name)+'</b>'+(x.staffId?' · ID '+esc(x.staffId):' · No ID')+' · '+esc(sectionOf(x).name)+'</button>'}).join("")+'</div>';
     return;
   }
   if(!s){
@@ -1523,7 +1585,7 @@ function previewAddDutyStaff(){
     if(any){
       box.innerHTML='<div class="alert">⚠️ <b>'+esc(any.name)+'</b> · '+esc(sectionOf(any).name)+' · '+esc(branchName(any.branchId))+'<br>This staff is not active in this branch. Switch branch / check Admin Panel.</div>';
     }else{
-      box.innerHTML='<div class="alert">No exact match yet. Keep typing the Staff ID or full name.</div>';
+      box.innerHTML='<div class="alert">No staff found. Check the Staff ID or name.</div>';
     }
     return;
   }
@@ -1735,7 +1797,7 @@ function renderRosterCard(){
     '<p class="note" style="margin:8px 0">Tick only staff who came for duty today. Dashboard and break plan will use these staff. '+(src==="schedule"?"Default is from today's schedule — only Working staff are ticked.":src==="manual"?"Manual roster saved — saving again keeps your manual selection.":"No schedule/roster yet — all active staff are selected by default.")+' Mark Absent / Sick Leave / Annual Leave / Week Off / Pending Off to update today\'s schedule — staff stay visible with a status badge and can be changed back to Duty any time (explanation optional).</p>'+
     '<div class="row" style="margin-bottom:12px"><button class="btn green sm" onclick="openAddDutyStaff()">➕ Add Staff</button><button class="btn ghost sm" onclick="rosterSelectAll(true)">Select All</button>'+
     '<button class="btn ghost sm" onclick="rosterSelectAll(false)">Select None</button>'+
-    '<button class="btn green sm" onclick="saveRoster()">💾 Save Today\'s Duty Staff</button></div><div class="rostergrid">';
+    '<button class="btn green sm" onclick="saveRoster()">💾 Save Today\'s Duty Staff</button></div><input id="rosterSearch" autocomplete="off" placeholder="🔎 Search Staff ID or name" style="margin-bottom:12px" oninput="filterStaffRows(this,\'#rosterCard\')"><div class="rostergrid">';
   branchSections().forEach(function(sec){
     var members=activeStaff().filter(function(s){return s.sectionId===sec.id});
     var on=members.filter(function(s){return rosterDraft[s.id]}).length;
@@ -1744,14 +1806,14 @@ function renderRosterCard(){
       '<button class="btn ghost sm" onclick="rosterSection(\''+sec.id+'\',false)">None</button></span></div>';
     if(!members.length)html+='<p class="note">No active staff.</p>';
     members.forEach(function(s){
-      var _mark=dutyStatusMarkFor(s.id);html+='<div class="rosteritem" style="flex-wrap:wrap"><label style="display:flex;gap:8px;align-items:center;flex:1"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+rosterStaffLabelHtml(s)+'</label>'+(_mark?' <span class="badge '+dutyStatusBadgeClass(_mark.status)+'">'+esc(dutyStatusLabel(_mark.status))+'</span>':"")+dutyStatusSelectHtml(s.id)+(_mark&&_mark.explanation?'<div class="explaincol" style="flex:1 1 100%"><b>Explanation:</b> '+esc(_mark.explanation)+'</div>':"")+'</div>';
+      var _mark=dutyStatusMarkFor(s.id);html+='<div class="rosteritem" data-staff-search="'+esc(staffSearchData(s))+'" style="flex-wrap:wrap"><label style="display:flex;gap:8px;align-items:center;flex:1"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+rosterStaffLabelHtml(s)+'</label>'+(_mark?' <span class="badge '+dutyStatusBadgeClass(_mark.status)+'">'+esc(dutyStatusLabel(_mark.status))+'</span>':"")+dutyStatusSelectHtml(s.id)+(_mark&&_mark.explanation?'<div class="explaincol" style="flex:1 1 100%"><b>Explanation:</b> '+esc(_mark.explanation)+'</div>':"")+'</div>';
     });
     html+='</div>';
   });
   var noSec=activeStaff().filter(function(s){return !branchSections().some(function(sec){return sec.id===s.sectionId})});
   if(noSec.length){
     html+='<div class="rostersec"><b>Other / No Section</b>';
-    noSec.forEach(function(s){var _mark=dutyStatusMarkFor(s.id);html+='<div class="rosteritem" style="flex-wrap:wrap"><label style="display:flex;gap:8px;align-items:center;flex:1"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+rosterStaffLabelHtml(s)+'</label>'+(_mark?' <span class="badge '+dutyStatusBadgeClass(_mark.status)+'">'+esc(dutyStatusLabel(_mark.status))+'</span>':"")+dutyStatusSelectHtml(s.id)+(_mark&&_mark.explanation?'<div class="explaincol" style="flex:1 1 100%"><b>Explanation:</b> '+esc(_mark.explanation)+'</div>':"")+'</div>'});
+    noSec.forEach(function(s){var _mark=dutyStatusMarkFor(s.id);html+='<div class="rosteritem" data-staff-search="'+esc(staffSearchData(s))+'" style="flex-wrap:wrap"><label style="display:flex;gap:8px;align-items:center;flex:1"><input type="checkbox" '+(rosterDraft[s.id]?"checked":"")+' onchange="rosterToggle(\''+s.id+'\',this.checked)"> '+rosterStaffLabelHtml(s)+'</label>'+(_mark?' <span class="badge '+dutyStatusBadgeClass(_mark.status)+'">'+esc(dutyStatusLabel(_mark.status))+'</span>':"")+dutyStatusSelectHtml(s.id)+(_mark&&_mark.explanation?'<div class="explaincol" style="flex:1 1 100%"><b>Explanation:</b> '+esc(_mark.explanation)+'</div>':"")+'</div>'});
     html+='</div>';
   }
   el.innerHTML=html+'</div></div>';
@@ -1965,7 +2027,7 @@ function renderDashboard(){
   if(!state)return;
   var db=document.getElementById("dutyBanner");if(db)db.textContent=dutyBannerText();
   var searchEl=document.getElementById("searchBox");
-  if(searchEl)searchEl.placeholder=canAct()?"🔎 Search name or Staff ID":"🔎 Search name";
+  if(searchEl)searchEl.placeholder=canAct()?"🔎 Search Staff ID or name":"🔎 Search name";
   var q=(searchEl?searchEl.value||"":"").trim().toLowerCase();
   var secF=document.getElementById("sectionFilter").value;
   var active=dutyStaffList(dutyTodayKey()),board=boardStaffList(dutyTodayKey());
@@ -2389,13 +2451,14 @@ function renderAdmin(){
     '</table></div></div>';
   /* Staff */
   html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">👥 Staff</h2>'+
-    '<button class="btn sm" onclick="staffForm()">+ Add Staff</button></div><p class="note">Showing staff of <b>'+esc(branchName())+'</b>. Switch branch at the top to manage another branch.</p><div style="height:10px"></div><div class="tblwrap"><table>'+
+    '<button class="btn sm" onclick="staffForm()">+ Add Staff</button></div><p class="note">Showing staff of <b>'+esc(branchName())+'</b>. Switch branch at the top to manage another branch.</p>'+
+    '<input id="adminStaffSearch" autocomplete="off" placeholder="🔎 Search Staff ID or name" style="margin-top:8px" oninput="filterStaffRows(this,\'#adminContent\')"><div style="height:10px"></div><div class="tblwrap"><table>'+
     "<tr><th>Name</th><th>Staff ID</th><th>Branch</th><th>Section</th><th>Duty</th><th>Limits (Duty Date)</th><th>Phone</th><th>Joined</th><th>Status</th><th></th></tr>";
   var branchStaffAll=state.staff.filter(function(x){return inCurrentBranch(x)});
   if(!branchStaffAll.length)html+='<tr><td colspan="10" class="empty">No staff in this branch yet. Click Add Staff.</td></tr>';
   branchStaffAll.forEach(function(s){
     var sec=sectionOf(s);
-    html+="<tr><td>"+esc(s.name)+"</td><td>"+esc(dispId(s))+"</td><td>"+esc(branchName(s.branchId))+"</td><td>"+esc(sec.name)+"</td><td>"+
+    html+='<tr data-staff-search="'+esc(staffSearchData(s))+'"><td>'+esc(s.name)+"</td><td>"+esc(dispId(s))+"</td><td>"+esc(branchName(s.branchId))+"</td><td>"+esc(sec.name)+"</td><td>"+
       (s.dutyOverride?Number(s.dutyOverride):sec.dutyHours)+'h</td><td>'+activityTypes().map(function(a){return esc(a.icon||"")+" "+esc(a.name)+" "+fmtDur(allowanceForType(s.id,a.id))+(a.id==="break"&&allowanceMetaFor(s.id).split?" (Split)":"")+' <button class="btn ghost sm" onclick="editActivityAllowance(\''+s.id+'\',\''+a.id+'\')">Edit</button>'}).join("<br>")+'</td><td>'+esc(s.phone||"")+"</td><td>"+esc(s.joiningDate||"")+
       "</td><td>"+(s.active===false?"Inactive":"Active")+"</td>"+
       '<td><button class="btn ghost sm" onclick="staffForm(\''+s.id+'\')">Edit</button> '+
@@ -3187,12 +3250,13 @@ function renderCash(){
       '<div id="cashAdminMsg" style="margin-top:10px"></div>';
     if(cd.rows.length){
       var totals={};cd.rows.forEach(function(r){totals[r.staffId]=(totals[r.staffId]||0)+Number(r.amount||0)});
-      html+='<h3>Uploaded data — '+esc(cd.month||"")+' ('+cd.rows.length+' rows, Supervisor / Admin only)</h3><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Date</th><th>Difference</th></tr>'+
+      html+='<h3>Uploaded data — '+esc(cd.month||"")+' ('+cd.rows.length+' rows, Supervisor / Admin only)</h3>'+
+        '<input autocomplete="off" placeholder="'+(isMain()?"🔎 Search Staff ID or name":"🔎 Search name")+'" style="margin:6px 0" oninput="filterStaffRows(this,\'#view-cash\')"><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Date</th><th>Difference</th></tr>'+
         cd.rows.slice().sort(function(a,b){return String(a.staffId).localeCompare(String(b.staffId))||String(a.date).localeCompare(String(b.date))}).map(function(r){
           var st=state.staff.find(function(s){return String(s.staffId)===String(r.staffId)});
-          return '<tr>'+(isMain()?'<td>'+esc(r.staffId)+'</td>':'')+'<td>'+esc(st?st.name:"—")+'</td><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td><b>'+fmtMoney(r.amount)+'</b></td></tr>';
+          return '<tr data-staff-search="'+esc((st?st.name:"")+(isMain()?" "+r.staffId:""))+'">'+(isMain()?'<td>'+esc(r.staffId)+'</td>':'')+'<td>'+esc(st?st.name:"—")+'</td><td>'+esc(r.date?fmtDutyDateKey(r.date):"—")+'</td><td><b>'+fmtMoney(r.amount)+'</b></td></tr>';
         }).join("")+'</table></div><h3>Month total per staff</h3><div class="tblwrap"><table><tr>'+(isMain()?'<th>Staff ID</th>':'')+'<th>Name</th><th>Total</th></tr>'+
-        Object.keys(totals).sort().map(function(id){var st2=state.staff.find(function(s){return String(s.staffId)===String(id)});return '<tr>'+(isMain()?'<td>'+esc(id)+'</td>':'')+'<td>'+esc(st2?st2.name:"—")+'</td><td><b>'+fmtMoney(totals[id])+'</b></td></tr>'}).join("")+'</table></div>';
+        Object.keys(totals).sort().map(function(id){var st2=state.staff.find(function(s){return String(s.staffId)===String(id)});return '<tr data-staff-search="'+esc((st2?st2.name:"")+(isMain()?" "+id:""))+'">'+(isMain()?'<td>'+esc(id)+'</td>':'')+'<td>'+esc(st2?st2.name:"—")+'</td><td><b>'+fmtMoney(totals[id])+'</b></td></tr>'}).join("")+'</table></div>';
     }
     if(aiDraft.cashUpload){
       var up=aiDraft.cashUpload;
@@ -3504,10 +3568,11 @@ function scheduleDayListHtml(dateObj,rangeFrom,rangeTo,opts){opts=opts||{};
     var band="";
     if(r[1]&&r[1]!==lastSec){lastSec=r[1];band='<tr class="secband"><td colspan="'+(withT?3:2)+'" style="background:#123a7a;color:#fff;font-weight:800">'+esc(r[1].toUpperCase())+'</td></tr>'}
     var _st=schedStatus(r[col]);
-    if(!withT)return band+'<tr><td><b>'+esc(r[0])+'</b></td><td class="st-'+_st+'" style="text-align:center;font-weight:700">'+esc(schedDisplayLabel(r[col]))+'</td></tr>';
+    var _sd=esc(staffSearchDataByName(r[0],r[1]));
+    if(!withT)return band+'<tr data-staff-search="'+_sd+'"><td><b>'+esc(r[0])+'</b></td><td class="st-'+_st+'" style="text-align:center;font-weight:700">'+esc(schedDisplayLabel(r[col]))+'</td></tr>';
     /* With Timing: Duty Timing column = the schedule cell exactly as uploaded/given. */
     var _timingTxt=_st==="duty"?esc(r[col]):"—";
-    return band+'<tr><td><b>'+esc(r[0])+'</b></td><td class="st-'+_st+'" style="text-align:center;font-weight:700;white-space:nowrap">'+_timingTxt+'</td><td class="st-'+_st+'" style="text-align:center;font-weight:700">'+esc(_st==="duty"?"Working":schedDisplayLabel(r[col]))+'</td></tr>';
+    return band+'<tr data-staff-search="'+_sd+'"><td><b>'+esc(r[0])+'</b></td><td class="st-'+_st+'" style="text-align:center;font-weight:700;white-space:nowrap">'+_timingTxt+'</td><td class="st-'+_st+'" style="text-align:center;font-weight:700">'+esc(_st==="duty"?"Working":schedDisplayLabel(r[col]))+'</td></tr>';
   }).join("");
   return '<div class="schedday">'+(opts.hideHeading?"":'<div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(heading)+'</div>')+(disp.fallback?scheduleFallbackBanner(disp.weekStart):"")+(opts.hideCounts?"":'<div class="schedcounts">'+chips+'</div>')+
     '<div class="tblwrap"><table><tr><th>Staff</th>'+(withT?'<th style="text-align:center">Duty Timing</th>':"")+'<th style="text-align:center">'+esc(SCHED_DAY_FULL[idx])+'</th></tr>'+rows+'</table></div></div>';
@@ -3535,7 +3600,8 @@ function showScheduleStatusList(status,fromKey,toKey){
 function scheduleRangeHtml(){
   var today=new Date();today=new Date(today.getFullYear(),today.getMonth(),today.getDate());
   var from=schedRangeFrom||calDateKey(today),to=schedRangeTo||calDateKey(today);
-  var html='<div class="schedrange"><div><label>From date</label><input id="schedRangeFrom" type="date" value="'+esc(from)+'"></div>'+
+  var html='<div style="text-align:center;margin:8px 0"><input autocomplete="off" placeholder="'+staffSearchPlaceholder()+'" style="max-width:340px" oninput="filterStaffRows(this,\'#view-schedule\')"></div>'+
+    '<div class="schedrange"><div><label>From date</label><input id="schedRangeFrom" type="date" value="'+esc(from)+'"></div>'+
     '<div><label>To date</label><input id="schedRangeTo" type="date" value="'+esc(to)+'"></div>'+
     '<button class="btn" onclick="showScheduleRange()">Show Schedule</button>'+
     (schedRangeActive?'<button class="btn ghost" onclick="schedRangeActive=false;schedRangeFrom=\'\';schedRangeTo=\'\';renderSchedule()">Today Only</button>':"")+'</div>';
@@ -3573,7 +3639,7 @@ function scheduleRangeWideTableHtml(fromKey,toKey,zoom){
   var rows=data.staff.map(function(st){
     var band="";
     if(st.sec&&st.sec!==lastSec){lastSec=st.sec;band='<tr class="secband"><td colspan="'+(data.dates.length+1)+'" style="background:#123a7a;color:#fff;font-weight:800;text-align:left">'+esc(st.sec.toUpperCase())+'</td></tr>'}
-    return band+'<tr><td><b>'+esc(st.name)+'</b></td>'+st.cells.map(function(c){
+    return band+'<tr data-staff-search="'+esc(staffSearchDataByName(st.name,st.sec))+'"><td><b>'+esc(st.name)+'</b></td>'+st.cells.map(function(c){
       return c?'<td class="st-'+schedStatus(c)+'" style="font-weight:700">'+esc(schedDisplayLabel(c))+'</td>':'<td>—</td>';
     }).join("")+'</tr>';
   }).join("");
@@ -4254,7 +4320,7 @@ function perfStaffList(){
     if(br&&(st.branchId||defaultBranchId())!==br)return false;
     if(perfF.section&&st.sectionId!==perfF.section)return false;
     if(perfF.staff&&st.id!==perfF.staff)return false;
-    if(q&&String(st.name).toLowerCase().indexOf(q)<0)return false;
+    if(q&&!staffMatchesSearch(st,q))return false;
     return true;
   });
 }
@@ -4376,14 +4442,14 @@ function perfEntriesDetails(kind,boardId,r,staffIds){
     '<div class="tblwrap" style="margin-top:8px"><table><tr><th>Date</th><th>Staff</th><th>Details</th><th>Status</th><th>Action</th></tr>'+
     list.map(function(e){var st=staffById(e.staffId),bd=kind==="board"?perfBoardDef(e.boardId):null;
       var det=kind==="loyalty"?((e.count||0)+" download(s) "+(e.note||"")):kind==="board"?((e.statusLabel||"")+" • "+perfBoardEntryValue(bd,e)+" "+(e.note||"")):(e.kind+" • "+(e.category||"")+" • "+(e.reason||"")+" • "+(Number(e.points)>0?"+":"")+e.points+" pts");
-      return '<tr><td>'+esc(e.date?fmtDutyDateKey(e.date):"—")+'</td><td><b>'+esc(st?st.name:"—")+'</b></td><td>'+esc(det)+'</td><td>'+perfStatusHtml(e)+'</td><td>'+perfEntryActions(kind,e)+'</td></tr>'}).join("")+
+      return '<tr data-staff-search="'+esc(st?staffSearchData(st):"")+'"><td>'+esc(e.date?fmtDutyDateKey(e.date):"—")+'</td><td><b>'+esc(st?st.name:"—")+'</b></td><td>'+esc(det)+'</td><td>'+perfStatusHtml(e)+'</td><td>'+perfEntryActions(kind,e)+'</td></tr>'}).join("")+
     '</table></div></details>';
 }
 function renderPerformance(){
   var el=document.getElementById("view-performance");if(!el||!state)return;
   var pf=perfData();
   if(!perfF.date)perfF.date=dutyTodayKey();
-  perfF.search="";perfF.staff="";perfF.branch="__current";
+  perfF.staff="";perfF.branch="__current";
   var board=perfBoardRows(),rows=board.rows,r=board.range,br=perfBranchId();
   var staffIds={};rows.forEach(function(x){staffIds[x.staff.id]=true});
   var secOpts='<option value="">All staff</option>'+perfSections().map(function(sec){return '<option value="'+esc(sec.id)+'"'+(sec.id===perfF.section?" selected":"")+">"+esc(sec.name)+"</option>"}).join("");
@@ -4391,6 +4457,7 @@ function renderPerformance(){
     '<div class="grid2" style="margin-top:8px"><div><label>Period</label><select onchange="perfSetFilter(\'period\',this.value)">'+
       ["day","week","month","all"].map(function(p){return '<option value="'+p+'"'+(perfF.period===p?" selected":"")+">"+p.charAt(0).toUpperCase()+p.slice(1)+"</option>"}).join("")+'</select></div>'+
     '<div><label>Category (optional)</label><select onchange="perfSetCategory(this.value)">'+secOpts+'</select></div></div>'+
+    '<label>Search staff</label><input id="perfSearch" autocomplete="off" placeholder="'+staffSearchPlaceholder()+'" value="'+esc(perfF.search)+'" oninput="filterStaffRows(this,\'#view-performance\')"> '+
     '<p class="note" style="margin-top:8px">⏳ Pending entry-um leaderboard-il appol thanne kaanikkum. Admin verify cheyyumbol mark maarum.</p>';
   if(isMain()||canSeePerformanceDetails()){
     html+='<div class="row" style="margin-top:8px">';
@@ -4421,7 +4488,7 @@ function renderPerformance(){
     canAddPerformance()?'<button class="btn teal sm" onclick="perfAddLoyalty()">+ Add Count</button>':"",
     perfRankRows(rows,function(x){return x.downloads}).map(function(x){
       var pct=totalDownloads?x.downloads/totalDownloads*100:0;
-      return '<tr><td><b>#'+x._rank+'</b></td><td><b>'+esc(x.staff.name)+'</b>'+perfPendBadge(x.loyPending)+'</td><td>'+esc(x.section)+'</td>'+
+      return '<tr data-staff-search="'+esc(staffSearchData(x.staff))+'"><td><b>#'+x._rank+'</b></td><td><b>'+esc(x.staff.name)+'</b>'+perfPendBadge(x.loyPending)+'</td><td>'+esc(x.section)+'</td>'+
         '<td><b>'+x.downloads+'</b> downloads<br><span class="meta">'+x.loyalty+' pts • '+pct.toFixed(1)+'%</span></td><td>'+perfBarHtml(x.downloads/maxDown*100)+'</td></tr>'}).join("")+
     '<tr><td colspan="5" class="meta">Total: <b>'+totalDownloads+'</b> downloads</td></tr>') ;
   html+='<div style="margin:-6px 4px 14px">'+perfEntriesDetails("loyalty","",r,staffIds)+'</div>';
@@ -4431,7 +4498,7 @@ function renderPerformance(){
   html+=perfSimpleTable("⭐ Behaviour",
     canAddPerformance()?'<button class="btn amber sm" onclick="perfAddBehaviour()">+ Add</button>':"",
     perfRankRows(rows,function(x){return x.behaviour}).map(function(x){
-      return '<tr><td><b>#'+x._rank+'</b></td><td><b>'+esc(x.staff.name)+'</b>'+perfPendBadge(x.behPending)+'</td><td>'+esc(x.section)+'</td>'+
+      return '<tr data-staff-search="'+esc(staffSearchData(x.staff))+'"><td><b>#'+x._rank+'</b></td><td><b>'+esc(x.staff.name)+'</b>'+perfPendBadge(x.behPending)+'</td><td>'+esc(x.section)+'</td>'+
         '<td><b>'+(x.behaviour>0?"+":"")+x.behaviour+' pts</b></td><td>'+perfBarHtml(x.behaviour/maxBeh*100,x.behaviour<0?"neg":"gold")+'</td></tr>'}).join(""));
   html+='<div style="margin:-6px 4px 14px">'+perfEntriesDetails("behaviour","",r,staffIds)+'</div>';
 
@@ -4441,7 +4508,7 @@ function renderPerformance(){
       canAddPerformance()?'<button class="btn sm" onclick="perfAddBoardEntry(\''+esc(b.id)+'\')">+ Add Marking</button>':"",
       perfRankRows(rows,function(x){return x.boards[b.id]?x.boards[b.id].percent:0}).map(function(x){
         var st=x.boards[b.id]||{percent:0,stars:"☆☆☆☆☆",total:0,pending:0,entries:0};
-        return '<tr><td><b>#'+x._rank+'</b></td><td><b>'+esc(x.staff.name)+'</b>'+perfPendBadge(st.pending)+'</td><td>'+esc(x.section)+'</td>'+
+        return '<tr data-staff-search="'+esc(staffSearchData(x.staff))+'"><td><b>#'+x._rank+'</b></td><td><b>'+esc(x.staff.name)+'</b>'+perfPendBadge(st.pending)+'</td><td>'+esc(x.section)+'</td>'+
           '<td><b>'+Math.round(st.percent)+'%</b> <span style="color:#d99a00">'+st.stars+'</span><br><span class="meta">Total '+st.total+'</span></td><td>'+perfBarHtml(st.percent,"gold")+'</td></tr>'}).join(""));
     html+='<div style="margin:-6px 4px 14px">'+perfEntriesDetails("board",b.id,r,staffIds)+'</div>';
   });
@@ -4587,7 +4654,7 @@ function perfBoardEntryForm(boardId,e){
   e=e||{};
   var val=b.type==="grade"?(e.score!=null?e.score:100):b.type==="count"?(e.count!=null?e.count:1):(e.points!=null?e.points:5);
   openModal('<h2>'+esc(b.icon||"🏅")+" "+(e.id?"Edit":"Add")+" "+esc(b.name)+' Marking</h2><p class="note">Staff + marking mathram mathi. Bakki optional. Save cheythal leaderboard-il appol kaanikkum ⏳ Pending.</p>'+
-    '<label>Staff</label><select id="pfStaff" onchange="perfFormStaffBranch()">'+perfStaffOptions(e.staffId||"","")+'</select>'+
+    '<label>Staff — search by Staff ID or name</label>'+staffSearchInputHtml("pfStaff")+'<select id="pfStaff" onchange="perfFormStaffBranch()">'+perfStaffOptions(e.staffId||"","")+'</select>'+
     '<label>Branch (optional)</label><select id="pfBranch">'+branchOptionsHtml(e.branchId||currentBranch(),false)+'</select>'+
     '<div class="grid2"><div><label>Date (optional)</label><input id="pfDate" type="date" value="'+esc(e.date||dutyTodayKey())+'"></div>'+
     '<div><label>Time (optional)</label><input id="pfTime" type="time" value="'+esc(e.time||perfNowTime())+'"></div></div>'+
@@ -4638,7 +4705,7 @@ function perfLoyaltyForm(e){
   if(!canAddPerformance()){requireSupervisor();return}
   e=e||{};
   openModal('<h2>📱 '+(e.id?"Edit":"Add")+' Loyalty Entry</h2><p class="note">Staff + count mathram mathi. Bakki optional. Save cheythal leaderboard-il appol kaanikkum ⏳ Pending.</p>'+
-    '<label>Staff</label><select id="pfStaff" onchange="perfFormStaffBranch()">'+perfStaffOptions(e.staffId||"","")+'</select>'+
+    '<label>Staff — search by Staff ID or name</label>'+staffSearchInputHtml("pfStaff")+'<select id="pfStaff" onchange="perfFormStaffBranch()">'+perfStaffOptions(e.staffId||"","")+'</select>'+
     '<label>Branch (optional)</label><select id="pfBranch">'+branchOptionsHtml(e.branchId||currentBranch(),false)+'</select>'+
     '<div class="grid2"><div><label>Date (optional)</label><input id="pfDate" type="date" value="'+esc(e.date||dutyTodayKey())+'"></div>'+
     '<div><label>Time (optional)</label><input id="pfTime" type="time" value="'+esc(e.time||perfNowTime())+'"></div></div>'+
@@ -4682,7 +4749,7 @@ function perfBehaviourForm(e){
   var cats=perfData().settings.categories.slice();
   if(e.category&&cats.indexOf(e.category)<0)cats.push(e.category);
   openModal('<h2>⭐ '+(e.id?"Edit":"Add")+' Behaviour Entry</h2><p class="note">Staff + points mathram mathi. Bakki ellaam optional. Save cheythal leaderboard-il appol kaanikkum ⏳ Pending.</p>'+
-    '<label>Staff</label><select id="pfStaff" onchange="perfFormStaffBranch()">'+perfStaffOptions(e.staffId||"","")+'</select>'+
+    '<label>Staff — search by Staff ID or name</label>'+staffSearchInputHtml("pfStaff")+'<select id="pfStaff" onchange="perfFormStaffBranch()">'+perfStaffOptions(e.staffId||"","")+'</select>'+
     '<label>Branch (optional)</label><select id="pfBranch">'+branchOptionsHtml(e.branchId||currentBranch(),false)+'</select>'+
     '<div class="grid2"><div><label>Good / Bad</label><select id="pfKind" onchange="perfKindChanged()"><option value="good"'+(e.kind!=="bad"?" selected":"")+'>🟢 Good</option><option value="bad"'+(e.kind==="bad"?" selected":"")+'>🔴 Bad</option></select></div>'+
     '<div><label>Category (optional)</label><select id="pfCategory">'+cats.map(function(c){return '<option value="'+esc(c)+'"'+(c===e.category?" selected":"")+">"+esc(c)+"</option>"}).join("")+'</select></div></div>'+
