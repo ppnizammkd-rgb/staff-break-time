@@ -9492,5 +9492,286 @@ th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 2px #123a7a;font-weight:650}
   else fixReports();
 })();
 </script>
+<style id="standard-restore-v2">
+/* STANDARD_RESTORE_V2 — executive standard restored on top:
+   Inter font, navy/gold table bars, outline icons, gold starring.
+   Additive only; no feature removed. */
+body,button,input,select,textarea,table{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif!important}
+#view-reports h2,#view-performance h2{font-size:19px;font-weight:650;letter-spacing:-.02em;color:#101828}
+#view-reports h3,#view-performance h3{font-size:15px;font-weight:650;letter-spacing:-.01em;color:#101828}
+#view-reports th,#view-performance th{background:#123a7a!important;color:#fff!important;font-weight:600;letter-spacing:.02em;border-bottom:3px solid #f2b705;padding:9px 12px;text-align:left}
+#view-reports td,#view-performance td{padding:8px 12px;border-bottom:1px solid #e6ecf2}
+#view-reports tbody tr:nth-child(even),#view-performance tbody tr:nth-child(even){background:#f7f9fb}
+#view-reports .tblwrap,#view-performance .tblwrap{border:1px solid #d9e1ea;border-radius:8px;overflow-x:auto}
+.std-ico{width:19px;height:19px;flex:none;vertical-align:-3px;fill:none;stroke:#123a7a;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+h2 .std-ico,h3 .std-ico{margin-right:7px}
+.std-stars{color:#d99a00;letter-spacing:1.5px;font-size:14px;white-space:nowrap}
+.std-stars .off{color:#d0d7e3}
+.std-star-row{display:grid;grid-template-columns:minmax(110px,200px) 1fr auto;gap:12px;align-items:center;padding:6px 0;font-size:14px;color:#202124}
+.std-star-row .gl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.std-star-track{height:9px;background:#e6ecf2;border-radius:4px;overflow:hidden}
+.std-star-fill{height:100%;background:#d99a00;border-radius:4px;min-width:2px}
+@media(max-width:560px){.std-star-row{grid-template-columns:96px 1fr auto;gap:8px;font-size:13px}}
+#perfStdFilter{border-top:3px solid #f2b705}
+#perfStdFilter .std-filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin-top:8px}
+#perfStdFilter label{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#475467}
+</style>
+<script>
+/* STANDARD_RESTORE_V2 — Reports starring + Performance filter restore.
+   Filter: From date – To date, Category (section), Option
+   (All Staff Performance / Loyalty / Behaviour / Automation Closing
+   Grade / every board). Applies to main tables + Public view.
+   Standard outline icons replace emoji in Reports/Performance
+   headings; navy/gold table bars + Inter via CSS above.
+   Nothing removed: all existing tables, graphs, exports stay. */
+(function(){
+  var F={from:"",to:"",section:"",feature:"all"};
+  function ico(name){
+    var p={
+      chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+      award:'<circle cx="12" cy="9" r="5"/><path d="M8.5 13.5 7 21l5-2.5L17 21l-1.5-7.5"/>',
+      calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+      users:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><path d="M16 5.5a3.5 3.5 0 0 1 0 6M18.5 15.5c1.6.7 2.5 2.2 2.5 4.5"/>',
+      card:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+      activity:'<path d="M3 12h4l2.5-6 4 12L16 12h5"/>',
+      clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+      star:'<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/>'
+    };
+    return '<svg class="std-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+(p[name]||p.award)+'</svg>';
+  }
+  function iconFor(text){
+    var t=String(text||"").toLowerCase();
+    if(/report|entries by day|graph|chart/.test(t))return "chart";
+    if(/schedule/.test(t))return "calendar";
+    if(/cash|card/.test(t))return "card";
+    if(/time|break|over/.test(t))return "clock";
+    if(/star|rating/.test(t))return "star";
+    if(/behaviour|staff/.test(t))return "users";
+    if(/activity/.test(t))return "activity";
+    return "award";
+  }
+  /* Headings/labels: emoji -> one standard outline icon set. */
+  function standardIcons(root){
+    if(!root)return;
+    root.querySelectorAll("h2,h3,label").forEach(function(h){
+      if(h.querySelector(".std-ico,.pub-ico"))return;
+      var txt=h.textContent||"";
+      var clean=txt.replace(/^[\s\p{Extended_Pictographic}️⏳📊🏆📱⭐🌙💳📅⏰🔎⚙️➕✏️👁]+/u,"").trim();
+      if(clean===txt.trim()&&h.tagName==="LABEL")return;
+      if(!clean)return;
+      /* Keep inner controls/badges: only rewrite plain-text headings. */
+      if(h.children.length&&h.tagName!=="LABEL")return;
+      h.innerHTML=ico(iconFor(clean))+esc(clean);
+    });
+  }
+  function starsHtml(n,total){
+    total=total||10;n=Math.max(0,Math.min(total,Math.round(Number(n)||0)));
+    var out="";
+    for(var i=0;i<total;i++)out+=i<n?"★":'<span class="off">☆</span>';
+    return '<span class="std-stars" aria-label="'+n+' out of '+total+' stars">'+out+"</span> <b>"+n+"/"+total+"</b>";
+  }
+
+  /* ---------- Reports: starring restored ---------- */
+  function reportStarring(){
+    var chart=document.getElementById("reportChart");
+    if(!chart||typeof canReports!=="function"||!canReports())return;
+    if(typeof reportIncludesPerf==="function"&&!reportIncludesPerf())return;
+    var d;try{d=reportData()}catch(e){return}
+    if(!d||!d.perf)return;
+    var target=100;try{target=perfLoyaltyTarget()}catch(e){}
+    var rows=d.perf.totals.slice().sort(function(a,b){
+      return b.downloads-a.downloads||b.overall-a.overall||
+        String(a.staff.name).localeCompare(String(b.staff.name))});
+    var old=document.getElementById("reportStarCard");if(old)old.remove();
+    var card=document.createElement("div");
+    card.className="gf-card";card.id="reportStarCard";
+    card.innerHTML="<h3>"+ico("star")+"Staff Performance — Star Rating ("+rows.length+")</h3>"+
+      '<p class="gf-sub">Rating out of 10 stars — downloads against Loyalty Account target '+target+
+      " (100% = 10 stars). Every staff shown, including zero.</p>"+
+      (rows.length?rows.map(function(t){
+        var pct=0,stars=0;
+        try{pct=perfLoyaltyPct(t.downloads);stars=perfLoyaltyStars(t.downloads)}catch(e){}
+        return '<div class="std-star-row"><div class="gl" title="'+esc(t.staff.name)+'"><b>'+
+          esc(t.staff.name)+'</b> <span class="meta">'+esc(t.section)+"</span></div>"+
+          '<div class="std-star-track"><div class="std-star-fill" style="width:'+Math.round(pct)+'%"></div></div>'+
+          "<div>"+starsHtml(stars,10)+' <span class="meta">'+t.downloads+"/"+target+" • "+Math.round(pct)+"%</span></div></div>";
+      }).join(""):'<div class="gf-empty">No staff in this period.</div>');
+    var wrap=chart.querySelector(".gf-wrap");
+    if(wrap)wrap.appendChild(card);else chart.appendChild(card);
+    /* Star Rating column in the totals table too (print/extract view). */
+    var tbl=document.getElementById("perfTotalsTable");
+    if(tbl&&tbl.rows.length&&!tbl.querySelector(".std-rating-th")){
+      var head=tbl.rows[0],th=document.createElement("th");
+      th.className="std-rating-th";th.textContent="Star Rating";
+      head.insertBefore(th,head.cells[head.cells.length-1]||null);
+      for(var i=1;i<tbl.rows.length;i++){
+        var row=tbl.rows[i],td=document.createElement("td");
+        var dl=row.cells[2]?parseInt(row.cells[2].textContent,10):NaN;
+        if(isNaN(dl)){td.textContent="—"}
+        else{var s=0;try{s=perfLoyaltyStars(dl)}catch(e){}td.innerHTML=starsHtml(s,10)}
+        row.insertBefore(td,row.cells[row.cells.length-1]||null);
+      }
+    }
+    standardIcons(document.getElementById("view-reports"));
+  }
+  var prevRenderReport=renderReport;
+  renderReport=function(){prevRenderReport();try{reportStarring()}catch(e){}};
+
+  /* ---------- Performance: Date + Category + Option filter ---------- */
+  function featureOptions(){
+    var opts=[["all","All Staff Performance"],["loyalty","Loyalty"],["behaviour","Behaviour"]];
+    try{perfBoards().forEach(function(b){opts.push(["board:"+b.id,b.name])})}catch(e){}
+    return opts;
+  }
+  function featureLabel(v){
+    var o=featureOptions().find(function(x){return x[0]===v});
+    return o?o[1]:"All Staff Performance";
+  }
+  function sections(){
+    try{return branchSections()}catch(e){return (state&&state.sections)||[]}
+  }
+  function syncFromState(){
+    if(!F.from&&typeof perfF!=="undefined"&&perfF.from)F.from=perfF.from;
+    if(!F.to&&typeof perfF!=="undefined"&&perfF.to)F.to=perfF.to;
+    if(!F.from){var n=new Date();F.from=calDateKey(new Date(n.getFullYear(),n.getMonth(),1))}
+    if(!F.to)F.to=dutyTodayKey();
+    if(F.from>F.to){var x=F.from;F.from=F.to;F.to=x}
+  }
+  window.perfStdFilterSet=function(k,v){
+    F[k]=v||(k==="feature"?"all":"");
+    syncFromState();
+    if(typeof perfF!=="undefined"){
+      perfF.from=F.from;perfF.to=F.to;perfF.section=F.section;
+    }
+    /* Public view reads its own From/To inputs. */
+    var pf=document.getElementById("pubPerfFrom"),pt=document.getElementById("pubPerfTo");
+    if(pf&&pt&&typeof publicRangeSearch==="function"){
+      pf.value=F.from;pt.value=F.to;publicRangeSearch("perf");return;
+    }
+    renderPerformance();
+  };
+  window.perfStdFilterClear=function(){
+    F={from:"",to:"",section:"",feature:"all"};syncFromState();
+    if(typeof perfF!=="undefined"){perfF.from=F.from;perfF.to=F.to;perfF.section=""}
+    var pf=document.getElementById("pubPerfFrom"),pt=document.getElementById("pubPerfTo");
+    if(pf&&pt&&typeof publicRangeSearch==="function"){
+      pf.value=F.from;pt.value=F.to;publicRangeSearch("perf");return;
+    }
+    renderPerformance();
+  };
+  function filterCardHtml(){
+    syncFromState();
+    var secs=sections();
+    return '<h2 style="margin:0">'+ico("activity")+"Filter</h2>"+
+      '<div class="std-filter-grid">'+
+      '<div><label>From date</label><input type="date" value="'+esc(F.from)+
+        '" onchange="perfStdFilterSet(\'from\',this.value)"></div>'+
+      '<div><label>To date</label><input type="date" value="'+esc(F.to)+
+        '" onchange="perfStdFilterSet(\'to\',this.value)"></div>'+
+      '<div><label>Category</label><select onchange="perfStdFilterSet(\'section\',this.value)">'+
+        '<option value="">All categories</option>'+
+        secs.map(function(sec){return '<option value="'+esc(sec.id)+'"'+
+          (F.section===sec.id?" selected":"")+">"+esc(sec.name)+"</option>"}).join("")+
+        "</select></div>"+
+      '<div><label>Option</label><select onchange="perfStdFilterSet(\'feature\',this.value)">'+
+        featureOptions().map(function(o){return '<option value="'+esc(o[0])+'"'+
+          (F.feature===o[0]?" selected":"")+">"+esc(o[1])+"</option>"}).join("")+
+        "</select></div>"+
+      '<div><button class="btn ghost" onclick="perfStdFilterClear()">Clear filter</button></div>'+
+      "</div>"+
+      '<p class="note" style="margin-top:8px"><b>'+esc(fmtDutyDateKey(F.from))+" – "+
+        esc(fmtDutyDateKey(F.to))+"</b> • "+
+        esc(F.section?(secs.find(function(s){return s.id===F.section})||{}).name||"Category":"All categories")+
+        " • "+esc(featureLabel(F.feature))+"</p>";
+  }
+  function cardFeature(card){
+    var h=card.querySelector("h2");if(!h)return "";
+    var t=h.textContent.trim();
+    if(/^Loyalty\b/.test(t))return "loyalty";
+    if(/^Behaviour\b/.test(t))return "behaviour";
+    var boards=[];try{boards=perfBoards()}catch(e){}
+    for(var i=0;i<boards.length;i++)
+      if(t===boards[i].name||t.indexOf(boards[i].name)>=0)return "board:"+boards[i].id;
+    return "";
+  }
+  function applyPerformanceFilter(el){
+    syncFromState();
+    /* Loyalty table: star glyphs beside x/10 (starring restored). */
+    el.querySelectorAll("td").forEach(function(td){
+      if(td.querySelector(".std-stars"))return;
+      var m=/(\d+)\/10 stars/.exec(td.textContent||"");
+      if(m)td.innerHTML=td.innerHTML.replace(m[0],starsHtml(Number(m[1]),10)+" stars");
+    });
+    if(F.feature!=="all"){
+      /* Logged-in main tables: show only the selected option's card
+         (+ its entries detail sibling). Header/filter/data cards stay. */
+      Array.prototype.forEach.call(el.children,function(card){
+        if(!card.classList||!card.classList.contains("card"))return;
+        var f=cardFeature(card);
+        if(f&&f!==F.feature){
+          card.style.display="none";
+          var nx=card.nextElementSibling;
+          if(nx&&!nx.classList.contains("card"))nx.style.display="none";
+        }
+      });
+      /* Sync the Performance Data card's own Feature select. */
+      var dataCard=document.getElementById("perfRangeData");
+      if(dataCard){
+        var sel=dataCard.querySelector("select");
+        if(sel&&sel.value!==F.feature&&
+           Array.prototype.some.call(sel.options,function(o){return o.value===F.feature})){
+          sel.value=F.feature;
+          if(typeof perfRangeFeatureSet==="function"){
+            /* Re-render once with the same option; guard against loops
+               because after re-render sel.value already matches. */
+            perfRangeFeatureSet(F.feature);return;
+          }
+        }
+      }
+      /* Public tables: filter rows by Feature + Category. */
+      var want=featureLabel(F.feature);
+      el.querySelectorAll("table").forEach(function(tbl){
+        var head=tbl.rows[0]?tbl.rows[0].textContent:"";
+        var isData=/Feature/.test(head),isSummary=/Rating/.test(head);
+        if(isSummary&&F.feature!=="loyalty"){
+          var wrap=tbl.closest(".tblwrap");if(wrap)wrap.style.display="none";
+          var prev=wrap?wrap.previousElementSibling:null;
+          if(prev&&/Performance Summary/.test(prev.textContent))prev.style.display="none";
+          return;
+        }
+        if(!isData&&!isSummary)return;
+        var secName=F.section?(sections().find(function(s){return s.id===F.section})||{}).name:"";
+        for(var i=1;i<tbl.rows.length;i++){
+          var row=tbl.rows[i],show=true;
+          if(isData&&row.cells[3]&&row.cells[3].textContent.trim()!==want)show=false;
+          if(secName&&row.textContent.indexOf(secName)<0)show=false;
+          row.style.display=show?"":"none";
+        }
+      });
+    }else if(F.section){
+      /* Public, All options + Category: narrow rows by section name. */
+      var secName2=(sections().find(function(s){return s.id===F.section})||{}).name;
+      if(secName2)el.querySelectorAll("table").forEach(function(tbl){
+        var head=tbl.rows[0]?tbl.rows[0].textContent:"";
+        if(!/Feature|Rating/.test(head))return;
+        for(var i=1;i<tbl.rows.length;i++)
+          tbl.rows[i].style.display=tbl.rows[i].textContent.indexOf(secName2)>=0?"":"none";
+      });
+    }
+  }
+  var prevRenderPerformance=renderPerformance;
+  renderPerformance=function(){
+    prevRenderPerformance();
+    var el=document.getElementById("view-performance");
+    if(!el||!state)return;
+    var old=document.getElementById("perfStdFilter");if(old)old.remove();
+    var card=document.createElement("div");
+    card.className="card";card.id="perfStdFilter";card.innerHTML=filterCardHtml();
+    el.insertBefore(card,el.firstChild);
+    try{applyPerformanceFilter(el)}catch(e){}
+    standardIcons(el);
+  };
+})();
+</script>
 </body>
 </html>
