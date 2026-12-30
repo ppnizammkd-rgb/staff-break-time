@@ -105,6 +105,7 @@ nav.sections{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 nav.sections button{flex:1 1 150px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:800;font-size:15px;padding:12px 10px;border-radius:10px;cursor:pointer}
 nav.sections button.on{background:#123a7a;color:#fff;border-color:#123a7a}
 #loginIconBtn{border-radius:999px}
+.perfbar{display:grid;grid-template-columns:130px 1fr 60px;gap:8px;align-items:center;margin:7px 0;font-size:13px}.perfbar .track{height:20px;background:#eef1f4;border-radius:999px;overflow:hidden}.perfbar .fill{height:100%;background:#123a7a;border-radius:999px;min-width:2px}.perfbar .fill.neg{background:#c62828}.perfgrade{display:inline-block;padding:2px 9px;border-radius:999px;font-weight:800;font-size:12px;background:#eef1f4}.perfgrade.Gold{background:#fff3cd;color:#7a5200}.perfgrade.Silver{background:#e9ecef;color:#495057}.perfgrade.Bronze{background:#f3e2d3;color:#7a3b12}.perfstatus{font-weight:800}.perfstatus.pending{color:#b45309}.perfstatus.verified{color:#15803d}.perfstatus.rejected{color:#c62828}.perfthumb{max-width:100%;max-height:55vh;border-radius:8px;border:1px solid var(--line)}
 @media(max-width:760px){.panels{grid-template-columns:1fr}}@media(max-width:700px){h1{font-size:16px}.sub{display:none}.headright{margin-left:0;align-items:flex-start}.headbtns{justify-content:flex-start}#whoami{text-align:left}.clockbox .t{font-size:15px}.card{padding:12px}.panelrow{flex-wrap:wrap}}
 </style>
 </head>
@@ -112,7 +113,7 @@ nav.sections button.on{background:#123a7a;color:#fff;border-color:#123a7a}
 <div class="wrap">
 <header class="top">
   <div class="brand"><div class="logo">🏠</div>
-    <div><h1>Staff Hub</h1><div class="sub">Retail &amp; Wholesale • Time • Cash • Schedule</div></div>
+    <div><h1>Staff Hub</h1><div class="sub">Retail &amp; Wholesale • Time • Cash • Schedule • Performance</div></div>
   </div>
   <nav class="tabs hidden" id="timeTabs">
     <button id="tab-dashboard" onclick="showTab('dashboard')">⏰ Time Board</button>
@@ -140,6 +141,7 @@ nav.sections button.on{background:#123a7a;color:#fff;border-color:#123a7a}
   <button id="sec-time" onclick="showSection('time')">⏰ Time Management</button>
   <button id="sec-cash" onclick="showSection('cash')">💵 Cash Difference</button>
   <button id="sec-schedule" onclick="showSection('schedule')">📅 Schedule</button>
+  <button id="sec-performance" onclick="showSection('performance')">🏆 Staff Performance</button>
 </nav>
 <!-- APP -->
 <main id="appView">
@@ -226,11 +228,13 @@ nav.sections button.on{background:#123a7a;color:#fff;border-color:#123a7a}
   <section id="view-cash" class="hidden"></section>
   <!-- SCHEDULE -->
   <section id="view-schedule" class="hidden"></section>
+  <!-- STAFF PERFORMANCE (login required) -->
+  <section id="view-performance" class="hidden"></section>
 </main>
 
 <footer>
   Staff Hub • Retail &amp; Wholesale<br>
-  ☁️ Data is stored in a <b>cloud database</b> — same data in every browser/device. Public view is view only. Customer Service login is for Time Management noting only; Supervisor / Manager login also edits Cash Difference, Schedule, Notice Board and Reports; Admin login is for corrections and management.
+  ☁️ Data is stored in a <b>cloud database</b> — same data in every browser/device. Public view is view only. Customer Service login is for Time Management noting only; Supervisor / Manager login also edits Cash Difference, Schedule, Notice Board and Reports; Admin login is for corrections and management. Staff Performance requires login; behaviour details and evidence are only for Supervisor / Manager and Admin.
 </footer>
 </div>
 
@@ -354,7 +358,7 @@ async function defaultState(){
     admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true,branchId:""}],
     sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours,branchId:"branch-main"}}),
     staff:[],movements:[],approvals:[],audit:[],notices:[],cashDiff:{month:"",rows:[]},schedule:{rows:[],imageDataUrl:"",pdfDataUrl:"",pdfName:"",title:""},schedules:{},
-    activityTypes:defaultActivityTypes(),activityAllowances:{},settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{},dutyRosterOverride:{}
+    activityTypes:defaultActivityTypes(),activityAllowances:{},settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{},dutyRosterOverride:{},performance:defaultPerformance()
   };
 }
 function setSync(text){var el=document.getElementById("syncStatus");if(el)el.textContent=text}
@@ -444,6 +448,7 @@ function normalizeState(){
   syncActivitySettings();
   if(!state.dutyRoster||typeof state.dutyRoster!=="object"||Array.isArray(state.dutyRoster))state.dutyRoster={};
   if(!state.dutyRosterOverride||typeof state.dutyRosterOverride!=="object"||Array.isArray(state.dutyRosterOverride))state.dutyRosterOverride={};
+  normalizePerformance();
   if(Array.isArray(state.admins))state.admins.forEach(function(a){if(a.role==="sub")a.role="action";if(a.role==="action"&&a.type!=="customerservice")a.type="supervisor";if(a.role==="main")a.branchId="";else if(!a.branchId||!validB[a.branchId])a.branchId=""});
   state.sections.forEach(function(sec){if(!sec.branchId||!validB[sec.branchId])sec.branchId=defB});
   state.staff.forEach(function(st){if(!st.branchId||!validB[st.branchId]){var sec=state.sections.find(function(x){return x.id===st.sectionId});st.branchId=sec?sec.branchId:defB}});
@@ -835,9 +840,9 @@ function showTab(t){
   if(t==="reports"&&!canReports()){t="dashboard";if(state)msg("appMsg","Reports are only for Supervisor / Manager and Admin login.","alert")}
   if(t==="admin"&&!isMain()){t="dashboard";if(state)msg("appMsg","Admin Panel is only for Admin login.","alert")}
   currentTimeTab=t;currentSection="time";
-  ["home","time","cash","schedule"].forEach(function(x){var b=document.getElementById("sec-"+x);if(b)b.classList.toggle("on",x==="time")});
+  ["home","time","cash","schedule","performance"].forEach(function(x){var b=document.getElementById("sec-"+x);if(b)b.classList.toggle("on",x==="time")});
   var tt=document.getElementById("timeTabs");if(tt)tt.classList.remove("hidden");
-  ["view-home","view-cash","view-schedule"].forEach(function(id){var v=document.getElementById(id);if(v)v.classList.add("hidden")});
+  ["view-home","view-cash","view-schedule","view-performance"].forEach(function(id){var v=document.getElementById(id);if(v)v.classList.add("hidden")});
   ["dashboard","manual","reports","admin"].forEach(function(x){
     document.getElementById("view-"+x).classList.toggle("hidden",x!==t);
     document.getElementById("tab-"+x).classList.toggle("on",x===t);
@@ -881,7 +886,7 @@ function renderHome(){
     '<div class="row" style="margin-top:10px;justify-content:center"><button class="btn ghost sm" onclick="showSection(\'time\')">⏰ Time Management — full details</button>'+
     '<button class="btn ghost sm" onclick="showSection(\'schedule\')">📅 Schedule — select dates</button></div></div>';
 }
-function renderAll(){renderHome();renderDashboard();renderReport();renderAdmin();renderManual();renderCash();renderSchedule();updatePendingBadge()}
+function renderAll(){renderHome();renderDashboard();renderReport();renderAdmin();renderManual();renderCash();renderSchedule();renderPerformance();updatePendingBadge()}
 function updatePendingBadge(){
   var n=state.approvals.filter(function(a){return a.status==="pending"}).length;
   document.getElementById("pendingBadge").textContent=(isMain()&&n>0)?"("+n+" pending)":"";
@@ -2276,7 +2281,7 @@ function deleteActionAccount(id){
 var currentSection="home",currentTimeTab="dashboard";
 function showSection(sec){
   currentSection=sec;
-  ["home","time","cash","schedule"].forEach(function(x){
+  ["home","time","cash","schedule","performance"].forEach(function(x){
     var b=document.getElementById("sec-"+x);if(b)b.classList.toggle("on",x===sec);
   });
   var timeViews=["dashboard","manual","reports","admin"];
@@ -2286,9 +2291,11 @@ function showSection(sec){
   document.getElementById("view-home").classList.toggle("hidden",sec!=="home");
   document.getElementById("view-cash").classList.toggle("hidden",sec!=="cash");
   document.getElementById("view-schedule").classList.toggle("hidden",sec!=="schedule");
+  document.getElementById("view-performance").classList.toggle("hidden",sec!=="performance");
   if(sec==="home")renderHome();
   if(sec==="cash")renderCash();
   if(sec==="schedule")renderSchedule();
+  if(sec==="performance")renderPerformance();
 }
 function loginChoice(){
   if(me){
@@ -3627,6 +3634,566 @@ function exportScheduleJPG(){
 function shareScheduleWhatsApp(){
   if(!requireSupervisor())return;
   window.open("https://wa.me/?text="+encodeURIComponent(scheduleText()),"_blank");
+}
+
+/* ============ Staff Performance (new: state.performance only) ============ */
+function defaultPerformance(){return{
+  settings:{pointsPerDownload:1,
+    loyaltyGrades:{bronze:10,silver:25,gold:50},
+    behaviourGrades:{bronze:10,silver:25,gold:50},
+    categories:["Customer Service","Teamwork","Punctuality","Cleanliness","Sales Support","Discipline","Safety","Other"]},
+  loyalty:[],behaviour:[]
+}}
+function normalizePerformance(){
+  if(!state.performance||typeof state.performance!=="object"||Array.isArray(state.performance))state.performance=defaultPerformance();
+  var pf=state.performance,d=defaultPerformance();
+  if(!pf.settings||typeof pf.settings!=="object")pf.settings=d.settings;
+  if(!(Number(pf.settings.pointsPerDownload)>0))pf.settings.pointsPerDownload=1;
+  ["loyaltyGrades","behaviourGrades"].forEach(function(k){
+    if(!pf.settings[k]||typeof pf.settings[k]!=="object")pf.settings[k]=d.settings[k];
+    ["bronze","silver","gold"].forEach(function(g){if(!(Number(pf.settings[k][g])>=0))pf.settings[k][g]=d.settings[k][g]});
+  });
+  if(!Array.isArray(pf.settings.categories)||!pf.settings.categories.length)pf.settings.categories=d.settings.categories;
+  pf.settings.categories=pf.settings.categories.map(function(c){return String(c||"").trim()}).filter(function(c,i,a){return c&&a.indexOf(c)===i});
+  if(!pf.settings.categories.length)pf.settings.categories=d.settings.categories;
+  if(!Array.isArray(pf.loyalty))pf.loyalty=[];
+  if(!Array.isArray(pf.behaviour))pf.behaviour=[];
+  pf.loyalty.concat(pf.behaviour).forEach(function(e){
+    if(!e.id)e.id=uid();
+    if(["pending","verified","rejected"].indexOf(e.status)<0)e.status="pending";
+    if(!Array.isArray(e.history))e.history=[];
+  });
+}
+function perfData(){normalizePerformance();return state.performance}
+function canViewPerformance(){return !!me}
+function canAddPerformance(){return canSupervisor()}
+function canSeeBehaviour(){return canSupervisor()}
+var perfF={period:"month",date:"",branch:"__current",section:"",staff:"",search:"",board:"overall",profile:""};
+function perfBranchId(){return perfF.branch==="__current"?currentBranch():perfF.branch}
+function perfRange(){
+  var base=perfF.date?new Date(perfF.date+"T12:00:00"):new Date();
+  if(isNaN(base))base=new Date();
+  if(perfF.period==="day")return{from:calDateKey(base),to:calDateKey(base),label:fmtDutyDateKey(calDateKey(base))};
+  if(perfF.period==="week"){
+    var mon=new Date(base);mon.setDate(base.getDate()-((base.getDay()+6)%7));
+    var sun=new Date(mon);sun.setDate(mon.getDate()+6);
+    return{from:calDateKey(mon),to:calDateKey(sun),label:fmtDutyDateKey(calDateKey(mon))+" – "+fmtDutyDateKey(calDateKey(sun))};
+  }
+  if(perfF.period==="all")return{from:"0000-01-01",to:"9999-12-31",label:"All dates"};
+  var first=new Date(base.getFullYear(),base.getMonth(),1),last=new Date(base.getFullYear(),base.getMonth()+1,0);
+  return{from:calDateKey(first),to:calDateKey(last),label:first.toLocaleDateString("en-GB",{month:"long",year:"numeric"})};
+}
+function perfInRange(e,r){var d=String(e.date||"");return d>=r.from&&d<=r.to}
+function perfStaffList(){
+  var br=perfBranchId(),q=perfF.search.trim().toLowerCase();
+  return state.staff.filter(function(st){
+    if(st.active===false&&perfF.staff!==st.id)return false;
+    if(br&&(st.branchId||defaultBranchId())!==br)return false;
+    if(perfF.section&&st.sectionId!==perfF.section)return false;
+    if(perfF.staff&&st.id!==perfF.staff)return false;
+    if(q&&String(st.name).toLowerCase().indexOf(q)<0)return false;
+    return true;
+  });
+}
+function perfEntryVisible(e,r,staffIds){
+  if(!perfInRange(e,r))return false;
+  var br=perfBranchId();
+  if(br&&(e.branchId||"")!==br)return false;
+  if(staffIds&&!staffIds[e.staffId])return false;
+  return true;
+}
+function perfLoyaltyPoints(e){
+  if(e.status!=="verified")return 0;
+  var per=Number(e.pointsPerDownload)>0?Number(e.pointsPerDownload):Number(perfData().settings.pointsPerDownload)||1;
+  return (Number(e.count)||0)*per;
+}
+function perfBehaviourPoints(e){return e.status==="verified"?(Number(e.points)||0):0}
+function perfGrade(points,kind){
+  var g=perfData().settings[kind==="behaviour"?"behaviourGrades":"loyaltyGrades"];
+  if(points>=Number(g.gold)&&Number(g.gold)>0)return"Gold";
+  if(points>=Number(g.silver)&&Number(g.silver)>0)return"Silver";
+  if(points>=Number(g.bronze)&&Number(g.bronze)>0)return"Bronze";
+  return"—";
+}
+function perfBoardRows(){
+  var pf=perfData(),r=perfRange(),staff=perfStaffList(),ids={};
+  staff.forEach(function(st){ids[st.id]=true});
+  var rows=staff.map(function(st){
+    var loy=0,beh=0,downloads=0;
+    pf.loyalty.forEach(function(e){if(e.staffId===st.id&&perfEntryVisible(e,r,ids)){loy+=perfLoyaltyPoints(e);if(e.status==="verified")downloads+=Number(e.count)||0}});
+    pf.behaviour.forEach(function(e){if(e.staffId===st.id&&perfEntryVisible(e,r,ids))beh+=perfBehaviourPoints(e)});
+    return{staff:st,section:sectionOf(st).name,branch:branchName(st.branchId),loyalty:loy,behaviour:beh,overall:loy+beh,downloads:downloads};
+  });
+  var key=!canSeeBehaviour()?"loyalty":(perfF.board==="loyalty"?"loyalty":perfF.board==="behaviour"?"behaviour":"overall");
+  rows.sort(function(a,b){return b[key]-a[key]||b.overall-a.overall||String(a.staff.name).localeCompare(String(b.staff.name))});
+  var rank=0,prev=null;
+  rows.forEach(function(row,i){if(prev===null||row[key]!==prev){rank=i+1;prev=row[key]}row.rank=rank;row.score=row[key]});
+  return{rows:rows,range:r,key:key};
+}
+function perfSetFilter(k,v){perfF[k]=v;renderPerformance()}
+function perfStaffOptions(selected,branchId){
+  return state.staff.filter(function(st){return st.active!==false&&(!branchId||(st.branchId||defaultBranchId())===branchId)})
+    .slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name))})
+    .map(function(st){return '<option value="'+esc(st.id)+'"'+(st.id===selected?" selected":"")+">"+esc(st.name)+" ("+esc(sectionOf(st).name)+" • "+esc(branchName(st.branchId))+")</option>"}).join("");
+}
+function perfStatusHtml(e){return '<span class="perfstatus '+esc(e.status)+'">'+esc(e.status.charAt(0).toUpperCase()+e.status.slice(1))+"</span>"}
+function perfEntryActions(kind,e){
+  var h='<button class="btn ghost sm" onclick="perfHistory(\''+kind+"','"+e.id+'\')">History</button> ';
+  if(kind==="loyalty"&&e.proofDataUrl)h+='<button class="btn ghost sm" onclick="perfViewEvidence(\''+kind+"','"+e.id+'\')">Proof</button> ';
+  if(kind==="behaviour"&&e.evidenceDataUrl)h+='<button class="btn ghost sm" onclick="perfViewEvidence(\''+kind+"','"+e.id+'\')">Evidence</button> ';
+  if(isMain()||(canAddPerformance()&&e.status==="pending"&&e.enteredBy===(me?me.username:"")))
+    h+='<button class="btn ghost sm" onclick="perfEditEntry(\''+kind+"','"+e.id+'\')">✏️ Edit</button> ';
+  if(kind==="behaviour"&&e.kind==="bad"&&canSeeBehaviour())
+    h+='<button class="btn ghost sm" onclick="perfExplanation(\''+e.id+'\')">Explanation</button> ';
+  if(isMain()&&e.status==="pending")
+    h+='<button class="btn green sm" onclick="perfReview(\''+kind+"','"+e.id+'\',true)">✅ Verify</button> <button class="btn red sm" onclick="perfReview(\''+kind+"','"+e.id+'\',false)">Reject</button>';
+  return h;
+}
+function renderPerformance(){
+  var el=document.getElementById("view-performance");if(!el||!state)return;
+  if(!canViewPerformance()){
+    el.innerHTML='<div class="card" style="text-align:center;padding:28px 16px"><h2>🏆 Staff Performance</h2>'+
+      '<p class="note" style="font-size:14px;margin:8px 0 16px">🔒 Login required. Performance is not public.<br>Behaviour details and evidence are only for Supervisor / Manager and Admin.</p>'+
+      '<button class="btn" style="padding:14px 22px;font-size:16px" onclick="loginChoice()">🔐 Login</button></div>';
+    return;
+  }
+  var pf=perfData();
+  if(!perfF.date)perfF.date=dutyTodayKey();
+  if(!canSeeBehaviour())perfF.board="loyalty";
+  var board=perfBoardRows(),rows=board.rows,r=board.range;
+  if(!rows.some(function(x){return x.staff.id===perfF.profile}))perfF.profile=rows.length?rows[0].staff.id:"";
+  var profile=rows.find(function(x){return x.staff.id===perfF.profile})||null;
+  var br=perfBranchId();
+  var secOpts='<option value="">All sections</option>'+state.sections.filter(function(sec){return !br||(sec.branchId||defaultBranchId())===br})
+    .map(function(sec){return '<option value="'+esc(sec.id)+'"'+(sec.id===perfF.section?" selected":"")+">"+esc(sec.name)+"</option>"}).join("");
+  var staffOpts='<option value="">All staff</option>'+perfStaffOptions(perfF.staff,br);
+  var html='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🏆 Staff Performance</h2>'+
+    '<span class="meta">'+esc(r.label)+' • Only Verified entries count</span></div>'+
+    '<div class="grid2" style="margin-top:8px">'+
+    '<div><label>Period</label><select onchange="perfSetFilter(\'period\',this.value)">'+
+      ["day","week","month","all"].map(function(p){return '<option value="'+p+'"'+(perfF.period===p?" selected":"")+">"+p.charAt(0).toUpperCase()+p.slice(1)+"</option>"}).join("")+'</select></div>'+
+    '<div><label>Date</label><input type="date" value="'+esc(perfF.date)+'" onchange="perfSetFilter(\'date\',this.value)"></div>'+
+    '<div><label>Branch</label><select onchange="perfSetFilter(\'branch\',this.value)"><option value="__current"'+(perfF.branch==="__current"?" selected":"")+">Current branch ("+esc(branchName())+')</option><option value=""'+(perfF.branch===""?" selected":"")+'">All branches</option>'+
+      branchesList().map(function(b){return '<option value="'+esc(b.id)+'"'+(perfF.branch===b.id?" selected":"")+">"+esc(b.name)+"</option>"}).join("")+'</select></div>'+
+    '<div><label>Section</label><select onchange="perfSetFilter(\'section\',this.value)">'+secOpts+'</select></div>'+
+    '<div><label>Staff</label><select onchange="perfSetFilter(\'staff\',this.value)">'+staffOpts+'</select></div>'+
+    '<div><label>Search</label><input value="'+esc(perfF.search)+'" placeholder="🔎 Staff name" oninput="perfF.search=this.value" onchange="renderPerformance()"></div>'+
+    '</div><div class="row" style="margin-top:14px">';
+  if(canAddPerformance())html+='<button class="btn teal" onclick="perfAddLoyalty()">📱 + Loyalty Entry</button><button class="btn amber" onclick="perfAddBehaviour()">⭐ + Behaviour Entry</button>';
+  if(isMain())html+='<button class="btn ghost" onclick="perfSettings()">⚙️ Points / Grades / Categories</button>';
+  html+='<button class="btn ghost sm" onclick="perfExport(\'excel\')">⬇ Excel</button><button class="btn ghost sm" onclick="perfExport(\'pdf\')">⬇ PDF</button>'+
+    '<button class="btn ghost sm" onclick="perfExport(\'csv\')">⬇ CSV</button><button class="btn green sm" onclick="perfExport(\'whatsapp\')">💬 WhatsApp</button></div>'+
+    '<p class="note" style="margin-top:8px">1 verified download = '+esc(pf.settings.pointsPerDownload)+' point(s). '+
+    (canSeeBehaviour()?"Behaviour details/evidence: Supervisor / Manager and Admin only.":"Customer Service view: Loyalty only — behaviour details are hidden.")+'</p></div>';
+
+  if(isMain()){
+    var pending=pf.loyalty.filter(function(e){return e.status==="pending"}).map(function(e){return{kind:"loyalty",e:e}})
+      .concat(pf.behaviour.filter(function(e){return e.status==="pending"}).map(function(e){return{kind:"behaviour",e:e}}));
+    if(pending.length){
+      html+='<div class="card"><h2>⏳ Pending Approval ('+pending.length+')</h2><div class="tblwrap"><table><tr><th>Type</th><th>Staff</th><th>Date</th><th>Details</th><th>Points</th><th>Entered By</th><th>Action</th></tr>'+
+        pending.map(function(x){var e=x.e,st=staffById(e.staffId);
+          var pts=x.kind==="loyalty"?(Number(e.pointsPerDownload)>0?e.pointsPerDownload:pf.settings.pointsPerDownload):e.points;
+          var det=x.kind==="loyalty"?((e.count||0)+" download(s) "+(e.note||"")):(e.kind+" • "+(e.category||"")+" • "+(e.reason||""));
+          return '<tr><td>'+(x.kind==="loyalty"?"📱 Loyalty":"⭐ Behaviour")+'</td><td><b>'+esc(st?st.name:"—")+'</b></td><td>'+esc(e.date?fmtDutyDateKey(e.date):"—")+" "+esc(e.time?fmtHM(e.time):"")+'</td><td>'+esc(det)+'</td>'+
+          '<td><input id="perfPts-'+esc(e.id)+'" type="number" step="any" value="'+esc(pts)+'" style="width:90px" title="'+(x.kind==="loyalty"?"Points per download":"Points (+/-)")+'"></td><td>'+esc(e.enteredBy||"")+'</td><td>'+perfEntryActions(x.kind,e)+'</td></tr>'}).join("")+
+        '</table></div><p class="note" style="margin-top:6px">Admin can change points before Verify. Loyalty points box = points per download.</p></div>';
+    }
+  }
+
+  html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🏅 Leaderboard</h2><div class="row">'+
+    '<button class="btn '+(perfF.board==="loyalty"?"":"ghost")+' sm" onclick="perfSetFilter(\'board\',\'loyalty\')">📱 Loyalty</button>'+
+    (canSeeBehaviour()?'<button class="btn '+(perfF.board==="behaviour"?"":"ghost")+' sm" onclick="perfSetFilter(\'board\',\'behaviour\')">⭐ Behaviour</button>'+
+    '<button class="btn '+(perfF.board==="overall"?"":"ghost")+' sm" onclick="perfSetFilter(\'board\',\'overall\')">🏆 Overall</button>':"")+
+    '</div></div><div style="height:10px"></div><div class="tblwrap"><table><tr><th>Rank</th><th>Staff</th><th>Section</th><th>Branch</th><th>Downloads</th><th>Loyalty Pts</th>'+
+    (canSeeBehaviour()?'<th>Behaviour Pts</th><th>Overall</th>':"")+'<th>Grade</th></tr>'+
+    (rows.length?rows.map(function(x){
+      var gradeKind=board.key==="behaviour"?"behaviour":"loyalty";
+      var grade=perfGrade(board.key==="overall"?x.overall:x.score,gradeKind);
+      return '<tr><td><b>#'+x.rank+'</b></td><td><button class="btn ghost sm" onclick="perfSetFilter(\'profile\',\''+x.staff.id+'\')">'+esc(x.staff.name)+'</button></td><td>'+esc(x.section)+'</td><td>'+esc(x.branch)+'</td><td>'+x.downloads+'</td><td><b>'+x.loyalty+'</b></td>'+
+        (canSeeBehaviour()?'<td><b>'+x.behaviour+'</b></td><td><b>'+x.overall+'</b></td>':"")+
+        '<td><span class="perfgrade '+esc(grade)+'">'+esc(grade)+'</span></td></tr>'}).join("")
+      :'<tr><td colspan="9" class="empty">No staff match these filters.</td></tr>')+
+    '</table></div></div>';
+
+  var top=rows.slice(0,10),maxAbs=Math.max(1,Math.max.apply(null,top.map(function(x){return Math.abs(x.score)}).concat([0])));
+  html+='<div class="grid2"><div class="card"><h2>📊 Ranking Chart</h2>'+
+    (top.length?top.map(function(x){var w=Math.round(Math.abs(x.score)/maxAbs*100);
+      return '<div class="perfbar"><div><b>#'+x.rank+"</b> "+esc(x.staff.name)+'</div><div class="track"><div class="fill'+(x.score<0?" neg":"")+'" style="width:'+w+'%"></div></div><b>'+x.score+"</b></div>"}).join("")
+      :'<p class="empty">No data.</p>')+'</div>'+
+    '<div class="card"><h2>📈 Staff Trend'+(profile?" — "+esc(profile.staff.name):"")+'</h2>'+
+    '<canvas id="perfTrend" style="width:100%;height:220px"></canvas><p class="note">Cumulative verified '+(canSeeBehaviour()?"overall":"loyalty")+' points in selected period. Tap a staff name in the leaderboard to change.</p></div></div>';
+
+  if(profile){
+    var ids={};ids[profile.staff.id]=true;
+    var hist=pf.loyalty.filter(function(e){return e.staffId===profile.staff.id&&perfEntryVisible(e,r,ids)}).map(function(e){return{kind:"loyalty",e:e}});
+    if(canSeeBehaviour())hist=hist.concat(pf.behaviour.filter(function(e){return e.staffId===profile.staff.id&&perfEntryVisible(e,r,ids)}).map(function(e){return{kind:"behaviour",e:e}}));
+    hist.sort(function(a,b){return String(b.e.date+" "+(b.e.time||"")).localeCompare(String(a.e.date+" "+(a.e.time||"")))});
+    html+='<div class="card"><h2>👤 '+esc(profile.staff.name)+' <span class="meta">'+esc(profile.section)+' • '+esc(profile.branch)+'</span></h2>'+
+      '<p style="font-size:15px;line-height:1.7">Rank <b>#'+profile.rank+'</b> • Downloads <b>'+profile.downloads+'</b> • Loyalty <b>'+profile.loyalty+'</b> pts <span class="perfgrade '+esc(perfGrade(profile.loyalty,"loyalty"))+'">'+esc(perfGrade(profile.loyalty,"loyalty"))+'</span>'+
+      (canSeeBehaviour()?' • Behaviour <b>'+profile.behaviour+'</b> pts <span class="perfgrade '+esc(perfGrade(profile.behaviour,"behaviour"))+'">'+esc(perfGrade(profile.behaviour,"behaviour"))+'</span> • Overall <b>'+profile.overall+'</b>':"")+'</p>'+
+      '<h3>History</h3><div class="tblwrap"><table><tr><th>Date</th><th>Type</th><th>Details</th><th>Points</th><th>Status</th><th>Action</th></tr>'+
+      (hist.length?hist.map(function(x){var e=x.e;
+        var det=x.kind==="loyalty"?((e.count||0)+" download(s) "+(e.note||"")):(e.kind+" • "+(e.category||"")+" • "+(e.reason||""));
+        var pts=x.kind==="loyalty"?perfLoyaltyPoints(e):perfBehaviourPoints(e);
+        return '<tr><td>'+esc(e.date?fmtDutyDateKey(e.date):"—")+" "+esc(e.time?fmtHM(e.time):"")+'</td><td>'+(x.kind==="loyalty"?"📱 Loyalty":"⭐ Behaviour")+'</td><td>'+esc(det)+'</td><td><b>'+pts+'</b></td><td>'+perfStatusHtml(e)+'</td><td>'+perfEntryActions(x.kind,e)+'</td></tr>'}).join("")
+        :'<tr><td colspan="6" class="empty">No entries in this period.</td></tr>')+'</table></div></div>';
+  }
+
+  var staffIds={};rows.forEach(function(x){staffIds[x.staff.id]=true});
+  var loyList=pf.loyalty.filter(function(e){return perfEntryVisible(e,r,staffIds)}).slice()
+    .sort(function(a,b){return String(b.date+" "+(b.time||"")).localeCompare(String(a.date+" "+(a.time||"")))});
+  html+='<div class="card"><h2>📱 Loyalty Entries ('+loyList.length+')</h2><div class="tblwrap"><table><tr><th>Date</th><th>Staff</th><th>Branch</th><th>Downloads</th><th>Points</th><th>Note</th><th>Status</th><th>Entered By</th><th>Action</th></tr>'+
+    (loyList.length?loyList.map(function(e){var st=staffById(e.staffId);
+      return '<tr><td>'+esc(e.date?fmtDutyDateKey(e.date):"—")+" "+esc(e.time?fmtHM(e.time):"")+'</td><td><b>'+esc(st?st.name:"—")+'</b></td><td>'+esc(branchName(e.branchId))+'</td><td>'+esc(e.count)+'</td><td><b>'+perfLoyaltyPoints(e)+'</b></td><td>'+esc(e.note||"")+'</td><td>'+perfStatusHtml(e)+'</td><td>'+esc(e.enteredBy||"")+'</td><td>'+perfEntryActions("loyalty",e)+'</td></tr>'}).join("")
+      :'<tr><td colspan="9" class="empty">No loyalty entries in this period.</td></tr>')+'</table></div></div>';
+
+  if(canSeeBehaviour()){
+    var behList=pf.behaviour.filter(function(e){return perfEntryVisible(e,r,staffIds)}).slice()
+      .sort(function(a,b){return String(b.date+" "+(b.time||"")).localeCompare(String(a.date+" "+(a.time||"")))});
+    html+='<div class="card"><h2>⭐ Behaviour Entries ('+behList.length+')</h2><div class="tblwrap"><table><tr><th>Date</th><th>Staff</th><th>Good/Bad</th><th>Category</th><th>Reason / How</th><th>Location / Camera</th><th>Witness</th><th>Points</th><th>Status</th><th>Entered By</th><th>Action</th></tr>'+
+      (behList.length?behList.map(function(e){var st=staffById(e.staffId);
+        var cam=[e.location,e.cameraNo?("Camera "+e.cameraNo):"",e.cameraTimestamp].filter(Boolean).join(" • ");
+        return '<tr><td>'+esc(e.date?fmtDutyDateKey(e.date):"—")+" "+esc(e.time?fmtHM(e.time):"")+'</td><td><b>'+esc(st?st.name:"—")+'</b><div class="meta">'+esc(branchName(e.branchId))+'</div></td>'+
+        '<td>'+(e.kind==="good"?"🟢 Good":"🔴 Bad")+'</td><td>'+esc(e.category||"")+'</td><td>'+esc(e.reason||"")+(e.how?'<div class="note">How: '+esc(e.how)+"</div>":"")+(e.explanation?'<div class="note">Staff explanation: '+esc(e.explanation)+"</div>":"")+'</td>'+
+        '<td>'+esc(cam)+'</td><td>'+esc(e.witness||"")+'</td><td><b>'+perfBehaviourPoints(e)+'</b><div class="meta">set: '+esc(e.points)+'</div></td><td>'+perfStatusHtml(e)+'</td><td>'+esc(e.enteredBy||"")+'</td><td>'+perfEntryActions("behaviour",e)+'</td></tr>'}).join("")
+        :'<tr><td colspan="11" class="empty">No behaviour entries in this period.</td></tr>')+'</table></div>'+
+      '<p class="note" style="margin-top:6px">Entries are never silently deleted — rejected entries stay in history.</p></div>';
+  }
+  el.innerHTML=html;
+  perfDrawTrend(profile,r);
+}
+function perfDrawTrend(profile,r){
+  var cv=document.getElementById("perfTrend");if(!cv||!profile)return;
+  var pf=perfData(),pts=[];
+  pf.loyalty.forEach(function(e){if(e.staffId===profile.staff.id&&e.status==="verified"&&perfInRange(e,r))pts.push({d:e.date,v:perfLoyaltyPoints(e)})});
+  if(canSeeBehaviour())pf.behaviour.forEach(function(e){if(e.staffId===profile.staff.id&&e.status==="verified"&&perfInRange(e,r))pts.push({d:e.date,v:perfBehaviourPoints(e)})});
+  pts.sort(function(a,b){return String(a.d).localeCompare(String(b.d))});
+  var cum=0,series=pts.map(function(p){cum+=p.v;return{d:p.d,v:cum}});
+  requestAnimationFrame(function(){
+    var w=cv.clientWidth||320,h=220,dpr=window.devicePixelRatio||1;
+    cv.width=w*dpr;cv.height=h*dpr;
+    var x=cv.getContext("2d");x.scale(dpr,dpr);x.clearRect(0,0,w,h);
+    x.font="12px Arial";x.fillStyle="#6b7885";
+    if(!series.length){x.fillText("No verified entries in this period.",14,30);return}
+    var vals=series.map(function(p){return p.v}).concat([0]);
+    var mn=Math.min.apply(null,vals),mx=Math.max.apply(null,vals);if(mx===mn){mx+=1;mn-=1}
+    var L=38,R=12,T=14,B=30,pw=w-L-R,ph=h-T-B;
+    function X(i){return L+(series.length===1?pw/2:i/(series.length-1)*pw)}
+    function Y(v){return T+(mx-v)/(mx-mn)*ph}
+    x.strokeStyle="#d7dee6";x.beginPath();x.moveTo(L,Y(0));x.lineTo(w-R,Y(0));x.stroke();
+    x.fillText(String(mx),6,Y(mx)+4);x.fillText(String(mn),6,Y(mn)+4);
+    x.strokeStyle="#123a7a";x.lineWidth=2.5;x.beginPath();
+    series.forEach(function(p,i){if(i===0)x.moveTo(X(i),Y(p.v));else x.lineTo(X(i),Y(p.v))});
+    x.stroke();
+    x.fillStyle="#123a7a";
+    series.forEach(function(p,i){x.beginPath();x.arc(X(i),Y(p.v),3.5,0,7);x.fill()});
+    x.fillStyle="#6b7885";
+    x.fillText(fmtDutyDateKey(series[0].d),L,h-8);
+    var last=fmtDutyDateKey(series[series.length-1].d);
+    x.fillText(last,Math.max(L,w-R-x.measureText(last).width),h-8);
+  });
+}
+function perfNowTime(){var d=new Date();return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
+function perfHistoryPush(e,action,detail){
+  if(!Array.isArray(e.history))e.history=[];
+  e.history.push({at:new Date().toISOString(),by:me?me.username:"",action:action,detail:detail||""});
+}
+function perfFind(kind,id){return perfData()[kind].find(function(e){return e.id===id})}
+function perfHistory(kind,id){
+  if(kind==="behaviour"&&!canSeeBehaviour()){alert("Behaviour details are only for Supervisor / Manager and Admin.");return}
+  var e=perfFind(kind,id);if(!e)return;
+  openModal('<h2>🕘 Edit History</h2><div class="tblwrap" style="margin-top:10px"><table><tr><th>When</th><th>By</th><th>Action</th><th>Detail</th></tr>'+
+    ((e.history||[]).length?e.history.map(function(h){return '<tr><td>'+esc(fmtDate(h.at))+" "+esc(fmtTime(h.at))+'</td><td>'+esc(h.by)+'</td><td>'+esc(h.action)+'</td><td>'+esc(h.detail)+'</td></tr>'}).join("")
+      :'<tr><td colspan="4" class="empty">No history.</td></tr>')+
+    '</table></div><div style="height:12px"></div><button class="btn ghost" onclick="closeModal()">Close</button>');
+}
+function perfViewEvidence(kind,id){
+  if(kind==="behaviour"&&!canSeeBehaviour()){alert("Evidence is only for Supervisor / Manager and Admin.");return}
+  var e=perfFind(kind,id);if(!e)return;
+  var url=kind==="loyalty"?e.proofDataUrl:e.evidenceDataUrl;
+  var name=kind==="loyalty"?e.proofName:e.evidenceName;
+  if(!url){alert("No file attached.");return}
+  var isVideo=String(url).indexOf("data:video")===0;
+  openModal('<h2>'+(kind==="loyalty"?"📱 Proof Photo":"🎥 Camera Evidence")+'</h2><div style="text-align:center;margin-top:10px">'+
+    (isVideo?'<video class="perfthumb" controls src="'+url+'"></video>':'<img class="perfthumb" src="'+url+'" alt="Evidence">')+
+    '</div><p class="note" style="margin-top:8px">'+esc(name||"")+'</p><div class="row" style="margin-top:10px">'+
+    '<a class="btn ghost sm" style="text-decoration:none" href="'+url+'" download="'+esc(name||"evidence")+'">⬇ Download</a>'+
+    '<button class="btn ghost" onclick="closeModal()">Close</button></div>');
+  document.getElementById("modalBox").classList.add("wide");
+}
+function perfReadFile(input,cb){
+  var f=input&&input.files&&input.files[0];
+  if(!f){cb(null);return}
+  if(f.type.indexOf("video/")===0){
+    if(f.size>3*1024*1024){alert("Video is too large for cloud save (max 3 MB). Use camera number + timestamp instead, or attach a photo.");cb(undefined);return}
+    var rv=new FileReader();rv.onload=function(){cb({dataUrl:rv.result,name:f.name})};rv.onerror=function(){alert("File could not be read.");cb(undefined)};rv.readAsDataURL(f);return;
+  }
+  if(f.type.indexOf("image/")!==0){alert("Please choose a photo"+(input.accept.indexOf("video")>=0?" or video":"")+".");cb(undefined);return}
+  var r=new FileReader();
+  r.onload=function(){
+    var img=new Image();
+    img.onload=function(){
+      try{
+        var scale=Math.min(1,1200/Math.max(img.naturalWidth||1,img.naturalHeight||1));
+        var cv=document.createElement("canvas");
+        cv.width=Math.max(1,Math.round((img.naturalWidth||1)*scale));cv.height=Math.max(1,Math.round((img.naturalHeight||1)*scale));
+        cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);
+        cb({dataUrl:cv.toDataURL("image/jpeg",0.82),name:f.name});
+      }catch(err){cb({dataUrl:r.result,name:f.name})}
+    };
+    img.onerror=function(){cb({dataUrl:r.result,name:f.name})};
+    img.src=r.result;
+  };
+  r.onerror=function(){alert("File could not be read.");cb(undefined)};
+  r.readAsDataURL(f);
+}
+function perfFormStaffBranch(){
+  var st=staffById(document.getElementById("pfStaff").value);
+  if(st)document.getElementById("pfBranch").value=st.branchId||defaultBranchId();
+}
+function perfAddLoyalty(){perfLoyaltyForm(null)}
+function perfAddBehaviour(){perfBehaviourForm(null)}
+function perfEditEntry(kind,id){
+  var e=perfFind(kind,id);if(!e)return;
+  if(!(isMain()||(canAddPerformance()&&e.status==="pending"&&e.enteredBy===(me?me.username:"")))){alert("Only Admin can edit this entry.");return}
+  if(kind==="loyalty")perfLoyaltyForm(e);else perfBehaviourForm(e);
+}
+function perfLoyaltyForm(e){
+  if(!canAddPerformance()){requireSupervisor();return}
+  e=e||{};
+  openModal('<h2>📱 '+(e.id?"Edit":"Add")+' Loyalty Entry</h2><p class="note">Store app downloads. Status starts Pending — Admin verifies. Only verified downloads give points.</p>'+
+    '<label>Staff</label><select id="pfStaff" onchange="perfFormStaffBranch()">'+perfStaffOptions(e.staffId||"","")+'</select>'+
+    '<label>Branch</label><select id="pfBranch">'+branchOptionsHtml(e.branchId||currentBranch(),false)+'</select>'+
+    '<div class="grid2"><div><label>Date</label><input id="pfDate" type="date" value="'+esc(e.date||dutyTodayKey())+'"></div>'+
+    '<div><label>Time</label><input id="pfTime" type="time" value="'+esc(e.time||perfNowTime())+'"></div></div>'+
+    '<label>Download count</label><input id="pfCount" type="number" min="1" step="1" value="'+esc(e.count||1)+'">'+
+    '<label>Note (optional)</label><input id="pfNote" value="'+esc(e.note||"")+'" placeholder="e.g. Loyalty app downloads at counter">'+
+    '<label>Proof photo (optional)</label><input id="pfProof" type="file" accept="image/*">'+
+    (e.proofDataUrl?'<p class="note">Existing proof: '+esc(e.proofName||"photo")+' — choose a new photo only to replace.</p>':"")+
+    '<div style="height:16px"></div><div class="row"><button class="btn teal" onclick="perfSaveLoyalty(\''+(e.id||"")+'\')">Save Entry</button><button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+  document.getElementById("modalBox").classList.add("wide");
+  if(!e.id)perfFormStaffBranch();
+}
+function perfSaveLoyalty(id){
+  if(!canAddPerformance()){requireSupervisor();return}
+  var staffId=document.getElementById("pfStaff").value,branchId=document.getElementById("pfBranch").value;
+  var date=document.getElementById("pfDate").value,time=document.getElementById("pfTime").value;
+  var count=Math.floor(Number(document.getElementById("pfCount").value));
+  var note=document.getElementById("pfNote").value.trim();
+  var st=staffById(staffId);
+  if(!st){alert("Select staff.");return}
+  if((st.branchId||defaultBranchId())!==branchId){alert(st.name+" is in "+branchName(st.branchId)+". Select that branch.");return}
+  if(!date){alert("Select date.");return}
+  if(!(count>0)){alert("Download count must be 1 or more.");return}
+  perfReadFile(document.getElementById("pfProof"),function(file){
+    if(file===undefined)return;
+    var pf=perfData(),e=id?perfFind("loyalty",id):null;
+    if(id&&!e){alert("Entry not found.");return}
+    if(!confirm((id?"Save changes to":"Add")+" loyalty entry: "+st.name+", "+count+" download(s)?"))return;
+    if(!e){
+      e={id:uid(),status:"pending",enteredBy:me.username,createdAt:new Date().toISOString(),history:[],proofDataUrl:"",proofName:""};
+      pf.loyalty.unshift(e);
+      perfHistoryPush(e,"Created",count+" download(s)");
+    }else perfHistoryPush(e,"Edited",count+" download(s)");
+    e.staffId=staffId;e.branchId=branchId;e.date=date;e.time=time;e.count=count;e.note=note;
+    if(file){e.proofDataUrl=file.dataUrl;e.proofName=file.name}
+    audit(id?"Performance loyalty edited":"Performance loyalty added",st.name+" "+count+" download(s)");
+    save();closeModal();renderPerformance();
+    msg("appMsg","Loyalty entry saved (Pending Admin verification).");
+  });
+}
+function perfBehaviourForm(e){
+  if(!canAddPerformance()){requireSupervisor();return}
+  e=e||{};
+  var cats=perfData().settings.categories.slice();
+  if(e.category&&cats.indexOf(e.category)<0)cats.push(e.category);
+  openModal('<h2>⭐ '+(e.id?"Edit":"Add")+' Behaviour Entry</h2><p class="note">Status starts Pending — Admin verifies. Only verified entries count. Details/evidence: Supervisor / Manager and Admin only.</p>'+
+    '<label>Staff</label><select id="pfStaff" onchange="perfFormStaffBranch()">'+perfStaffOptions(e.staffId||"","")+'</select>'+
+    '<label>Branch</label><select id="pfBranch">'+branchOptionsHtml(e.branchId||currentBranch(),false)+'</select>'+
+    '<div class="grid2"><div><label>Good / Bad</label><select id="pfKind" onchange="perfKindChanged()"><option value="good"'+(e.kind!=="bad"?" selected":"")+'>🟢 Good</option><option value="bad"'+(e.kind==="bad"?" selected":"")+'>🔴 Bad</option></select></div>'+
+    '<div><label>Category</label><select id="pfCategory">'+cats.map(function(c){return '<option value="'+esc(c)+'"'+(c===e.category?" selected":"")+">"+esc(c)+"</option>"}).join("")+'</select></div></div>'+
+    '<label>Reason</label><input id="pfReason" value="'+esc(e.reason||"")+'" placeholder="What happened?">'+
+    '<label>How it happened</label><textarea id="pfHow" rows="2" placeholder="Details">'+esc(e.how||"")+'</textarea>'+
+    '<div class="grid2"><div><label>Date</label><input id="pfDate" type="date" value="'+esc(e.date||dutyTodayKey())+'"></div>'+
+    '<div><label>Time</label><input id="pfTime" type="time" value="'+esc(e.time||perfNowTime())+'"></div></div>'+
+    '<label>Location</label><input id="pfLocation" value="'+esc(e.location||"")+'" placeholder="e.g. Cash counter 2, entrance">'+
+    '<div class="grid2"><div><label>Camera no. (optional)</label><input id="pfCameraNo" value="'+esc(e.cameraNo||"")+'" placeholder="e.g. CAM 04"></div>'+
+    '<div><label>Camera timestamp (optional)</label><input id="pfCameraTs" value="'+esc(e.cameraTimestamp||"")+'" placeholder="e.g. 30 Dec, 6:42 PM"></div></div>'+
+    '<label>Camera evidence photo/video (optional, video max 3 MB)</label><input id="pfEvidence" type="file" accept="image/*,video/*">'+
+    (e.evidenceDataUrl?'<p class="note">Existing evidence: '+esc(e.evidenceName||"file")+' — choose a new file only to replace.</p>':"")+
+    '<label>Witness (optional)</label><input id="pfWitness" value="'+esc(e.witness||"")+'">'+
+    '<label>Points (+ for Good, − for Bad)</label><input id="pfPoints" type="number" step="any" value="'+esc(e.points!=null?e.points:5)+'">'+
+    '<label>Staff explanation (for Bad, optional)</label><textarea id="pfExplanation" rows="2">'+esc(e.explanation||"")+'</textarea>'+
+    '<div style="height:16px"></div><div class="row"><button class="btn amber" onclick="perfSaveBehaviour(\''+(e.id||"")+'\')">Save Entry</button><button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+  document.getElementById("modalBox").classList.add("wide");
+  if(!e.id)perfFormStaffBranch();
+}
+function perfKindChanged(){
+  var kind=document.getElementById("pfKind").value,p=document.getElementById("pfPoints");
+  var v=Math.abs(Number(p.value)||5);
+  p.value=kind==="bad"?-v:v;
+}
+function perfSaveBehaviour(id){
+  if(!canAddPerformance()){requireSupervisor();return}
+  var staffId=document.getElementById("pfStaff").value,branchId=document.getElementById("pfBranch").value;
+  var kind=document.getElementById("pfKind").value,category=document.getElementById("pfCategory").value;
+  var reason=document.getElementById("pfReason").value.trim(),how=document.getElementById("pfHow").value.trim();
+  var date=document.getElementById("pfDate").value,time=document.getElementById("pfTime").value;
+  var location=document.getElementById("pfLocation").value.trim();
+  var cameraNo=document.getElementById("pfCameraNo").value.trim(),cameraTs=document.getElementById("pfCameraTs").value.trim();
+  var witness=document.getElementById("pfWitness").value.trim();
+  var points=Number(document.getElementById("pfPoints").value);
+  var explanation=document.getElementById("pfExplanation").value.trim();
+  var st=staffById(staffId);
+  if(!st){alert("Select staff.");return}
+  if((st.branchId||defaultBranchId())!==branchId){alert(st.name+" is in "+branchName(st.branchId)+". Select that branch.");return}
+  if(!reason){alert("Type the reason.");return}
+  if(!date){alert("Select date.");return}
+  if(!points||(kind==="good"&&points<0)||(kind==="bad"&&points>0)){alert("Points must be + for Good and − for Bad, and not zero.");return}
+  perfReadFile(document.getElementById("pfEvidence"),function(file){
+    if(file===undefined)return;
+    var pf=perfData(),e=id?perfFind("behaviour",id):null;
+    if(id&&!e){alert("Entry not found.");return}
+    if(!confirm((id?"Save changes to":"Add")+" behaviour entry: "+st.name+", "+kind+", "+points+" points?"))return;
+    if(!e){
+      e={id:uid(),status:"pending",enteredBy:me.username,createdAt:new Date().toISOString(),history:[],evidenceDataUrl:"",evidenceName:""};
+      pf.behaviour.unshift(e);
+      perfHistoryPush(e,"Created",kind+" "+category+" "+points+" pts");
+    }else perfHistoryPush(e,"Edited",kind+" "+category+" "+points+" pts");
+    e.staffId=staffId;e.branchId=branchId;e.kind=kind;e.category=category;e.reason=reason;e.how=how;
+    e.date=date;e.time=time;e.location=location;e.cameraNo=cameraNo;e.cameraTimestamp=cameraTs;
+    e.witness=witness;e.points=points;e.explanation=explanation;
+    if(file){e.evidenceDataUrl=file.dataUrl;e.evidenceName=file.name}
+    audit(id?"Performance behaviour edited":"Performance behaviour added",st.name+" "+kind+" "+points+" pts");
+    save();closeModal();renderPerformance();
+    msg("appMsg","Behaviour entry saved (Pending Admin verification).");
+  });
+}
+function perfReview(kind,id,ok){
+  if(!isMain()){alert("Admin login needed to verify/reject.");return}
+  var e=perfFind(kind,id);if(!e||e.status!=="pending")return;
+  var st=staffById(e.staffId);
+  var ptsInput=document.getElementById("perfPts-"+id);
+  if(ok&&ptsInput){
+    var v=Number(ptsInput.value);
+    if(kind==="loyalty"){
+      if(!(v>0)){alert("Points per download must be more than 0.");return}
+      e.pointsPerDownload=v;
+    }else{
+      if(!v||(e.kind==="good"&&v<0)||(e.kind==="bad"&&v>0)){alert("Points must be + for Good and − for Bad, and not zero.");return}
+      e.points=v;
+    }
+  }
+  if(!confirm((ok?"Verify":"Reject")+" this "+kind+" entry for "+(st?st.name:"staff")+"?"))return;
+  e.status=ok?"verified":"rejected";
+  e.reviewedBy=me.username;e.reviewedAt=new Date().toISOString();
+  perfHistoryPush(e,ok?"Verified":"Rejected",kind==="loyalty"?((e.count||0)+" download(s) × "+(e.pointsPerDownload||perfData().settings.pointsPerDownload)+" pts"):(e.points+" pts"));
+  audit("Performance "+kind+" "+e.status,st?st.name:"");
+  save();renderPerformance();
+  msg("appMsg","Entry "+e.status+".");
+}
+function perfExplanation(id){
+  if(!canSeeBehaviour()){alert("Behaviour details are only for Supervisor / Manager and Admin.");return}
+  var e=perfFind("behaviour",id);if(!e)return;
+  var st=staffById(e.staffId);
+  openModal('<h2>🗣️ Staff Explanation</h2><p class="note">'+esc(st?st.name:"")+' — '+esc(e.reason||"")+'</p>'+
+    '<label>Explanation</label><textarea id="pfExplText" rows="4">'+esc(e.explanation||"")+'</textarea>'+
+    '<div style="height:14px"></div><div class="row"><button class="btn" onclick="perfSaveExplanation(\''+id+'\')">Save Explanation</button><button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+}
+function perfSaveExplanation(id){
+  var e=perfFind("behaviour",id);if(!e)return;
+  e.explanation=document.getElementById("pfExplText").value.trim();
+  perfHistoryPush(e,"Staff explanation updated","");
+  audit("Performance explanation updated",(staffById(e.staffId)||{}).name||"");
+  save();closeModal();renderPerformance();
+}
+function perfSettings(){
+  if(!isMain()){alert("Admin login needed.");return}
+  var s=perfData().settings;
+  function gradeInputs(prefix,g){
+    return '<div class="grid2"><div><label>Bronze from</label><input id="'+prefix+'Bronze" type="number" step="any" value="'+esc(g.bronze)+'"></div>'+
+    '<div><label>Silver from</label><input id="'+prefix+'Silver" type="number" step="any" value="'+esc(g.silver)+'"></div>'+
+    '<div><label>Gold from</label><input id="'+prefix+'Gold" type="number" step="any" value="'+esc(g.gold)+'"></div></div>';
+  }
+  openModal('<h2>⚙️ Performance Settings</h2>'+
+    '<label>Points per verified download</label><input id="pfSetPerDownload" type="number" step="any" min="0" value="'+esc(s.pointsPerDownload)+'">'+
+    '<h3 style="margin-top:16px">📱 Loyalty grades (points from)</h3>'+gradeInputs("pfLoy",s.loyaltyGrades)+
+    '<h3 style="margin-top:16px">⭐ Behaviour grades (points from)</h3>'+gradeInputs("pfBeh",s.behaviourGrades)+
+    '<label>Behaviour categories (one per line)</label><textarea id="pfSetCategories" rows="6">'+esc(s.categories.join("\n"))+'</textarea>'+
+    '<div style="height:16px"></div><div class="row"><button class="btn" onclick="perfSaveSettings()">Save Settings</button><button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+  document.getElementById("modalBox").classList.add("wide");
+}
+function perfSaveSettings(){
+  if(!isMain()){alert("Admin login needed.");return}
+  var per=Number(document.getElementById("pfSetPerDownload").value);
+  function grades(prefix){
+    return{bronze:Number(document.getElementById(prefix+"Bronze").value),
+      silver:Number(document.getElementById(prefix+"Silver").value),
+      gold:Number(document.getElementById(prefix+"Gold").value)};
+  }
+  var loy=grades("pfLoy"),beh=grades("pfBeh");
+  var cats=document.getElementById("pfSetCategories").value.split("\n").map(function(c){return c.trim()}).filter(function(c,i,a){return c&&a.indexOf(c)===i});
+  if(!(per>0)){alert("Points per download must be more than 0.");return}
+  var bad=[loy,beh].some(function(g){return !(g.bronze>=0&&g.silver>=g.bronze&&g.gold>=g.silver)});
+  if(bad){alert("Grade limits must be Bronze ≤ Silver ≤ Gold, and not negative.");return}
+  if(!cats.length){alert("Add at least one category.");return}
+  if(!confirm("Save performance points, grades and categories?"))return;
+  var s=perfData().settings;
+  s.pointsPerDownload=per;s.loyaltyGrades=loy;s.behaviourGrades=beh;s.categories=cats;
+  audit("Performance settings updated",per+" pts/download");
+  save();closeModal();renderPerformance();
+  msg("appMsg","Performance settings saved.");
+}
+function perfExportRows(){
+  var board=perfBoardRows(),pf=perfData(),r=board.range;
+  var rows=[["Staff Performance — "+r.label],["Branch filter: "+(perfBranchId()?branchName(perfBranchId()):"All branches")],[],
+    ["Rank","Staff","Section","Branch","Downloads","Loyalty Points"].concat(canSeeBehaviour()?["Behaviour Points","Overall","Grade"]:["Grade"])];
+  board.rows.forEach(function(x){
+    var grade=perfGrade(board.key==="overall"?x.overall:x.score,board.key==="behaviour"?"behaviour":"loyalty");
+    rows.push([x.rank,x.staff.name,x.section,x.branch,x.downloads,x.loyalty].concat(canSeeBehaviour()?[x.behaviour,x.overall,grade]:[grade]));
+  });
+  var ids={};board.rows.forEach(function(x){ids[x.staff.id]=true});
+  rows.push([]);rows.push(["Loyalty entries"]);rows.push(["Date","Time","Staff","Branch","Downloads","Points","Note","Status","Entered By"]);
+  pf.loyalty.filter(function(e){return perfEntryVisible(e,r,ids)}).forEach(function(e){
+    rows.push([e.date,e.time?fmtHM(e.time):"",((staffById(e.staffId)||{}).name||""),branchName(e.branchId),e.count,perfLoyaltyPoints(e),e.note||"",e.status,e.enteredBy||""]);
+  });
+  if(canSeeBehaviour()){
+    rows.push([]);rows.push(["Behaviour entries"]);rows.push(["Date","Time","Staff","Branch","Good/Bad","Category","Reason","How","Location","Camera No","Camera Timestamp","Witness","Points","Status","Entered By","Staff Explanation"]);
+    pf.behaviour.filter(function(e){return perfEntryVisible(e,r,ids)}).forEach(function(e){
+      rows.push([e.date,e.time?fmtHM(e.time):"",((staffById(e.staffId)||{}).name||""),branchName(e.branchId),e.kind,e.category,e.reason,e.how||"",e.location||"",e.cameraNo||"",e.cameraTimestamp||"",e.witness||"",perfBehaviourPoints(e),e.status,e.enteredBy||"",e.explanation||""]);
+    });
+  }
+  return{rows:rows,board:board};
+}
+function perfExport(kind){
+  if(!canViewPerformance()){loginChoice();return}
+  var ex=perfExportRows(),stamp=fileStamp();
+  if(kind==="csv"){
+    var csv=ex.rows.map(function(row){return row.map(function(c){return '"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\r\n");
+    downloadBlob("﻿"+csv,"text/csv","staff-performance-"+stamp+".csv");return;
+  }
+  if(kind==="excel"){
+    var html="<html><head><meta charset='UTF-8'></head><body><h2>Staff Performance — "+esc(ex.board.range.label)+"</h2><table border='1'>"+
+      ex.rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table></body></html>";
+    downloadBlob(html,"application/vnd.ms-excel","staff-performance-"+stamp+".xls");return;
+  }
+  if(kind==="pdf"){
+    var w=window.open("","_blank");
+    if(!w){alert("Please allow pop-ups to download PDF.");return}
+    w.document.write("<html><head><title>Staff Performance</title><style>body{font-family:Arial}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #999;padding:5px;text-align:left}</style></head><body>"+
+      "<h2>Staff Performance — "+esc(ex.board.range.label)+"</h2><table>"+
+      ex.rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+
+      "</table><scr"+"ipt>window.onload=function(){window.print()}<\/scr"+"ipt></body></html>");
+    w.document.close();return;
+  }
+  if(kind==="whatsapp"){
+    var lines=["*Staff Performance — "+ex.board.range.label+"*",""];
+    ex.board.rows.slice(0,15).forEach(function(x){
+      lines.push("#"+x.rank+" "+x.staff.name+" ("+x.section+") — Loyalty "+x.loyalty+(canSeeBehaviour()?", Behaviour "+x.behaviour+", Overall "+x.overall:""));
+    });
+    if(!ex.board.rows.length)lines.push("No staff data.");
+    window.open("https://wa.me/?text="+encodeURIComponent(lines.join("\n")),"_blank");
+  }
 }
 
 /* ============ Init ============ */
