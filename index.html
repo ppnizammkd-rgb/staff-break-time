@@ -1123,23 +1123,62 @@ function setScheduleCellForStaffToday(s,value){
 function openAddDutyStaff(){
   if(!requireAction())return;
   openModal("<h2>➕ Add Staff to Today's Duty</h2>"+
-    '<p class="note">Enter the staff ID. That staff will be added to today\'s duty and today\'s schedule will be updated to Working.</p>'+
-    '<label>Staff ID</label><input id="addDutyStaffId" inputmode="numeric" autocomplete="off" placeholder="Enter staff ID" onkeydown="if(event.key===\'Enter\')addDutyStaffById()">'+
+    '<p class="note">Enter the staff ID. Check the staff details below, then confirm Add. That staff will be added to today\'s duty and today\'s schedule will be updated to Working.</p>'+
+    '<label>Staff ID</label><input id="addDutyStaffId" inputmode="numeric" autocomplete="off" placeholder="Enter staff ID" oninput="previewAddDutyStaff()" onkeydown="if(event.key===\'Enter\')addDutyStaffById()">'+
+    '<div id="addDutyStaffPreview" style="margin-top:12px"><p class="note">Type the staff ID — name, section, branch and today\'s schedule status will appear here.</p></div>'+
     '<div class="row" style="margin-top:14px;justify-content:center">'+
-    '<button class="btn green" onclick="addDutyStaffById()">➕ Add Staff</button>'+
+    '<button class="btn green" id="addDutyStaffBtn" disabled onclick="addDutyStaffById()">➕ Add Staff</button>'+
     '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
   setTimeout(function(){var el=document.getElementById("addDutyStaffId");if(el)el.focus()},50);
+}
+function addDutyStaffMatch(v){
+  v=String(v||"").trim().toLowerCase();if(!v)return null;
+  return activeStaff().find(function(x){return String(x.staffId||"").trim().toLowerCase()===v})||null;
+}
+function todayScheduleStatusForStaff(s){
+  try{
+    if(typeof scheduleGridForDate!=="function")return "No schedule updated for today";
+    var d=new Date(dutyTodayKey()+"T12:00:00"),grid=scheduleGridForDate(d);
+    if(!grid||grid.length<2)return "No schedule updated for today";
+    var row=scheduleRowForStaff(grid,s);
+    if(!row)return "Not in today's schedule";
+    return schedCellLabel(row[((d.getDay()+6)%7)+2]);
+  }catch(e){return "No schedule updated for today"}
+}
+function previewAddDutyStaff(){
+  var el=document.getElementById("addDutyStaffId"),box=document.getElementById("addDutyStaffPreview"),btn=document.getElementById("addDutyStaffBtn");
+  if(!el||!box)return;
+  var v=String(el.value||"").trim();
+  if(btn)btn.disabled=true;
+  if(!v){box.innerHTML='<p class="note">Type the staff ID — name, section, branch and today\'s schedule status will appear here.</p>';return}
+  var s=addDutyStaffMatch(v);
+  if(!s){
+    var any=(state.staff||[]).find(function(x){return String(x.staffId||"").trim().toLowerCase()===v.toLowerCase()});
+    if(any){
+      box.innerHTML='<div class="alert">⚠️ <b>'+esc(any.name)+'</b> · '+esc(sectionOf(any).name)+' · '+esc(branchName(any.branchId))+'<br>This staff is not active in this branch. Switch branch / check Admin Panel.</div>';
+    }else{
+      box.innerHTML='<div class="alert">No exact match yet for this ID. Keep typing / check the ID.</div>';
+    }
+    return;
+  }
+  var already=dutyStaffList().some(function(x){return x.id===s.id});
+  box.innerHTML='<div class="ok">✅ <b style="font-size:17px">'+esc(s.name)+'</b><br>'+
+    'Section: <b>'+esc(sectionOf(s).name)+'</b> · Branch: <b>'+esc(branchName(s.branchId))+'</b><br>'+
+    'Today schedule: <b>'+esc(todayScheduleStatusForStaff(s))+'</b>'+
+    (already?'<br>Already on today\'s duty.':'<br>Correct staff? Press Add Staff to confirm.')+'</div>';
+  if(btn)btn.disabled=already;
 }
 function addDutyStaffById(){
   if(!requireAction())return;
   var el=document.getElementById("addDutyStaffId"),v=el?String(el.value||"").trim():"";
   if(!v){alert("Enter staff ID.");return}
-  var s=activeStaff().find(function(x){return String(x.staffId||"").trim().toLowerCase()===v.toLowerCase()});
+  var s=addDutyStaffMatch(v);
   if(!s){
     var any=(state.staff||[]).find(function(x){return String(x.staffId||"").trim().toLowerCase()===v.toLowerCase()});
-    alert(any?"This staff is not active in this branch. Switch branch / check Admin Panel.":"No staff found with this ID in this branch.");
+    alert(any?"This staff is not active in this branch. Switch branch / check Admin Panel.":"No staff found with this ID in this branch. Check the preview details before adding.");
     return;
   }
+  if(dutyStaffList().some(function(x){return x.id===s.id})){alert(s.name+" is already on today's duty.");return}
   var dk=dutyTodayKey(),inSchedule=setScheduleCellForStaffToday(s,"Duty");
   var ov=rosterOverrideFor(dk);
   if(ov.added.indexOf(s.id)<0)ov.added.push(s.id);
