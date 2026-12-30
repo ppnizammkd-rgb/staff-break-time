@@ -2803,16 +2803,14 @@ function schedStatus(v){
   return "duty";
 }
 function schedCellLabel(v){
+  /* Uploaded Excel/photo/text timing is shown EXACTLY as given (verbatim,
+     only outer spaces trimmed). Never uppercase/normalize/override it.
+     Only a generic duty word (or blank) becomes "Duty", which is the
+     sole case later filled with derived section timing. */
   var t=String(v==null?"":v).trim();
   if(!t)return "Duty";
-  var st=schedStatus(t);
-  if(st==="pending")return "PENDING OFF";
-  if(st==="vacation")return "VACATION";
-  if(st==="sick")return /absent/.test(t)?"ABSENT":"SICK LEAVE";
-  if(st==="annual")return "ANNUAL OFF";
-  if(st==="off")return "OFF";
   if(/^(duty|present|work|working|on)$/i.test(t))return "Duty";
-  return t.replace(/\s+/g," ").replace(/\bto\b/i,"TO").toUpperCase();
+  return t;
 }
 function schedNormSec(v){return String(v||"").toLowerCase().replace(/s$/,"").trim()}
 function schedFmtClock(mins){
@@ -2943,8 +2941,9 @@ function scheduleDayListHtml(dateObj,rangeFrom,rangeTo,opts){opts=opts||{};
   var rows=grid.slice(1).map(function(r){
     var band="";
     if(r[1]&&r[1]!==lastSec){lastSec=r[1];band='<tr class="secband"><td colspan="3" style="background:#123a7a;color:#fff;font-weight:800">'+esc(r[1].toUpperCase())+'</td></tr>'}
-    var _st=schedStatus(r[col]),_timing=dutyTimingForSchedule(r[0],r[1]);
-    var _timingTxt=_st==="duty"?esc(r[col])+"<br><small>("+_timing.hours+"h duty)</small>":"—";
+    var _st=schedStatus(r[col]);
+    /* Duty Timing column = the schedule cell exactly as uploaded/given. */
+    var _timingTxt=_st==="duty"?esc(r[col]):"—";
     return band+'<tr><td><b>'+esc(r[0])+'</b></td><td class="st-'+_st+'" style="text-align:center;font-weight:700;white-space:nowrap">'+_timingTxt+'</td><td class="st-'+_st+'" style="text-align:center;font-weight:700">'+esc(_st==="duty"?"Working":r[col])+'</td></tr>';
   }).join("");
   return '<div class="schedday">'+(opts.hideHeading?"":'<div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(heading)+'</div>')+(disp.fallback?scheduleFallbackBanner(disp.weekStart):"")+(opts.hideCounts?"":'<div class="schedcounts">'+chips+'</div>')+
@@ -3136,7 +3135,7 @@ function normalizeScheduleRows(rows,weekStart){
   var first=rows[0].map(function(c){return String(c==null?"":c).trim()});
   var isHead=first.some(function(c){return /staff|name|section|week|shift|day/i.test(c)||schedDayIndex(c)>=0||!!schedParseDate(c)});
   var data=isHead?rows.slice(1):rows;
-  var nameIdx=0,secIdx=-1,dayCols={},statusCols=[];
+  var nameIdx=0,secIdx=-1,shiftIdx=-1,dayCols={},statusCols=[];
   if(isHead){
     first.forEach(function(c,i){
       var d=schedDayIndex(c),dt=schedParseDate(c);
@@ -3148,6 +3147,7 @@ function normalizeScheduleRows(rows,weekStart){
       else if(/annual/i.test(c))statusCols.push({i:i,label:"ANNUAL OFF"});
       else if(/week\s*off|day\s*off|off\s*day/i.test(c))statusCols.push({i:i,label:"OFF"});
       else if(/section|department|dept/i.test(c))secIdx=i;
+      else if(/shift|timing|duty\s*time|^time$/i.test(c))shiftIdx=i;
       else if(/staff|name|employee/i.test(c))nameIdx=i;
     });
   }
@@ -3165,7 +3165,8 @@ function normalizeScheduleRows(rows,weekStart){
     if(/^(no|id|name|staff)$/i.test(name))return;
     var section=secIdx>=0?String(r[secIdx]==null?"":r[secIdx]).trim():"";
     if(!section)section=curSec||schedSectionForName(name);
-    var cells=SCHED_DAYS.map(function(){return "Duty"});
+    var shiftTxt=shiftIdx>=0?schedCellLabel(r[shiftIdx]):"Duty";
+    var cells=SCHED_DAYS.map(function(){return shiftTxt});
     var hasDayCols=Object.keys(dayCols).length>0;
     if(hasDayCols){
       Object.keys(dayCols).forEach(function(d){cells[d]=schedCellLabel(r[dayCols[d]])});
@@ -3179,6 +3180,7 @@ function normalizeScheduleRows(rows,weekStart){
         if(d>=0)cells[d]=sc.label;
       });
     });
+    /* Derived section timing ONLY for generic "Duty" cells with no uploaded time; uploaded timing stays verbatim. */
     cells=cells.map(function(c){return c==="Duty"?schedDutyTimingCell(name,section):c});
     out.push([name,section].concat(cells));
   });
@@ -3211,7 +3213,7 @@ function scheduleTableHtml(rows){
 function scheduleThumbHtml(){
   var sd=scheduleData();
   if(!sd.imageDataUrl&&!scheduleHasGrid())return "";
-  var src=scheduleHasGrid()?scheduleTimetableDataUrl(scheduleRows(),sd.title):sd.imageDataUrl;
+  var src=sd.imageDataUrl||scheduleTimetableDataUrl(scheduleRows(),sd.title);
   return '<div class="schedthumb" role="button" tabindex="0" title="Click to view big" onclick="viewScheduleBig()" onkeydown="if(event.key===\'Enter\')viewScheduleBig()">'+
     '<img src="'+src+'" alt="Schedule timetable image">'+
     '<div class="schedhint">🔍 Click / tap to view big</div></div>';
@@ -3237,7 +3239,7 @@ function renderScheduleCard(){
 function viewScheduleBig(){
   var sd=scheduleData();
   if(!sd.imageDataUrl&&!scheduleHasGrid())return;
-  var src=scheduleHasGrid()?scheduleTimetableDataUrl(scheduleRows(),sd.title):sd.imageDataUrl;
+  var src=sd.imageDataUrl||scheduleTimetableDataUrl(scheduleRows(),sd.title);
   openModal('<h2>📅 Schedule'+(sd.title?" — "+esc(sd.title):"")+'</h2>'+
     '<img class="schedviewimg" src="'+src+'" alt="Schedule timetable image">'+
     scheduleActionButtonsHtml()+
@@ -3258,6 +3260,7 @@ function renderSchedule(){
   var el=document.getElementById("view-schedule");if(!el||!state)return;
   var sd=scheduleData(),rows=scheduleDisplayRows();
   var html='<div class="card"><h2>📅 Schedule'+(sd.title?" — "+esc(sd.title):"")+'</h2>';
+  if(sd.imageDataUrl)html+='<div class="schedthumb" role="button" tabindex="0" title="Click to view big" onclick="viewScheduleBig()"><img src="'+sd.imageDataUrl+'" alt="Uploaded schedule photo"><div class="schedhint">📷 Uploaded schedule photo — exactly as given. Click / tap to view big</div></div>';
   html+=scheduleRangeHtml();
   if(!sd.imageDataUrl&&!rows.length)html+='<p class="note">No schedule yet. '+(canSupervisor()?"Upload schedule photo / Excel, or use AI below.":"")+'</p>';
   html+=scheduleActionButtonsHtml();
@@ -3282,11 +3285,13 @@ function scheduleDraftPreview(title,imageDataUrl,rows,weekStart,rawRows,opts){
   var h='<h3 style="margin-top:0">📅 Verify Schedule — '+esc(title)+'</h3>'+validationHtml(val)+
     '<div class="row" style="margin:8px 0"><button class="btn amber sm" onclick="openScheduleDraftCellEdit()">✏️ Fix cells in preview</button>'+
     (opts.photoOnly&&rows&&rows.length?'<button class="btn ghost sm" onclick="fixScheduleDraftPhotoOnly()">Use photo only (clear old rows)</button>':"")+'</div>';
-  if(rows&&rows.length){
+  if(imageDataUrl){
+    /* Uploaded photo shown exactly as given — its timing is the timing. */
+    h+='<img src="'+imageDataUrl+'" alt="Uploaded schedule photo" style="display:block;max-width:100%;width:auto;height:auto;margin:0 auto 10px;border:1px solid var(--line);border-radius:8px">';
+    h+='<p class="note">Uploaded schedule photo — shown exactly as given, timing included.</p>';
+  }else if(rows&&rows.length){
     h+='<img src="'+scheduleTimetableDataUrl(rows,title)+'" alt="Schedule timetable preview" style="display:block;max-width:100%;width:auto;height:auto;margin:0 auto 10px;border:1px solid var(--line);border-radius:8px">';
-    h+='<p class="note">Day timetable image — '+(grid.length-1)+' staff. After Save, tap ✏️ Edit Cells to change any day (shift time / OFF / PENDING OFF / VACATION / SICK LEAVE / ANNUAL OFF).</p>';
-  }else if(imageDataUrl){
-    h+='<img src="'+imageDataUrl+'" alt="Schedule preview" style="display:block;max-width:100%;width:auto;height:auto;max-height:420px;margin:0 auto 10px;border:1px solid var(--line);border-radius:8px">';
+    h+='<p class="note">Day timetable image — '+(grid.length-1)+' staff. Cell timing is shown exactly as uploaded. After Save, tap ✏️ Edit Cells to change any day.</p>';
   }
   return h;
 }
@@ -3386,7 +3391,7 @@ function saveScheduleCellEdit(){
     msg("appMsg","Preview fixed. AI check again above, then click Save.");
     return;
   }
-  state.schedule.rows=schedEditGrid;state.schedule.weekStart=schedEditWeekStart||scheduleWeekStart();
+  state.schedule.rows=schedEditGrid;state.schedule.imageDataUrl="";state.schedule.weekStart=schedEditWeekStart||scheduleWeekStart();
   state.schedule.updatedAt=new Date().toISOString();state.schedule.by=me.username;syncScheduleEntry(state.schedule);syncDutyRosterFromSchedule(state.schedule.weekStart);
   schedEditGrid=null;schedImgCache={key:"",url:""};
   audit("Schedule cells edited",scheduleData().title||"");
@@ -3417,7 +3422,15 @@ function uploadSchedule(){
     if(err){msg("schedMsg",err.message,"alert");return}
     var rows=[];
     sheets.forEach(function(sh){(sh.rows||[]).forEach(function(r){
-      var cells=r.map(function(c){return c instanceof Date?calDateKey(c):String(c==null?"":c).trim()});
+      var cells=r.map(function(c){
+        if(c instanceof Date&&!isNaN(c)){
+          var hasTime=c.getHours()||c.getMinutes()||c.getSeconds();
+          if(hasTime&&c.getFullYear()<1900)return schedFmtClock(c.getHours()*60+c.getMinutes()); /* Excel time-only cell: timing exactly as given */
+          if(hasTime)return schedFmtDate(c)+" "+schedFmtClock(c.getHours()*60+c.getMinutes());
+          return calDateKey(c);
+        }
+        return String(c==null?"":c).trim();
+      });
       if(cells.some(function(c){return c!==""}))rows.push(cells);
     })});
     if(!rows.length){msg("schedMsg","No schedule rows found in file.","alert");return}
@@ -3571,7 +3584,7 @@ function downloadScheduleJpgDataUrl(dataUrl){
 function exportScheduleJPG(){
   if(!requireSupervisor())return;
   var sd=scheduleData(),rows=scheduleDisplayRows();
-  if(rows.length){downloadScheduleJpgDataUrl(scheduleCanvasFromRows(rows).toDataURL("image/jpeg",0.92));return}
+  if(!sd.imageDataUrl&&rows.length){downloadScheduleJpgDataUrl(scheduleCanvasFromRows(rows).toDataURL("image/jpeg",0.92));return}
   if(sd.imageDataUrl){
     var img=new Image();
     img.onload=function(){
