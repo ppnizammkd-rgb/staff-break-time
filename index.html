@@ -1032,7 +1032,7 @@ function updatePendingBadge(){
 }
 function refreshFilters(){
   renderBranchSelector();
-  var secOpts='<option value="">All sections</option>'+branchSections().map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+"</option>"}).join("");
+  var secOpts='<option value="">All categories (Mixed — everyone)</option>'+branchSections().map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+"</option>"}).join("");
   document.getElementById("sectionFilter").innerHTML=secOpts;
   document.getElementById("rSection").innerHTML=secOpts;
   var staffOpts='<option value="">All staff</option>'+state.staff.filter(function(s){return s.active!==false&&inCurrentBranch(s)}).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+" ("+esc(sectionOf(s).name)+")</option>"}).join("");
@@ -3904,6 +3904,25 @@ function perfBoardRows(){
   return{rows:rows,range:r,key:key};
 }
 function perfSetFilter(k,v){perfF[k]=v;renderPerformance()}
+function perfSections(){var br=perfBranchId();return state.sections.filter(function(sec){return !br||(sec.branchId||defaultBranchId())===br})}
+function perfCategoryName(){if(!perfF.section)return"All (Mixed)";var sec=state.sections.find(function(x){return x.id===perfF.section});return sec?sec.name:"All (Mixed)"}
+function perfSetCategory(id){perfF.section=id||"";perfF.staff="";if(canSeeBehaviour())perfF.board="overall";renderPerformance()}
+function perfCategorySummary(){
+  var keep={section:perfF.section,staff:perfF.staff,search:perfF.search};
+  perfF.section="";perfF.staff="";perfF.search="";
+  var all=perfBoardRows().rows;
+  perfF.section=keep.section;perfF.staff=keep.staff;perfF.search=keep.search;
+  var map={},order=[];
+  perfSections().forEach(function(sec){map[sec.id]={id:sec.id,name:sec.name,staff:0,downloads:0,loyalty:0,behaviour:0,overall:0,top:"",topScore:null};order.push(sec.id)});
+  all.forEach(function(x){
+    var id=x.staff.sectionId||"";
+    if(!map[id]){map[id]={id:id,name:x.section||"Other",staff:0,downloads:0,loyalty:0,behaviour:0,overall:0,top:"",topScore:null};order.push(id)}
+    var c=map[id];c.staff++;c.downloads+=x.downloads;c.loyalty+=x.loyalty;c.behaviour+=x.behaviour;c.overall+=x.overall;
+    var score=canSeeBehaviour()?x.overall:x.loyalty;
+    if(c.topScore===null||score>c.topScore){c.topScore=score;c.top=x.staff.name}
+  });
+  return order.map(function(id){return map[id]});
+}
 function perfStaffOptions(selected,branchId){
   return state.staff.filter(function(st){return st.active!==false&&(!branchId||(st.branchId||defaultBranchId())===branchId)})
     .slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name))})
@@ -3948,7 +3967,7 @@ function renderPerformance(){
     '<div><label>Date</label><input type="date" value="'+esc(perfF.date)+'" onchange="perfSetFilter(\'date\',this.value)"></div>'+
     '<div><label>Branch</label><select onchange="perfSetFilter(\'branch\',this.value)"><option value="__current"'+(perfF.branch==="__current"?" selected":"")+">Current branch ("+esc(branchName())+')</option><option value=""'+(perfF.branch===""?" selected":"")+'">All branches</option>'+
       branchesList().map(function(b){return '<option value="'+esc(b.id)+'"'+(perfF.branch===b.id?" selected":"")+">"+esc(b.name)+"</option>"}).join("")+'</select></div>'+
-    '<div><label>Section</label><select onchange="perfSetFilter(\'section\',this.value)">'+secOpts+'</select></div>'+
+    '<div><label>Category / Section</label><select onchange="perfSetCategory(this.value)">'+secOpts+'</select></div>'+
     '<div><label>Staff</label><select onchange="perfSetFilter(\'staff\',this.value)">'+staffOpts+'</select></div>'+
     '<div><label>Search</label><input value="'+esc(perfF.search)+'" placeholder="🔎 Staff name" oninput="perfF.search=this.value" onchange="renderPerformance()"></div>'+
     '</div><div class="row" style="margin-top:14px">';
@@ -3958,6 +3977,18 @@ function renderPerformance(){
     '<button class="btn ghost sm" onclick="perfExport(\'csv\')">⬇ CSV</button><button class="btn green sm" onclick="perfExport(\'whatsapp\')">💬 WhatsApp</button></div>'+
     '<p class="note" style="margin-top:8px">1 verified download = '+esc(pf.settings.pointsPerDownload)+' point(s). '+
     (canSeeBehaviour()?"Behaviour details/evidence: Supervisor / Manager and Admin only.":"Customer Service view: Loyalty only — behaviour details are hidden.")+'</p></div>';
+
+  var catSummary=perfCategorySummary();
+  var catTotals=catSummary.reduce(function(a,c){a.staff+=c.staff;a.downloads+=c.downloads;a.loyalty+=c.loyalty;a.behaviour+=c.behaviour;a.overall+=c.overall;return a},{staff:0,downloads:0,loyalty:0,behaviour:0,overall:0});
+  html+='<div class="card"><h2 style="margin:0">👥 All / Category Performance</h2>'+
+    '<p class="note" style="margin:6px 0 10px"><b>All (Mixed)</b> shows everyone together. Tap a category (e.g. Cashier) to see only that category — Loyalty'+(canSeeBehaviour()?' + Behaviour + Overall':'')+' together. Now showing: <b>'+esc(perfCategoryName())+'</b> ('+rows.length+' staff)</p>'+
+    '<div class="row" style="flex-wrap:wrap;gap:8px">'+
+    '<button class="btn '+(!perfF.section?"":"ghost")+'" onclick="perfSetCategory(\'\')">🌐 All (Mixed)</button>'+
+    perfSections().map(function(sec){return '<button class="btn '+(perfF.section===sec.id?"":"ghost")+'" onclick="perfSetCategory(\''+esc(sec.id)+'\')">'+esc(sec.name)+'</button>'}).join("")+
+    '</div><div style="height:10px"></div><div class="tblwrap"><table><tr><th>Category</th><th>Staff</th><th>Downloads</th><th>Loyalty Pts</th>'+(canSeeBehaviour()?'<th>Behaviour Pts</th><th>Overall</th>':"")+'<th>Top Staff</th></tr>'+
+    '<tr style="cursor:pointer" onclick="perfSetCategory(\'\')"><td><b>🌐 All (Mixed)</b></td><td>'+catTotals.staff+'</td><td>'+catTotals.downloads+'</td><td><b>'+catTotals.loyalty+'</b></td>'+(canSeeBehaviour()?'<td><b>'+catTotals.behaviour+'</b></td><td><b>'+catTotals.overall+'</b></td>':"")+'<td>—</td></tr>'+
+    catSummary.map(function(c){return '<tr style="cursor:pointer'+(perfF.section===c.id?';background:#e8effa':"")+'" onclick="perfSetCategory(\''+esc(c.id)+'\')"><td><b>'+esc(c.name)+'</b></td><td>'+c.staff+'</td><td>'+c.downloads+'</td><td><b>'+c.loyalty+'</b></td>'+(canSeeBehaviour()?'<td><b>'+c.behaviour+'</b></td><td><b>'+c.overall+'</b></td>':"")+'<td>'+esc(c.top||"—")+'</td></tr>'}).join("")+
+    '</table></div></div>';
 
   if(isMain()){
     var pending=pf.loyalty.filter(function(e){return e.status==="pending"}).map(function(e){return{kind:"loyalty",e:e}})
@@ -3973,7 +4004,8 @@ function renderPerformance(){
     }
   }
 
-  html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🏅 Leaderboard</h2><div class="row">'+
+  html+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🏅 '+esc(perfCategoryName())+' Leaderboard</h2><div class="row">'+
+    '<button class="btn '+(!perfF.section?"":"ghost")+' sm" onclick="perfSetCategory(\'\')">🌐 All (Mixed)</button>'+
     '<button class="btn '+(perfF.board==="loyalty"?"":"ghost")+' sm" onclick="perfSetFilter(\'board\',\'loyalty\')">📱 Loyalty</button>'+
     (canSeeBehaviour()?'<button class="btn '+(perfF.board==="behaviour"?"":"ghost")+' sm" onclick="perfSetFilter(\'board\',\'behaviour\')">⭐ Behaviour</button>'+
     '<button class="btn '+(perfF.board==="overall"?"":"ghost")+' sm" onclick="perfSetFilter(\'board\',\'overall\')">🏆 Overall</button>':"")+
@@ -4319,7 +4351,7 @@ function perfSaveSettings(){
 }
 function perfExportRows(){
   var board=perfBoardRows(),pf=perfData(),r=board.range;
-  var rows=[["Staff Performance — "+r.label],["Branch filter: "+(perfBranchId()?branchName(perfBranchId()):"All branches")],[],
+  var rows=[["Staff Performance — "+r.label],["View: "+perfCategoryName()+(perfF.section?" category":" — everyone together")],["Branch filter: "+(perfBranchId()?branchName(perfBranchId()):"All branches")],[],
     ["Rank","Staff","Section","Branch","Downloads","Loyalty Points"].concat(canSeeBehaviour()?["Behaviour Points","Overall","Grade"]:["Grade"])];
   board.rows.forEach(function(x){
     var grade=perfGrade(board.key==="overall"?x.overall:x.score,board.key==="behaviour"?"behaviour":"loyalty");
