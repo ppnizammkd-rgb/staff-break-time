@@ -638,9 +638,16 @@ function normalizeState(){
     state.schedule.weekStart=_sws;
     if(!state.schedules[_sws])state.schedules[_sws]=JSON.parse(JSON.stringify(state.schedule));
   }
-  if(!state.schedule.rows.length&&!state.schedule.imageDataUrl&&!state.schedule.pdfDataUrl&&Object.keys(state.schedules).length){
-    var _skeys=Object.keys(state.schedules).sort();
-    state.schedule=JSON.parse(JSON.stringify(state.schedules[_skeys[_skeys.length-1]]));
+  if(Object.keys(state.schedules).length){
+    /* state.schedule is what the Schedule interface shows (title/photo/
+       timetable/Edit Cells). If a newer week exists in schedules{} (e.g.
+       created by roster/mark sync while state.schedule was last week's),
+       promote it — otherwise the interface keeps showing the old week. */
+    var _skeys=Object.keys(state.schedules).sort(),_latestWs=_skeys[_skeys.length-1];
+    var _curWs=calDateKey(schedMonday(schedParseDate(state.schedule.weekStart||"")||new Date(0)));
+    if(!state.schedule.rows.length&&!state.schedule.imageDataUrl&&!state.schedule.pdfDataUrl||_latestWs>_curWs){
+      state.schedule=JSON.parse(JSON.stringify(state.schedules[_latestWs]));
+    }
   }
   if(!state.settings)state.settings={breakLimitMins:60,managers:[]};
   if(!Array.isArray(state.settings.managers))state.settings.managers=[];
@@ -708,9 +715,14 @@ async function cloudFetch(path,opts,timeoutMs){
     return await fetch(SUPABASE_URL+path,opts);
   }finally{if(timer)clearTimeout(timer)}
 }
+var cloudSaveInFlight=false,cloudSavePending=false;
 async function cloudSaveNow(){
   if(!state)return false;
   if(!bootSyncDone)return false; /* held: syncFromCloud() pushes after first sync */
+  /* Serialize: two overlapping POSTs could land out of order and an older
+     snapshot would overwrite newer data in the cloud. */
+  if(cloudSaveInFlight){cloudSavePending=true;return false}
+  cloudSaveInFlight=true;
   setSync("☁️ Saving...");
   try{
     var snapshot=JSON.parse(JSON.stringify(state));
@@ -725,6 +737,9 @@ async function cloudSaveNow(){
   }catch(e){
     cloudOnline=false;showOffline(true);setSync("⚠️ Offline");
     return false;
+  }finally{
+    cloudSaveInFlight=false;
+    if(cloudSavePending){cloudSavePending=false;cloudSaveNow()}
   }
 }
 /* Supabase Auth recovery link arrives in URL hash: #access_token=...&type=recovery */
@@ -1500,32 +1515,99 @@ function syncDutyRosterFromSchedule(weekStart){
     if(other.length)state.dutyRoster[dk]=other;else delete state.dutyRoster[dk];
   }
   if(state.dutyRosterOverride)delete state.dutyRosterOverride[dk];
-  if(state.dutyStatusMarks)delete state.dutyStatusMarks[dk];
+  /* Reconcile today's status marks with the new schedule instead of wiping
+     them all: a mark is cleared only when today's cell is now Working;
+     Sick/Absent/etc. badges + explanations survive a schedule save that
+     still shows them off (e.g. editing another day of the same week). */
+  if(state.dutyStatusMarks&&state.dutyStatusMarks[dk]){
+    var _marks=state.dutyStatusMarks[dk];
+    var _disp=scheduleDisplayGridForDate(d),_grid=_disp?_disp.grid:null,_col=((d.getDay()+6)%7)+2;
+    Object.keys(_marks).forEach(function(id){
+      var st=staffById(id),row=(st&&_grid)?scheduleRowForStaff(_grid,st):null;
+      if(!st||(row&&schedStatus(row[_col])==="duty"))delete _marks[id];
+    });
+    if(!Object.keys(_marks).length)delete state.dutyStatusMarks[dk];
+  }
   rosterDraft=null;
 }
-function setScheduleCellForStaffToday(s,value){
+/* --- Roster <-> Schedule sync (today) ---
+   One shared path so Save Duty Staff, Add Staff and Mark status all update
+   the SAME schedule entry the Schedule interface reads. Bugs fixed here:
+   (a) saveRoster() never wrote to the schedule at all — ticking ZAHRA and
+       Saving left her Annual Leave/OFF in the Schedule interface;
+   (b) the updated entry was stored in schedules{} but state.schedule was
+       only replaced when it was already the same week — with last week's
+       schedule saved, the interface (title/photo/timetable/Edit Cells)
+       kept showing the old week;
+   (c) a cloned photo/PDF schedule kept its image, hiding the updated
+       timetable behind the old photo. */
+function ensureTodayScheduleGrid(){
   var dk=dutyTodayKey(),d=new Date(dk+"T12:00:00");
-  if(typeof scheduleEntryForDate!=="function")return false;
+  if(typeof scheduleEntryForDate!=="function")return null;
   var key=schedWeekKeyForDate(d),col=((d.getDay()+6)%7)+2;
   var entry=scheduleEntryForDate(d);
   if(!entry){
-    var latest=latestScheduleEntry();if(!latest)return false;
-    entry=JSON.parse(JSON.stringify(latest.entry));
-    entry.weekStart=key;entry.rows=normalizeScheduleRows(entry.rows,key);
+    var latest=latestScheduleEntry();
+    if(latest){
+      entry=JSON.parse(JSON.stringify(latest.entry));
+      entry.weekStart=key;entry.rows=normalizeScheduleRows(entry.rows,key);
+    }else{
+      /* No schedule ever saved: create this week's grid from active staff
+         (all OFF) so roster Save / marks have a schedule to update and
+         the Schedule interface shows today instead of "no schedule". */
+      entry={title:"Weekly Schedule",imageDataUrl:"",pdfDataUrl:"",pdfName:"",weekStart:key,
+        rows:[schedHeader(key)].concat(activeStaff().map(function(st){
+          return [st.name,sectionOf(st).name,"OFF","OFF","OFF","OFF","OFF","OFF","OFF"];
+        }))};
+    }
   }
-  var grid=normalizeScheduleRows(entry.rows,key);
-  var row=scheduleRowForStaff(grid,s);
-  if(!row){
-    row=[s.name,sectionOf(s).name,"OFF","OFF","OFF","OFF","OFF","OFF","OFF"];
-    grid.push(row);
-  }
-  if(value==="Duty"){if(schedStatus(row[col])!=="duty")row[col]=dutyTimingForSchedule(s.name,sectionOf(s).name,s).label}else row[col]=value;
-  entry.rows=grid;entry.weekStart=key;entry.updatedAt=new Date().toISOString();
-  if(me)entry.by=me.username;
-  schedulesMap()[key]=JSON.parse(JSON.stringify(entry));
-  if(scheduleWeekStart()===key)state.schedule=JSON.parse(JSON.stringify(entry));
+  return {entry:entry,grid:normalizeScheduleRows(entry.rows,key),key:key,col:col,dk:dk};
+}
+function commitTodayScheduleGrid(ctx){
+  ctx.entry.rows=ctx.grid;ctx.entry.weekStart=ctx.key;
+  /* Timetable is now authoritative; a stale photo/PDF would hide it. */
+  ctx.entry.imageDataUrl="";ctx.entry.pdfDataUrl="";ctx.entry.pdfName="";
+  ctx.entry.updatedAt=new Date().toISOString();
+  if(me)ctx.entry.by=me.username;
+  schedulesMap()[ctx.key]=JSON.parse(JSON.stringify(ctx.entry));
+  state.schedule=JSON.parse(JSON.stringify(ctx.entry));
   schedImgCache={key:"",url:""};
   return true;
+}
+function scheduleGridRowFor(ctx,s){
+  var row=scheduleRowForStaff(ctx.grid,s);
+  if(!row){
+    row=[s.name,sectionOf(s).name,"OFF","OFF","OFF","OFF","OFF","OFF","OFF"];
+    ctx.grid.push(row);
+  }
+  return row;
+}
+function setScheduleCellForStaffToday(s,value){
+  var ctx=ensureTodayScheduleGrid();if(!ctx)return false;
+  var row=scheduleGridRowFor(ctx,s);
+  if(value==="Duty"){if(schedStatus(row[ctx.col])!=="duty")row[ctx.col]=dutyTimingForSchedule(s.name,sectionOf(s).name,s).label}else row[ctx.col]=value;
+  return commitTodayScheduleGrid(ctx);
+}
+/* Roster Save -> Schedule today, for ALL active staff in this branch:
+   ticked = Working; unticked = their status mark if any, else Week Off
+   when the cell was Working, else the existing non-duty cell is kept
+   (never overwrite Sick/Pending/Annual with plain OFF). Other branches'
+   rows and other days are untouched. */
+function syncScheduleTodayFromRoster(ids){
+  var ctx=ensureTodayScheduleGrid();if(!ctx)return false;
+  var onSet={},marks=dutyStatusMarksFor(ctx.dk);
+  (ids||[]).forEach(function(id){onSet[id]=true});
+  activeStaff().forEach(function(s){
+    var row=scheduleGridRowFor(ctx,s);
+    if(onSet[s.id]){
+      if(schedStatus(row[ctx.col])!=="duty")row[ctx.col]=dutyTimingForSchedule(s.name,sectionOf(s).name,s).label;
+    }else if(marks[s.id]&&marks[s.id].status){
+      row[ctx.col]=marks[s.id].status;
+    }else if(schedStatus(row[ctx.col])==="duty"){
+      row[ctx.col]="OFF";
+    }
+  });
+  return commitTodayScheduleGrid(ctx);
 }
 function openAddDutyStaff(){
   if(!requireAction())return;
@@ -1840,10 +1922,12 @@ function saveRoster(){
   var otherIds=(Array.isArray(state.dutyRoster[dk])?state.dutyRoster[dk]:[]).filter(function(id){var st=staffById(id);return st&&!inCurrentBranch(st)});
   state.dutyRoster[dk]=otherIds.concat(ids);
   ids.forEach(function(id){delete dutyStatusMarksFor(dk)[id]});
-  audit("Duty roster saved",branchName()+" — "+ids.length+" staff on duty — "+dk);
+  if(state.dutyRosterOverride)delete state.dutyRosterOverride[dk];
+  var inSchedule=syncScheduleTodayFromRoster(ids);
+  audit("Duty roster saved",branchName()+" — "+ids.length+" staff on duty — "+dk+(inSchedule?" (schedule updated)":""));
   rosterExpanded=false;
   save();renderAll();
-  msg("appMsg","Today's duty staff saved: "+ids.length+" staff.");
+  msg("appMsg","Today's duty staff saved: "+ids.length+" staff"+(inSchedule?" — schedule updated for today.":"."));
 }
 /* ============ AI Assistant (local, rule-based) ============ */
 var aiInput="",aiResultHtml="",aiPlanTime="18:00",aiPlanEntrances=2,aiPlanSection="";
@@ -2198,6 +2282,8 @@ function submitManual(){
   var outAt=actualFromDuty(date,out),inAt=inn?actualFromDuty(date,inn):null;
   if(inAt&&inAt<=outAt){inAt.setDate(inAt.getDate()+1)}
   if(inAt&&inAt<=outAt){alert("Coming back time must be after going time.");return}
+  if(inAt&&(inAt-outAt)>18*3600000){alert("Duration is more than 18 hours — check going / coming back times.");return}
+  if(!inAt&&openMovement(staffId)){alert("This staff member is already out. Note Came Back first, or enter a coming back time.");return}
   if(!guardStaffBranch(staffId))return;
   var mv={id:uid(),staffId:staffId,branchId:staffById(staffId).branchId||currentBranch(),type:document.getElementById("mType").value,
     outAt:outAt.toISOString(),inAt:inAt?inAt.toISOString():null,dutyDate:date,
@@ -2231,7 +2317,7 @@ function reportRange(){
   var dval=document.getElementById("rDate").value||todayInputVal();
   var base=new Date(dval+"T12:00:00");var fromD,toD;
   if(period==="daily"){fromD=new Date(base);toD=new Date(base)}
-  else if(period==="weekly"){fromD=new Date(base);fromD.setDate(fromD.getDate()-fromD.getDay());toD=new Date(fromD);toD.setDate(toD.getDate()+6)}
+  else if(period==="weekly"){fromD=new Date(base);fromD.setDate(fromD.getDate()-((fromD.getDay()+6)%7));toD=new Date(fromD);toD.setDate(toD.getDate()+6)} /* Mon–Sun, same as schedule */
   else{fromD=new Date(base.getFullYear(),base.getMonth(),1);toD=new Date(base.getFullYear(),base.getMonth()+1,0)}
   return{fromKey:calDateKey(fromD),toKey:calDateKey(toD),from:fromD,to:toD,period:period};
 }
@@ -2252,7 +2338,11 @@ function reportData(){
     var mins={},overs={};
     activityTypes().forEach(function(a){
       mins[a.id]=t[a.id]||0;
-      var lim=r.period==="daily"?allowanceForType(s.id,a.id,r.fromKey):activityDefaultLimit(a.id);
+      /* Weekly/monthly totals must be compared with the limit for the
+         WHOLE range (sum of each day's allowance), not one day's limit —
+         otherwise everyone shows Over in weekly/monthly reports. */
+      var lim=0;
+      for(var _d=new Date(r.from);_d<=r.to;_d.setDate(_d.getDate()+1))lim+=allowanceForType(s.id,a.id,calDateKey(_d));
       overs[a.id]=mins[a.id]>lim;
     });
     return{staff:s,section:sec.name,duty:s.dutyOverride?Number(s.dutyOverride):sec.dutyHours,mins:mins,overs:overs,
@@ -2313,6 +2403,7 @@ function saveEditMovement(id){
     outAt:outD.toISOString(),inAt:inD?inD.toISOString():null,dutyDate:date,
     note:document.getElementById("eNote").value.trim()};
   if(payload.inAt&&new Date(payload.inAt)<=new Date(payload.outAt)){alert("Coming back must be after going.");return}
+  if(payload.inAt&&(new Date(payload.inAt)-new Date(payload.outAt))>18*3600000){alert("Duration is more than 18 hours — check went / came back times.");return}
   if(isMain()){
     var m=state.movements.find(function(x){return x.id===id});
     if(m){m.type=payload.type;m.outAt=payload.outAt;m.inAt=payload.inAt;m.note=payload.note;m.dutyDate=payload.dutyDate}
@@ -2641,7 +2732,19 @@ function saveStaff(id){
   var data={name:name,staffId:sid,branchId:fBr,sectionId:document.getElementById("fSection").value,
     phone:document.getElementById("fPhone").value.trim(),joiningDate:document.getElementById("fJoin").value,
     dutyOverride:document.getElementById("fDuty").value,notes:document.getElementById("fNotes").value.trim()};
-  if(id){Object.assign(staffById(id),data);audit("Staff edited",name+" ("+(sid||"—")+")")}
+  if(id){
+    var _old=staffById(id),_oldName=_old.name,_oldSec=sectionOf(_old).name;
+    Object.assign(_old,data);
+    /* Keep schedule rows attached after rename / section move, otherwise
+       roster->schedule sync appends a duplicate row and the old row
+       (e.g. ZAHRA Annual Leave) stays in the Schedule interface. */
+    var _newSec=sectionOf(_old).name,_seenSched={};
+    var _fixRows=function(rows){(rows||[]).forEach(function(r,i){if(i>0&&normNameKey(r[0])===normNameKey(_oldName)&&secNameKey(r[1])===secNameKey(_oldSec)){r[0]=name;r[1]=_newSec}})};
+    if(state.schedule&&state.schedule.rows)_fixRows(state.schedule.rows);
+    Object.keys(state.schedules||{}).forEach(function(k){var _e=state.schedules[k];if(_e&&_e.rows&&!_seenSched[k]){_seenSched[k]=true;_fixRows(_e.rows)}});
+    schedImgCache={key:"",url:""};
+    audit("Staff edited",name+" ("+(sid||"—")+")");
+  }
   else{data.id=uid();data.active=true;state.staff.push(data);audit("Staff added",name+" ("+(sid||"—")+")")}
   save();closeModal();refreshFilters();renderAll();
 }
@@ -2652,6 +2755,13 @@ function deleteStaff(id){
   if(!confirm("Delete "+s.name+" permanently? Their time entries will also be removed."))return;
   state.staff=state.staff.filter(function(x){return x.id!==id});
   state.movements=state.movements.filter(function(m){return m.staffId!==id});
+  /* Clean orphans so deleted staff cannot reappear on duty board/reports */
+  Object.keys(state.dutyRoster||{}).forEach(function(k){state.dutyRoster[k]=(state.dutyRoster[k]||[]).filter(function(x){return x!==id})});
+  Object.keys(state.dutyRosterOverride||{}).forEach(function(k){var ov=state.dutyRosterOverride[k];if(ov){ov.added=(ov.added||[]).filter(function(x){return x!==id});ov.removed=(ov.removed||[]).filter(function(x){return x!==id})}});
+  Object.keys(state.dutyStatusMarks||{}).forEach(function(k){if(state.dutyStatusMarks[k])delete state.dutyStatusMarks[k][id]});
+  ["allowances","prayerAllowances","otherAllowances","activityAllowances"].forEach(function(key){Object.keys(state[key]||{}).forEach(function(k){if(state[key][k]&&typeof state[key][k]==="object")delete state[key][k][id]})});
+  state.approvals=(state.approvals||[]).filter(function(a){return !(a.payload&&a.payload.staffId===id)});
+  if(state.performance){["loyalty","behaviour","boardEntries"].forEach(function(k){if(Array.isArray(state.performance[k]))state.performance[k]=state.performance[k].filter(function(e){return e.staffId!==id})})}
   audit("Staff deleted",s.name);save();refreshFilters();renderAll();
 }
 function sectionForm(id){
@@ -2671,7 +2781,12 @@ function saveSection(id){
   if(!name){alert("Enter section name.");return}
   if(!(duty>0))duty=9;
   var secBr=document.getElementById("fSecBranch").value;
-  if(id){var sec=state.sections.find(function(x){return x.id===id});sec.name=name;sec.dutyHours=duty;sec.branchId=secBr;audit("Section edited",name+" "+duty+"h — "+branchName(secBr))}
+  if(id){var sec=state.sections.find(function(x){return x.id===id}),_oldSecName=sec.name;sec.name=name;sec.dutyHours=duty;sec.branchId=secBr;
+    var _fixSec=function(rows){(rows||[]).forEach(function(r,i){if(i>0&&secNameKey(r[1])===secNameKey(_oldSecName))r[1]=name})};
+    if(state.schedule&&state.schedule.rows)_fixSec(state.schedule.rows);
+    Object.keys(state.schedules||{}).forEach(function(k){var _e=state.schedules[k];if(_e&&_e.rows)_fixSec(_e.rows)});
+    schedImgCache={key:"",url:""};
+    audit("Section edited",name+" "+duty+"h — "+branchName(secBr))}
   else{state.sections.push({id:uid(),name:name,dutyHours:duty,branchId:secBr});audit("Section added",name+" "+duty+"h — "+branchName(secBr))}
   save();closeModal();refreshFilters();renderAll();
 }
@@ -3964,10 +4079,18 @@ function fixScheduleDraftPhotoOnly(){
 }
 function openScheduleCellEdit(){
   if(!requireSupervisor())return;
-  if(!scheduleHasGrid()){alert("No timetable schedule yet. Generate or upload Excel first.");return}
+  if(!scheduleHasGrid()&&!latestScheduleEntry()){alert("No timetable schedule yet. Generate or upload Excel first.");return}
   schedEditDraft=false;
-  schedEditWeekStart=scheduleWeekStart();
-  schedEditGrid=normalizeScheduleRows(scheduleRows(),schedEditWeekStart);
+  /* Edit the week containing today when one exists — editing last week's
+     grid and saving it never changed today's duty staff. */
+  var _todayEntry=scheduleEntryForDate(new Date());
+  if(_todayEntry){
+    schedEditWeekStart=schedWeekKeyForDate(new Date());
+    schedEditGrid=normalizeScheduleRows(_todayEntry.rows,schedEditWeekStart);
+  }else{
+    schedEditWeekStart=scheduleWeekStart();
+    schedEditGrid=normalizeScheduleRows(scheduleRows(),schedEditWeekStart);
+  }
   renderScheduleCellEdit();
 }
 function renderScheduleCellEdit(){
@@ -4687,6 +4810,7 @@ function perfSaveBoardEntry(boardId,id){
   var value=Number(document.getElementById("pfBoardValue").value);
   var st=staffById(staffId);
   if(!st){alert("Select staff.");return}
+  if(assignedBranchId()&&(st.branchId||defaultBranchId())!==assignedBranchId()){alert("This staff member is in another branch.");return}
   branchId=st.branchId||branchId||defaultBranchId();
   if(!date)date=dutyTodayKey();
   if(isNaN(value))value=b.type==="grade"?100:b.type==="count"?1:5;
@@ -4695,7 +4819,7 @@ function perfSaveBoardEntry(boardId,id){
   var pf=perfData(),e=id?perfFind("board",id):null;
   if(id&&!e){alert("Entry not found.");return}
   if(!e){e={id:uid(),boardId:b.id,status:"pending",enteredBy:me.username,createdAt:new Date().toISOString(),history:[]};pf.boardEntries.unshift(e);perfHistoryPush(e,"Created",b.name+" "+value)}
-  else perfHistoryPush(e,"Edited",b.name+" "+value);
+  else{perfHistoryPush(e,"Edited",b.name+" "+value);if(!isMain()&&e.status!=="pending"){e.status="pending";perfHistoryPush(e,"Back to Pending","Edited after review — Admin must verify again")}}
   e.boardId=b.id;e.staffId=staffId;e.branchId=branchId;e.date=date;e.time=time;e.statusLabel=label;e.note=note;
   if(b.type==="grade")e.score=value;else if(b.type==="count")e.count=value;else e.points=value;
   audit(id?"Performance board edited":"Performance board marking added",b.name+" — "+st.name+" "+value);
@@ -4725,6 +4849,7 @@ function perfSaveLoyalty(id){
   var note=document.getElementById("pfNote").value.trim();
   var st=staffById(staffId);
   if(!st){alert("Select staff.");return}
+  if(assignedBranchId()&&(st.branchId||defaultBranchId())!==assignedBranchId()){alert("This staff member is in another branch.");return}
   branchId=st.branchId||branchId||defaultBranchId();
   if(!date)date=dutyTodayKey();
   if(!(count>0))count=1;
@@ -4736,7 +4861,7 @@ function perfSaveLoyalty(id){
       e={id:uid(),status:"pending",enteredBy:me.username,createdAt:new Date().toISOString(),history:[],proofDataUrl:"",proofName:""};
       pf.loyalty.unshift(e);
       perfHistoryPush(e,"Created",count+" download(s)");
-    }else perfHistoryPush(e,"Edited",count+" download(s)");
+    }else{perfHistoryPush(e,"Edited",count+" download(s)");if(!isMain()&&e.status!=="pending"){e.status="pending";perfHistoryPush(e,"Back to Pending","Edited after review — Admin must verify again")}}
     e.staffId=staffId;e.branchId=branchId;e.date=date;e.time=time;e.count=count;e.note=note;
     if(file){e.proofDataUrl=file.dataUrl;e.proofName=file.name}
     audit(id?"Performance loyalty edited":"Performance loyalty added",st.name+" "+count+" download(s)");
@@ -4787,6 +4912,7 @@ function perfSaveBehaviour(id){
   var explanation=document.getElementById("pfExplanation").value.trim();
   var st=staffById(staffId);
   if(!st){alert("Select staff.");return}
+  if(assignedBranchId()&&(st.branchId||defaultBranchId())!==assignedBranchId()){alert("This staff member is in another branch.");return}
   branchId=st.branchId||branchId||defaultBranchId();
   if(!date)date=dutyTodayKey();
   if(!points)points=kind==="bad"?-5:5;
@@ -4799,7 +4925,7 @@ function perfSaveBehaviour(id){
       e={id:uid(),status:"pending",enteredBy:me.username,createdAt:new Date().toISOString(),history:[],evidenceDataUrl:"",evidenceName:""};
       pf.behaviour.unshift(e);
       perfHistoryPush(e,"Created",kind+" "+category+" "+points+" pts");
-    }else perfHistoryPush(e,"Edited",kind+" "+category+" "+points+" pts");
+    }else{perfHistoryPush(e,"Edited",kind+" "+category+" "+points+" pts");if(!isMain()&&e.status!=="pending"){e.status="pending";perfHistoryPush(e,"Back to Pending","Edited after review — Admin must verify again")}}
     e.staffId=staffId;e.branchId=branchId;e.kind=kind;e.category=category;e.reason=reason;e.how=how;
     e.date=date;e.time=time;e.location=location;e.cameraNo=cameraNo;e.cameraTimestamp=cameraTs;
     e.witness=witness;e.points=points;e.explanation=explanation;
@@ -4993,7 +5119,7 @@ load();
 </script>
 <script>
 /* PWA: installable app */
-var APP_VERSION='v73';
+var APP_VERSION='v76';
 if('serviceWorker' in navigator){
   var hadController=!!navigator.serviceWorker.controller;
   var reloadedForUpdate=false;
