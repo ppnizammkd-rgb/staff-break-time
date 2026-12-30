@@ -9298,5 +9298,179 @@ th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 2px #123a7a;font-weight:650}
   };
 })();
 </script>
+<script>
+/* FROM_TO_EVERYWHERE_V1 + PERF_RANGE_CORRECTION_V1
+   Weekly/Monthly/Daily period selectors replaced everywhere with
+   From date – To date table option (Reports + Performance + Staff
+   own performance). Performance: From–To shows ALL feature data
+   (Loyalty / Behaviour / every board); a correction (Edit/Delete/
+   Re-add) refreshes Home dashboard + Performance by that date. */
+(function(){
+  function monthStart(){var n=new Date();return calDateKey(new Date(n.getFullYear(),n.getMonth(),1))}
+  if(!perfF.from)perfF.from=monthStart();
+  if(!perfF.to)perfF.to=dutyTodayKey();
+  var feature="all",pending=null,reportsInit=false;
+  function norm(){if(perfF.from&&perfF.to&&perfF.from>perfF.to){var x=perfF.from;perfF.from=perfF.to;perfF.to=x}}
+  perfRange=function(){norm();return{from:perfF.from,to:perfF.to,
+    label:fmtDutyDateKey(perfF.from)+" to "+fmtDutyDateKey(perfF.to)}};
+  myMonthRange=function(){return perfRange()};
+  window.perfRangeSet=function(which,v){if(!v)return;perfF[which]=v;norm();
+    renderPerformance();try{renderHome()}catch(e){}};
+  window.perfRangeFeatureSet=function(v){feature=v||"all";renderPerformance()};
+  function rangeControls(){
+    return '<div class="row" style="align-items:end;gap:10px;flex-wrap:wrap">'+
+      '<div><label>From date</label><input type="date" value="'+esc(perfF.from)+
+      '" onchange="perfRangeSet(\'from\',this.value)"></div>'+
+      '<div><label>To date</label><input type="date" value="'+esc(perfF.to)+
+      '" onchange="perfRangeSet(\'to\',this.value)"></div></div>';
+  }
+  function entriesInRange(){
+    var pf;try{pf=perfData()}catch(e){return[]}
+    var rows=[];
+    function push(kind,e,label,detail){
+      if(!e||e.status==="rejected")return;
+      var d=String(e.date||"");if(d<perfF.from||d>perfF.to)return;
+      if(feature!=="all"){
+        if(feature==="loyalty"&&kind!=="loyalty")return;
+        if(feature==="behaviour"&&kind!=="behaviour")return;
+        if(feature.indexOf("board:")===0&&!(kind==="board"&&e.boardId===feature.slice(6)))return;
+      }
+      var st=staffById(e.staffId);if(!st||!inCurrentBranch(st))return;
+      if(typeof isStaff==="function"&&isStaff()&&me&&me.staffId&&st.id!==me.staffId)return;
+      rows.push({kind:kind,e:e,staff:st,section:sectionOf(st).name,label:label,detail:detail||"—"});
+    }
+    (pf.loyalty||[]).forEach(function(e){push("loyalty",e,"Loyalty",
+      (Number(e.count)||0)+" download(s)"+(e.note?" • "+e.note:""))});
+    (pf.behaviour||[]).forEach(function(e){var pts=Number(e.points)||0;
+      push("behaviour",e,"Behaviour",[e.kind,e.category,e.reason].filter(Boolean).join(" • ")+
+        (pts?" • "+(pts>0?"+":"")+pts+" pts":""))});
+    (pf.boardEntries||[]).forEach(function(e){
+      var b=null;try{b=perfBoardDef(e.boardId)}catch(err){}
+      if(!b)return;
+      var detail="";try{detail=perfBoardEntryDisplay(b,e)}catch(err){detail=e.statusLabel||e.valueText||""}
+      if(e.note&&b.type!=="text"&&detail.indexOf(e.note)<0)detail+=(detail?" • ":"")+e.note;
+      push("board",e,b.name,detail);
+    });
+    return rows.sort(function(a,b){
+      return String(a.e.date+" "+(a.e.time||"")).localeCompare(String(b.e.date+" "+(b.e.time||"")))||
+        String(a.staff.name).localeCompare(String(b.staff.name))});
+  }
+  function rangeCardHtml(){
+    var rows=entriesInRange(),auth=canSupervisor();
+    var counts={},downloads=0,behPts=0;
+    rows.forEach(function(r){counts[r.label]=(counts[r.label]||0)+1;
+      if(r.kind==="loyalty")downloads+=Number(r.e.count)||0;
+      if(r.kind==="behaviour")behPts+=Number(r.e.points)||0;});
+    var boards=[];try{boards=perfBoards()}catch(e){}
+    var opts='<option value="all"'+(feature==="all"?" selected":"")+'>All features</option>'+
+      '<option value="loyalty"'+(feature==="loyalty"?" selected":"")+'>Loyalty</option>'+
+      '<option value="behaviour"'+(feature==="behaviour"?" selected":"")+'>Behaviour</option>'+
+      boards.map(function(b){var v="board:"+b.id;
+        return '<option value="'+esc(v)+'"'+(feature===v?" selected":"")+'>'+esc(b.name)+'</option>'}).join("");
+    var summary=Object.keys(counts).map(function(k){return esc(k)+": <b>"+counts[k]+"</b>"}).join(" • ");
+    return '<h2 style="margin:0">Performance Data — From date to To date</h2>'+
+      '<p class="note">Select From date and To date to see the total updated data for Loyalty, Behaviour and every board/feature.'+
+      (auth?" Correct any entry with Edit / Delete / Re-add — Home dashboard and this table update by that date.":"")+'</p>'+
+      '<div class="row" style="align-items:end;gap:10px;flex-wrap:wrap">'+rangeControls()+
+      '<div><label>Feature</label><select onchange="perfRangeFeatureSet(this.value)">'+opts+'</select></div></div>'+
+      '<p class="note" style="margin-top:8px"><b>'+rows.length+' entr'+(rows.length===1?"y":"ies")+'</b> • '+
+      esc(fmtDutyDateKey(perfF.from))+' to '+esc(fmtDutyDateKey(perfF.to))+
+      (summary?" • "+summary:"")+
+      (downloads?" • Loyalty downloads: <b>"+downloads+"</b>":"")+
+      (behPts?" • Behaviour: <b>"+(behPts>0?"+":"")+behPts+" pts</b>":"")+'</p>'+
+      (rows.length?'<div class="tblwrap"><table class="home-compact"><tr><th>Date</th><th>Time</th><th>Name</th><th>Section</th><th>Feature</th><th>Detail</th><th>Status</th>'+
+        (auth?'<th>Action</th>':"")+'</tr>'+
+        rows.map(function(r){
+          return '<tr><td>'+esc(fmtDutyDateKey(r.e.date))+'</td><td>'+esc(r.e.time||"—")+'</td>'+
+            '<td><b>'+esc(r.staff.name)+'</b></td><td>'+esc(r.section)+'</td>'+
+            '<td><span class="spec-label spec-duty">'+esc(r.label)+'</span></td><td>'+esc(r.detail)+'</td>'+
+            '<td>'+esc(r.e.status||"")+'</td>'+
+            (auth?'<td style="white-space:nowrap">'+
+              '<button class="btn ghost sm" onclick="perfEditEntry(\''+r.kind+'\',\''+r.e.id+'\')">Edit</button> '+
+              '<button class="btn ghost sm" onclick="perfReaddEntry(\''+r.kind+'\',\''+r.e.id+'\')">Re-add</button> '+
+              '<button class="btn red sm" onclick="perfDeleteEntry(\''+r.kind+'\',\''+r.e.id+'\')">Delete</button></td>':"")+'</tr>';
+        }).join("")+'</table></div>'
+        :'<p class="note">No performance data in the selected From–To dates.</p>');
+  }
+  /* Correction tracking: after save, expand range to the corrected
+     entry's date and refresh dashboard (Home) + Performance + Reports */
+  var prevEdit=perfEditEntry,prevReadd=window.perfReaddEntry;
+  perfEditEntry=function(kind,id){pending={kind:kind,id:id};return prevEdit(kind,id)};
+  window.perfReaddEntry=function(kind,id){pending={kind:kind,id:""};return prevReadd(kind,id)};
+  var prevToast2=showToast;
+  showToast=function(msg){
+    prevToast2(msg);
+    if(String(msg).indexOf("Data Saved")<0)return;
+    setTimeout(function(){
+      try{
+        var d="";
+        if(pending&&pending.id){var e=perfFind(pending.kind,pending.id);if(e)d=String(e.date||"")}
+        if(!d&&pending){ /* re-add / new: latest created entry */
+          var pf=perfData(),all=[].concat(pf.loyalty||[],pf.behaviour||[],pf.boardEntries||[]);
+          all.sort(function(a,b){return String(b.createdAt||"").localeCompare(String(a.createdAt||""))});
+          if(all.length)d=String(all[0].date||"");
+        }
+        if(d){if(d<perfF.from)perfF.from=d;if(d>perfF.to)perfF.to=d}
+        pending=null;
+        renderPerformance();renderHome();
+        try{renderReport()}catch(e){}
+      }catch(e){}
+    },420);
+  };
+  /* Performance page: replace Period select with From–To, add range table */
+  var prevRenderPerformance2=renderPerformance;
+  renderPerformance=function(){
+    prevRenderPerformance2();
+    if(!state)return;
+    var el=document.getElementById("view-performance");if(!el)return;
+    el.querySelectorAll("select").forEach(function(s){
+      var oc=s.getAttribute("onchange")||"";
+      if(oc.indexOf("perfSetFilter")>=0&&oc.indexOf("period")>=0){
+        var wrap=s.parentElement;
+        if(wrap)wrap.innerHTML='<label>From date — To date</label>'+rangeControls();
+      }
+    });
+    if(typeof isStaff==="function"&&isStaff()){
+      el.innerHTML=el.innerHTML.replace(/My entries this month/g,"My entries (From–To dates)")
+        .replace(/No performance entries yet this month\./g,"No performance entries in the selected From–To dates.");
+      var ctl=document.createElement("div");ctl.className="card";
+      ctl.innerHTML='<h2 style="margin:0">From date — To date</h2>'+rangeControls();
+      el.insertBefore(ctl,el.firstChild);
+    }
+    var old=document.getElementById("perfRangeData");if(old)old.remove();
+    var card=document.createElement("div");card.className="card";card.id="perfRangeData";
+    card.innerHTML=rangeCardHtml();
+    el.appendChild(card);
+  };
+  /* Reports: From–To only — hide Period + single date + Week/Month buttons */
+  function fixReports(){
+    var per=document.getElementById("rPeriod");
+    if(per){per.value="custom";if(per.parentElement)per.parentElement.style.display="none"}
+    var rd=document.getElementById("rDate");
+    if(rd&&rd.parentElement)rd.parentElement.style.display="none";
+    var f=document.getElementById("rFrom"),t=document.getElementById("rTo");
+    if(!reportsInit&&f&&t){
+      reportsInit=true;
+      if(f.value&&f.value===t.value){f.value=monthStart();t.value=dutyTodayKey()}
+    }
+    var view=document.getElementById("view-reports");
+    if(view)view.querySelectorAll("p.note").forEach(function(p){
+      if(/Daily \/ Weekly \/ Monthly/.test(p.textContent))
+        p.innerHTML="📊 Select <b>From date — To date</b>, a Section, or one specific Staff ID/name. "+
+          "Choose a <b>Report category</b> — only that category is shown in the table below and in every export/image. "+
+          "Excel, Word and PDF include its graph + entries for the selected dates.";
+    });
+  }
+  var prevRenderReport2=renderReport;
+  renderReport=function(){fixReports();prevRenderReport2();fixReports()};
+  var prevReportTitle=reportTitle;
+  reportTitle=function(d){
+    return prevReportTitle(d).replace(/^(Daily|Weekly|Monthly|Custom) /,"");
+  };
+  setReportPeriod=function(){fixReports();renderReport()};
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",fixReports);
+  else fixReports();
+})();
+</script>
 </body>
 </html>
