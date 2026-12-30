@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Staff Time Management — Retail &amp; Wholesale</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#123a7a">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Staff Time">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#f4f6f8;--card:#fff;--ink:#1c2733;--muted:#6b7885;--accent:#1d4e89;--accent2:#3d6ea5;--accent3:#8496a9;--red:#c62828;--line:#e2e7ec;--break:#d96c00;--breakbg:#fff3e6;--prayer:#0f766e;--prayerbg:#e6f4f1;--other:#7c3aed;--otherbg:#f1eafd;--done:#15803d}
@@ -118,6 +124,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;line-height:1.6;margi
       <button class="btn teal sm" id="staffBtn" onclick="staffButton()">👥 Staff Login</button>
       <button class="btn sm" id="adminBtn" onclick="adminButton()">🛠️ Admin</button>
       <button class="btn red sm hidden" id="logoutBtn" onclick="logout()">Logout</button>
+      <button class="btn ghost sm hidden" id="installBtn" onclick="installApp()">📲 Install App</button>
     </div>
     <div id="whoami">👀 Public view — view only</div>
   </div>
@@ -1507,7 +1514,26 @@ function downloadExcel(){
   if(!requireAction())return;
   var r=reportRows();
   var html="<html><head><meta charset='UTF-8'></head><body><h2>Staff Time Management Report — "+esc(branchName())+" — Duty date "+esc(fmtDutyDateKey(dutyTodayKey()))+"</h2><table border='1'>"+
-    r.rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table></body></html>";
+    r.rows.map(function(row){return "<tr>"+row.map(function(c){return "<td>"+esc(c)+"</td>"}).join("")+"</tr>"}).join("")+"</table>
+<script>
+/* PWA: installable app */
+if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
+var deferredInstall=null;
+function isIOS(){return /iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);}
+function isStandalone(){return window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;}
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferredInstall=e;var b=document.getElementById('installBtn');if(b&&!isStandalone())b.classList.remove('hidden');});
+window.addEventListener('appinstalled',function(){deferredInstall=null;var b=document.getElementById('installBtn');if(b)b.classList.add('hidden');});
+document.addEventListener('DOMContentLoaded',function(){if(isIOS()&&!isStandalone()){var b=document.getElementById('installBtn');if(b)b.classList.remove('hidden');}});
+function installApp(){
+  if(deferredInstall){deferredInstall.prompt();deferredInstall.userChoice.then(function(){deferredInstall=null;var b=document.getElementById('installBtn');if(b)b.classList.add('hidden');});return;}
+  if(isIOS()&&typeof openModal==='function'){
+    openModal('<h2>📲 Install App</h2><p class="note">Add Staff Time Management to your Home Screen:</p><ol style="margin:10px 0 10px 20px;line-height:1.9;font-size:15px"><li>Tap the <b>Share</b> button ⬆️ at the bottom of Safari</li><li>Scroll and tap <b>Add to Home Screen</b></li><li>Tap <b>Add</b></li></ol><p class="note">The app icon will appear on your Home Screen and open like an app.</p><button class="btn" onclick="closeModal()">OK</button>');
+    return;
+  }
+  alert('To install: open browser menu and tap "Install app" or "Add to Home Screen".');
+}
+</script>
+</body></html>";
   downloadBlob(html,"application/vnd.ms-excel","staff-time-report-"+branchName().replace(/[^A-Za-z0-9]+/g,"-")+"-"+fileStamp()+".xls");
 }
 function downloadPDF(){
