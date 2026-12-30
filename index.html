@@ -256,6 +256,19 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
  .bottomnav button#bnav-performance{flex:1.25 1 0!important;min-width:0!important;font-size:clamp(8px,2.4vw,9.5px)}
  .bottomnav button .bic{font-size:18px}
 }
+
+/* ===== Card tools: close / minimize / scroll-to-top on every section, card and modal ===== */
+.cardtools{display:flex;align-items:center;gap:6px;justify-content:flex-end;margin:-6px -6px 8px 0}
+.cardtools .ct-title{display:none;flex:1;min-width:0;font-weight:800;font-size:15px;color:#123a7a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.cardtools button{flex:0 0 auto;width:34px;height:34px;border-radius:50%;border:1.5px solid #c9d6e8;background:#eef4fc;color:#123a7a;font-size:16px;font-weight:800;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0}
+.cardtools button:active{transform:scale(.94)}
+.cardtools .ct-close{background:#fdecec;border-color:#f0b4b4;color:#b71c1c}
+.has-cardtools.minimized{padding-top:12px;padding-bottom:12px}
+.has-cardtools.minimized>.cardtools{margin-bottom:0}
+.has-cardtools.minimized>.cardtools .ct-title{display:block}
+.has-cardtools.minimized>*:not(.cardtools){display:none!important}
+#modalBox>.cardtools{position:sticky;top:-22px;background:#fff;padding:8px 0 6px;z-index:5;margin-top:-14px}
+@media(max-width:760px){#modalBox>.cardtools{top:-20px}}
 </style>
 </head>
 <body>
@@ -4700,6 +4713,73 @@ function installApp(){
   }
   alert('To install: open browser menu and tap "Install app" or "Add to Home Screen".');
 }
+</script>
+<script>
+/* Card tools: every section/card/modal gets scroll-to-top, minimize and close icons.
+   Cards are re-rendered often, so a MutationObserver re-adds the toolbar to new cards. */
+(function(){
+  var minimizedKeys={};
+  function cardKey(el){
+    var sec=el.closest("section");
+    var h=el.querySelector("h2,h3,.panelhead,b");
+    return (sec?sec.id:"modal")+"|"+(h?h.textContent.trim().slice(0,60):el.id||"card");
+  }
+  function cardTitle(el){
+    var h=el.querySelector("h2,h3,.panelhead");
+    return h?h.textContent.trim():"";
+  }
+  function isHomeVisible(){
+    var home=document.getElementById("view-home");
+    return home&&!home.classList.contains("hidden");
+  }
+  function setMinimized(el,on){
+    el.classList.toggle("minimized",on);
+    var btn=el.querySelector(".ct-min");
+    if(btn){btn.textContent=on?"+":"\u2212";btn.title=on?"Expand":"Minimize";btn.setAttribute("aria-label",on?"Expand":"Minimize");btn.setAttribute("aria-expanded",on?"false":"true");}
+    if(on)minimizedKeys[cardKey(el)]=1;else delete minimizedKeys[cardKey(el)];
+  }
+  function decorate(el){
+    if(el.querySelector(":scope > .cardtools"))return;
+    el.classList.add("has-cardtools");
+    var bar=document.createElement("div");
+    bar.className="cardtools";
+    var title=document.createElement("span");
+    title.className="ct-title";
+    title.textContent=cardTitle(el);
+    bar.appendChild(title);
+    function mkBtn(cls,icon,label,fn){
+      var b=document.createElement("button");
+      b.type="button";b.className=cls;b.textContent=icon;b.title=label;b.setAttribute("aria-label",label);
+      b.addEventListener("click",function(ev){ev.preventDefault();ev.stopPropagation();fn();});
+      bar.appendChild(b);return b;
+    }
+    mkBtn("ct-top","\u2191","Scroll to top",function(){
+      if(el.id==="modalBox")el.scrollTo({top:0,behavior:"smooth"});
+      else window.scrollTo({top:0,behavior:"smooth"});
+    });
+    mkBtn("ct-min","\u2212","Minimize",function(){setMinimized(el,!el.classList.contains("minimized"));});
+    mkBtn("ct-close","\u2715","Close",function(){
+      if(el.id==="modalBox"||el.closest("#modal")){if(typeof closeModal==="function")closeModal();return;}
+      if(isHomeVisible()){setMinimized(el,true);return;}
+      if(typeof showSection==="function")showSection("home");
+      window.scrollTo({top:0,behavior:"smooth"});
+    });
+    el.insertBefore(bar,el.firstChild);
+    if(minimizedKeys[cardKey(el)])setMinimized(el,true);
+  }
+  var queued=false;
+  function decorateAll(){
+    queued=false;
+    document.querySelectorAll("#appView .card,#appView .panel,#appView .summarycard,#modalBox").forEach(decorate);
+  }
+  function queue(){
+    if(queued)return;queued=true;
+    if(window.requestAnimationFrame)requestAnimationFrame(decorateAll);else setTimeout(decorateAll,50);
+  }
+  new MutationObserver(queue).observe(document.body,{childList:true,subtree:true});
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",decorateAll);
+  else decorateAll();
+})();
 </script>
 </body>
 </html>
