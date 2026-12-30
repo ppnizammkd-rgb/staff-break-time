@@ -101,6 +101,19 @@ tr.overrow td{color:var(--red);font-weight:600}
 .schedthumb img{display:block;width:100%;height:auto;margin:0 auto;border-radius:6px}
 .schedthumb .tblwrap{max-height:75vh;overflow:auto;text-align:left}.schedthumb table{font-size:15px}.schedthumb th,.schedthumb td{padding:9px 10px;white-space:nowrap}
 .schededit td.cell{cursor:pointer;text-align:center;font-weight:600;user-select:none}td.st-duty{background:#dff5e6!important;color:#0b6b3a!important}td.st-off{background:#ffeb3b!important;color:#5d4a00!important}td.st-pending{background:#ff9800!important;color:#fff!important}td.st-vacation{background:#1e88e5!important;color:#fff!important}td.st-sick{background:#e53935!important;color:#fff!important}td.st-annual{background:#00897b!important;color:#fff!important}th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 3px #123a7a;font-weight:800}.schednav{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:8px 0}.schednav input[type=date]{width:auto;padding:7px}.schedday{width:100%;max-width:100%;margin:10px 0}.schedday .tblwrap{max-height:75vh;overflow:auto}.schedday table{width:100%;font-size:16px}.schedday th,.schedday td{padding:11px 13px}.schedday td:last-child{width:28%}.schedcounts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}.schedcounts span,.schedcounts button{border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:14px;font-weight:700;background:#fff}.schedcounts button{cursor:pointer}.schedcounts button:hover{border-color:#123a7a}.schedrange{display:flex;flex-wrap:wrap;gap:8px;align-items:end;justify-content:center;margin:10px 0}.schedrange label{margin:0}.schedrange input[type=date]{width:auto}.schededit tr.secband td{background:#123a7a;color:#fff;font-weight:800;letter-spacing:.5px}.schedstatusbtn{margin:4px}.schedwide{width:100%;margin:10px 0}.schedwide .tblwrap{overflow:auto;max-height:75vh}.schedwide table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}.schedwide th,.schedwide td{white-space:nowrap;text-align:center;padding:10px 12px}.schedwide th:first-child,.schedwide td:first-child{position:sticky;left:0;z-index:2;text-align:left;background:#fff;min-width:150px}.schedwide th:first-child{background:#123a7a;z-index:3}.schedwide tr.secband td{position:sticky;left:0}.schedzoom{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;margin:8px 0}.schedviewimg{display:block;max-width:100%;width:auto;height:auto;margin:0 auto;border:1px solid var(--line);border-radius:8px}
+.repchart{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0;background:linear-gradient(180deg,#fbfdff,#fff)}
+.repchart h3{margin:12px 0 8px}.repchart h3:first-child{margin-top:2px}
+.repkpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin:8px 0}
+.repkpi{background:#eef4fb;border:1px solid #d7e5f4;border-radius:10px;padding:9px 10px;text-align:center}
+.repkpi b{display:block;font-size:20px;color:#123a7a}.repkpi span{font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.repkpi.over{background:#fdecec;border-color:#f3c2c2}.repkpi.over b{color:#b71c1c}
+.repbar{display:grid;grid-template-columns:170px 1fr 92px;gap:9px;align-items:center;margin:6px 0;font-size:13.5px}
+.repbar .rl{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.repbar .rt{height:20px;background:#eef1f4;border-radius:999px;overflow:hidden}
+.repbar .rf{height:100%;border-radius:999px;min-width:0}
+.repbar .rv{font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.repbar.over .rl,.repbar.over .rv{color:#b71c1c}
+@media(max-width:560px){.repbar{grid-template-columns:108px 1fr 74px;font-size:12.5px}}
 .schedhint{font-size:12px;color:var(--muted);font-weight:700;margin-top:6px}
 footer{color:var(--muted);font-size:12px;text-align:center;line-height:1.6;margin-top:8px}
 .hidden{display:none!important}
@@ -399,7 +412,8 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
       <div class="grid2">
         <div><label>Period</label>
           <select id="rPeriod" onchange="renderReport()"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></div>
-        <div><label>Duty date</label><input id="rDate" type="date" onchange="renderReport()"></div>
+        <div><label>📅 Report date (duty date)</label><input id="rDate" type="date" onchange="renderReport()">
+          <div class="row" style="margin-top:6px"><button class="btn ghost sm" onclick="setReportDate(0)">Today</button><button class="btn ghost sm" onclick="setReportDate(-1)">Yesterday</button></div></div>
         <div><label>Section</label><select id="rSection" onchange="renderReport()"></select></div>
         <div><label>Staff — search by Staff ID or name</label><input id="rStaffSearch" autocomplete="off" placeholder="🔎 Type Staff ID or name" oninput="filterStaffSelect(this,'rStaff')"><div style="height:6px"></div><select id="rStaff" onchange="renderReport()"></select></div>
       </div>
@@ -408,12 +422,15 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
         <button class="btn teal sm" onclick="downloadExcel()">⬇ Excel</button>
         <button class="btn red sm" onclick="downloadPDF()">⬇ PDF</button>
         <button class="btn ghost sm" onclick="downloadCSV()">⬇ CSV</button>
+        <button class="btn amber sm" onclick="downloadReportChartJPG()">🖼 Chart JPG</button>
+        <button class="btn violet sm" onclick="shareReportChart()">📤 Share Chart</button>
         <select id="waManager" style="width:220px"></select>
         <button class="btn green sm" onclick="shareWhatsApp()">💬 Share to WhatsApp</button>
       </div>
       <p class="note hidden" id="reportLoginHint" style="margin-top:8px">🔒 Login to note time, download or share reports. Public view is view only.</p>
-      <p class="note" style="margin-top:8px">WhatsApp opens with the report summary ready to send. For PDF/Excel, download the file first, then attach it in WhatsApp.</p>
+      <p class="note" style="margin-top:8px">📤 <b>Share Chart</b> sends the chart image (WhatsApp / other apps). <b>WhatsApp</b> sends the report as text. PDF includes the chart + table. For Excel/CSV, download first, then attach in WhatsApp.</p>
       <p class="note" id="reportRosterNote" style="margin-top:10px"></p>
+      <div id="reportChart"></div>
       <h3>Totals per staff</h3>
       <div class="tblwrap"><table id="totalsTable"></table></div>
       <h3>Entries</h3>
@@ -2465,9 +2482,11 @@ function renderReport(){
     var tt=document.getElementById("totalsTable");if(tt)tt.innerHTML="";
     var et=document.getElementById("entriesTable");if(et)et.innerHTML="";
     var rn0=document.getElementById("reportRosterNote");if(rn0)rn0.textContent="";
+    var rc0=document.getElementById("reportChart");if(rc0)rc0.innerHTML="";
     return;
   }
   var d=reportData();
+  renderReportChart(d);
   var rn=document.getElementById("reportRosterNote");
   if(rn){var rIds=rosterIdsFor(d.range.fromKey);rn.textContent=d.range.period==="daily"?("🏬 "+branchName()+" • 📋 Duty roster "+fmtDutyDateKey(d.range.fromKey)+": "+dutyStaffList(d.range.fromKey).length+" staff on duty"+(rIds?"":" (no roster saved, all active)")):"🏬 "+branchName()}
   var th="<tr><th>Staff</th><th>Section</th><th>Duty</th>"+activityTypes().map(function(a){return "<th>"+esc(a.icon||"")+" "+esc(a.name)+"</th>"}).join("")+"<th>Status</th></tr>";
@@ -2526,6 +2545,171 @@ function deleteMovement(id){
   state.movements=state.movements.filter(function(m){return m.id!==id});
   audit("Entry deleted",id);save();renderAll();
 }
+
+/* ============ Daily report chart / graph + share ============ */
+function setReportDate(offset){
+  var d=new Date(dutyTodayKey()+"T12:00:00");d.setDate(d.getDate()+offset);
+  document.getElementById("rDate").value=calDateKey(d);
+  document.getElementById("rPeriod").value="daily";
+  renderReport();
+}
+function reportChartData(d){
+  var acts=activityTypes().map(function(a){
+    var mins=0,over=0;
+    d.totals.forEach(function(t){mins+=t.mins[a.id]||0;if(t.overs[a.id])over++});
+    var count=d.entries.filter(function(m){return m.type===a.id}).length;
+    return{id:a.id,name:a.name,icon:a.icon||"",color:activityColor(a.id),mins:mins,count:count,over:over};
+  });
+  var secMap={},secOrder=[];
+  d.totals.forEach(function(t){
+    if(!secMap[t.section]){secMap[t.section]={name:t.section,mins:0,staff:0,over:0};secOrder.push(t.section)}
+    var total=0,anyOver=false;
+    activityTypes().forEach(function(a){total+=t.mins[a.id]||0;if(t.overs[a.id])anyOver=true});
+    secMap[t.section].mins+=total;secMap[t.section].staff++;if(anyOver)secMap[t.section].over++;
+  });
+  var sections=secOrder.map(function(k){return secMap[k]}).sort(function(a,b){return b.mins-a.mins});
+  var top=d.totals.map(function(t){
+    var total=0,overNames=[];
+    activityTypes().forEach(function(a){total+=t.mins[a.id]||0;if(t.overs[a.id])overNames.push(a.name)});
+    return{name:t.staff.name,section:t.section,mins:total,overNames:overNames};
+  }).filter(function(x){return x.mins>0}).sort(function(a,b){return b.mins-a.mins}).slice(0,10);
+  var overList=d.totals.filter(function(t){return activityTypes().some(function(a){return t.overs[a.id]})});
+  return{acts:acts,sections:sections,top:top,overList:overList,
+    totalMins:acts.reduce(function(n,a){return n+a.mins},0),
+    stillOut:d.entries.filter(function(m){return !m.inAt}).length};
+}
+function reportTitle(d){
+  return (d.range.period==="daily"?"Daily Report — "+fmtDutyDateKey(d.range.fromKey):
+    (d.range.period==="weekly"?"Weekly Report":"Monthly Report")+" — "+fmtDutyDateKey(d.range.fromKey)+" to "+fmtDutyDateKey(d.range.toKey));
+}
+function repBarHtml(label,mins,max,color,over){
+  var pct=max>0?Math.max(mins>0?2:0,Math.round(mins/max*100)):0;
+  return '<div class="repbar'+(over?" over":"")+'"><div class="rl" title="'+esc(label)+'">'+esc(label)+'</div>'+
+    '<div class="rt"><div class="rf" style="width:'+pct+'%;background:'+(over?"#c62828":color)+'"></div></div>'+
+    '<div class="rv">'+fmtDur(mins)+(over?" 🔴":"")+"</div></div>";
+}
+function renderReportChart(d){
+  var el=document.getElementById("reportChart");if(!el)return;
+  var c=reportChartData(d);
+  var maxAct=Math.max.apply(null,c.acts.map(function(a){return a.mins}).concat([0]));
+  var maxSec=Math.max.apply(null,c.sections.map(function(x){return x.mins}).concat([0]));
+  var maxTop=Math.max.apply(null,c.top.map(function(x){return x.mins}).concat([0]));
+  el.innerHTML='<div class="repchart"><h3>📊 '+esc(reportTitle(d))+" • "+esc(branchName())+"</h3>"+
+    '<div class="repkpis">'+
+    '<div class="repkpi"><b>'+d.totals.length+"</b><span>Staff</span></div>"+
+    '<div class="repkpi"><b>'+d.entries.length+"</b><span>Entries</span></div>"+
+    '<div class="repkpi"><b>'+fmtDur(c.totalMins)+"</b><span>Total time out</span></div>"+
+    '<div class="repkpi'+(c.overList.length?" over":"")+'"><b>'+c.overList.length+"</b><span>🔴 Over limit</span></div>"+
+    '<div class="repkpi"><b>'+c.stillOut+"</b><span>Still out</span></div></div>"+
+    "<h3>Time by activity</h3>"+
+    (c.acts.length?c.acts.map(function(a){return repBarHtml((a.icon?a.icon+" ":"")+a.name+" ("+a.count+")",a.mins,maxAct,a.color,a.over>0)}).join(""):'<div class="empty">No activity.</div>')+
+    "<h3>Time by section</h3>"+
+    (c.sections.length?c.sections.map(function(x){return repBarHtml(x.name+" ("+x.staff+")",x.mins,maxSec,"#1d4e89",x.over>0)}).join(""):'<div class="empty">No staff.</div>')+
+    "<h3>Top staff — total time out</h3>"+
+    (c.top.length?c.top.map(function(x){return repBarHtml(x.name,x.mins,maxTop,"#3d6ea5",x.overNames.length>0)}).join(""):'<div class="empty">No entries in this period.</div>')+
+    (c.overList.length?'<p class="note" style="margin-top:8px;color:#b71c1c;font-weight:700">🔴 Over limit: '+c.overList.map(function(t){return esc(t.staff.name)}).join(", ")+"</p>":
+      '<p class="note" style="margin-top:8px;color:#0b6b3a;font-weight:700">✅ Nobody over limit.</p>')+
+    "</div>";
+}
+function reportSummaryText(d){
+  var c=reportChartData(d);
+  var lines=["*Staff Hub "+reportTitle(d)+" — "+branchName()+"*",
+    "Staff: "+d.totals.length+" • Entries: "+d.entries.length+" • Total time out: "+fmtDur(c.totalMins),
+    "📊 "+c.acts.map(function(a){return a.name+" "+fmtDur(a.mins)+" ("+a.count+")"}).join(" • "),
+    (c.overList.length?"🔴 Over limit ("+c.overList.length+"): "+c.overList.map(function(t){return t.staff.name}).join(", "):"✅ Nobody over limit"),""];
+  d.totals.forEach(function(t){
+    var overNames=activityTypes().filter(function(a){return t.overs[a.id]}).map(function(a){return "OVER "+a.name.toUpperCase()});
+    lines.push((overNames.length?"🔴 ":"• ")+t.staff.name+" ("+t.section+") — "+activityTypes().map(function(a){return a.name+" "+fmtDur(t.mins[a.id]||0)}).join(", ")+(overNames.length?" — "+overNames.join(", "):""));
+  });
+  if(!d.totals.length)lines.push("No staff data.");
+  return lines.join("\n");
+}
+function reportChartCanvas(d){
+  var c=reportChartData(d),W=1080,M=48;
+  var rows=c.acts.length+c.sections.length+Math.max(c.top.length,1);
+  var H=300+rows*54+3*64+130;
+  var cv=document.createElement("canvas");cv.width=W;cv.height=H;
+  var x=cv.getContext("2d");
+  function rr(px,py,w,h,r){x.beginPath();if(x.roundRect)x.roundRect(px,py,w,h,r);else x.rect(px,py,w,h);x.fill()}
+  function trunc(t,maxW){t=String(t);if(x.measureText(t).width<=maxW)return t;while(t.length>1&&x.measureText(t+"…").width>maxW)t=t.slice(0,-1);return t+"…"}
+  x.fillStyle="#ffffff";x.fillRect(0,0,W,H);
+  x.fillStyle="#123a7a";x.fillRect(0,0,W,132);
+  x.fillStyle="#ffffff";x.font="bold 40px Arial";x.textBaseline="alphabetic";
+  x.fillText(trunc("📊 Staff Hub "+reportTitle(d),W-M*2),M,58);
+  x.font="28px Arial";x.fillStyle="#c3d4ea";
+  x.fillText(trunc(branchName()+"  •  Staff "+d.totals.length+"  •  Entries "+d.entries.length+"  •  Total "+fmtDur(c.totalMins),W-M*2),M,102);
+  var y=132+26;
+  var kpis=[[String(d.totals.length),"STAFF"],[String(d.entries.length),"ENTRIES"],[fmtDur(c.totalMins),"TOTAL TIME OUT"],[String(c.overList.length),"OVER LIMIT"],[String(c.stillOut),"STILL OUT"]];
+  var kw=(W-M*2-4*14)/5;
+  kpis.forEach(function(k,i){
+    var px=M+i*(kw+14);
+    x.fillStyle=(i===3&&c.overList.length)?"#fdecec":"#eef4fb";rr(px,y,kw,92,14);
+    x.fillStyle=(i===3&&c.overList.length)?"#b71c1c":"#123a7a";x.font="bold 36px Arial";x.textAlign="center";
+    x.fillText(k[0],px+kw/2,y+44);
+    x.fillStyle="#6b7885";x.font="bold 17px Arial";x.fillText(k[1],px+kw/2,y+74);x.textAlign="left";
+  });
+  y+=92+18;
+  function section(title,items){
+    x.fillStyle="#1c2733";x.font="bold 30px Arial";x.fillText(title,M,y+32);y+=64;
+    if(!items.length){x.fillStyle="#6b7885";x.font="26px Arial";x.fillText("No entries in this period.",M,y+30);y+=54;return}
+    var max=Math.max.apply(null,items.map(function(i){return i.mins}).concat([0]));
+    items.forEach(function(i){
+      x.fillStyle=i.over?"#b71c1c":"#1c2733";x.font="bold 25px Arial";
+      x.fillText(trunc(i.label,330),M,y+30);
+      var bx=M+350,bw=W-M*2-350-150;
+      x.fillStyle="#eef1f4";rr(bx,y+2,bw,30,15);
+      if(i.mins>0&&max>0){x.fillStyle=i.over?"#c62828":i.color;rr(bx,y+2,Math.max(30,bw*i.mins/max),30,15)}
+      x.fillStyle=i.over?"#b71c1c":"#1c2733";x.font="bold 25px Arial";x.textAlign="right";
+      x.fillText(fmtDur(i.mins)+(i.over?" 🔴":""),W-M,y+30);x.textAlign="left";
+      y+=54;
+    });
+  }
+  section("Time by activity",c.acts.map(function(a){return{label:a.name+" ("+a.count+")",mins:a.mins,color:a.color,over:a.over>0}}));
+  section("Time by section",c.sections.map(function(s2){return{label:s2.name+" ("+s2.staff+")",mins:s2.mins,color:"#1d4e89",over:s2.over>0}}));
+  section("Top staff — total time out",c.top.map(function(t){return{label:t.name,mins:t.mins,color:"#3d6ea5",over:t.overNames.length>0}}));
+  y+=14;x.font="bold 25px Arial";
+  x.fillStyle=c.overList.length?"#b71c1c":"#0b6b3a";
+  x.fillText(trunc(c.overList.length?("🔴 Over limit: "+c.overList.map(function(t){return t.staff.name}).join(", ")):"✅ Nobody over limit.",W-M*2),M,y+30);
+  x.fillStyle="#6b7885";x.font="21px Arial";
+  x.fillText("Staff Hub • Retail & Wholesale",M,H-34);
+  return cv;
+}
+function reportChartFilename(){return "staff-hub-report-"+branchName().replace(/[^A-Za-z0-9]+/g,"-")+"-"+fileStamp()+".jpg"}
+function showReportChartPreview(dataUrl){
+  openModal('<h2>🖼 Report Chart</h2>'+
+    '<img class="schedviewimg" src="'+dataUrl+'" alt="Report chart preview">'+
+    '<p class="note" style="margin-top:8px;text-align:center">On iPhone: long-press the image to save / share, or tap Share Chart.</p>'+
+    '<div class="row" style="margin-top:12px;justify-content:center">'+
+    '<a class="btn amber" style="text-decoration:none" href="'+dataUrl+'" download="'+esc(reportChartFilename())+'">⬇ Download JPG</a>'+
+    '<button class="btn violet" onclick="shareReportChart()">📤 Share Chart</button>'+
+    '<button class="btn ghost" onclick="closeModal()">Close</button></div>');
+}
+function downloadReportChartJPG(){
+  if(!requireReports())return;
+  var dataUrl=reportChartCanvas(reportData()).toDataURL("image/jpeg",0.92);
+  try{
+    var parts=dataUrl.split(","),bin=atob(parts[1]),arr=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+    var url=URL.createObjectURL(new Blob([arr],{type:"image/jpeg"}));
+    var a=document.createElement("a");a.href=url;a.download=reportChartFilename();
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(url)},4000);
+  }catch(e){}
+  showReportChartPreview(dataUrl);
+}
+async function shareReportChart(){
+  if(!requireReports())return;
+  var d=reportData(),cv=reportChartCanvas(d);
+  var blob=await new Promise(function(res){cv.toBlob(res,"image/jpeg",0.92)});
+  if(blob&&navigator.share){
+    var file=new File([blob],reportChartFilename(),{type:"image/jpeg"});
+    if(!navigator.canShare||navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:"Staff Hub "+reportTitle(d),text:reportSummaryText(d)});return}
+      catch(e){if(e&&e.name==="AbortError")return}
+    }
+  }
+  showReportChartPreview(cv.toDataURL("image/jpeg",0.92));
+}
 /* ============ Downloads & WhatsApp ============ */
 function downloadBlob(content,type,filename){
   var a=document.createElement("a");
@@ -2543,7 +2727,7 @@ function reportRows(){
     rows.push([fmtDutyDateKey(movementDutyDate(m)),s.name,activityLabel(m.type),fmtTime(m.outAt),fmtTime(m.inAt),m.inAt?fmtDur(durMins(m.outAt,m.inAt)):"Still out",m.note||"",m.by||""])});
   return{rows:rows,data:d};
 }
-function fileStamp(){return todayInputVal()}
+function fileStamp(){try{var r=reportRange();return r.period==="daily"?r.fromKey:r.fromKey+"_to_"+r.toKey}catch(e){return todayInputVal()}}
 function downloadCSV(){
   if(!requireReports())return;
   var r=reportRows();
@@ -2563,7 +2747,8 @@ function downloadPDF(){
   var w=window.open("","_blank");
   if(!w){alert("Please allow pop-ups to download PDF.");return}
   w.document.write("<html><head><title>Staff Hub Report</title><style>body{font-family:Arial}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #999;padding:5px;text-align:left}h2{margin-bottom:4px}</style></head><body>"+
-    "<h2>Staff Hub Report — "+esc(branchName())+"</h2><p>"+esc(r.data.range.period)+" • "+esc(fmtDutyDateKey(r.data.range.fromKey))+" to "+esc(fmtDutyDateKey(r.data.range.toKey))+"</p><table>"+
+    "<h2>Staff Hub Report — "+esc(branchName())+"</h2><p>"+esc(r.data.range.period)+" • "+esc(fmtDutyDateKey(r.data.range.fromKey))+" to "+esc(fmtDutyDateKey(r.data.range.toKey))+"</p>"+
+    "<img src='"+reportChartCanvas(r.data).toDataURL("image/jpeg",0.92)+"' style='width:100%;max-width:760px;display:block;margin:10px auto'><table>"+
     r.rows.map(function(row,i){return "<tr>"+row.map(function(c){return (i===0?"<th>":"<td>")+esc(c)+(i===0?"</th>":"</td>")}).join("")+"</tr>"}).join("")+
     "</table><scr"+"ipt>window.onload=function(){window.print()}<\/scr"+"ipt></body></html>");
   w.document.close();
@@ -2571,18 +2756,10 @@ function downloadPDF(){
 function shareWhatsApp(){
   if(!requireReports())return;
   var d=reportData();
-  var lines=["*Staff Hub Report — "+branchName()+"*",
-    d.range.period+" • Duty date "+fmtDutyDateKey(d.range.fromKey)+" to "+fmtDutyDateKey(d.range.toKey),
-    "Duty roster: "+dutyStaffList(d.range.fromKey).length+" staff on duty",""];
-  d.totals.forEach(function(t){
-    var overNames=activityTypes().filter(function(a){return t.overs[a.id]}).map(function(a){return "OVER "+a.name.toUpperCase()});
-    lines.push((overNames.length?"🔴 ":"• ")+t.staff.name+" ("+t.section+") — "+activityTypes().map(function(a){return a.name+" "+fmtDur(t.mins[a.id]||0)}).join(", ")+(overNames.length?" — "+overNames.join(", "):""));
-  });
-  if(!d.totals.length)lines.push("No staff data.");
   var idx=document.getElementById("waManager").value;
   var phone="";
   if(idx!==""&&state.settings.managers[Number(idx)])phone=state.settings.managers[Number(idx)].phone.replace(/[^0-9]/g,"");
-  var url="https://wa.me/"+phone+"?text="+encodeURIComponent(lines.join("\n"));
+  var url="https://wa.me/"+phone+"?text="+encodeURIComponent(reportSummaryText(d));
   window.open(url,"_blank");
 }
 /* ============ Admin Panel ============ */
