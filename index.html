@@ -8236,5 +8236,252 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
   };
 })();
 </script>
+<style>
+/* PUBLIC_SIMPLE_V1 */
+.pub-quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.pub-quick button{border:1px solid #d0d5dd;background:#fff;border-radius:999px;padding:9px 14px;font-weight:700;cursor:pointer;color:#123a7a}
+.pub-range{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:12px 0}
+.pub-range>div{flex:1 1 150px}
+</style>
+<script>
+/* PUBLIC_SIMPLE_V1 — Logged-out (Public) sees only: Home (today schedule,
+   on duty / on break / break complete, performance chart when updated
+   today), Performance, Timing, date-range Duty/Week Off/Sick/Absent
+   totals, Cash Card (single staff, own ID only) and Install.
+   Schedule / Reports / Admin Panel / Manual Entry options are hidden
+   and guarded for Public; logged-in roles keep the full app. */
+(function(){
+  var prevRenderHome=renderHome,prevRenderSchedule=renderSchedule,
+      prevShowSection=showSection,prevShowTab=showTab,
+      prevRenderAll=renderAll,prevRenderMenu=renderMenu,
+      prevUpdateAuthUI=updateAuthUI;
+  function isPublic(){return !me}
+  var totFrom="",totTo="";
+  function monthStartKey(){var n=new Date();return calDateKey(new Date(n.getFullYear(),n.getMonth(),1))}
+
+  /* ---------- date-range totals ---------- */
+  function statusForDate(st,dateObj,grid){
+    var key=calDateKey(dateObj),mark=null;
+    try{mark=dutyStatusMarkFor(st.id,key)}catch(e){}
+    if(mark&&mark.status){
+      var ml=dutyStatusLabel(mark.status);
+      return ml==="Duty"?"duty":ml==="Week Off"?"off":ml==="Pending Off"?"pending":
+        ml==="Sick Leave"?"sick":ml==="Absent"?"absent":"extra";
+    }
+    var cell="";
+    if(grid){var row=scheduleRowForStaff(grid,st);
+      if(row)cell=String(row[((dateObj.getDay()+6)%7)+2]||"");}
+    var t=cell.toLowerCase();
+    if(/pending/.test(t))return "pending";
+    if(/absent/.test(t))return "absent";
+    if(/sick/.test(t))return "sick";
+    if(/annual|vacation|leave/.test(t))return "extra";
+    if(/week\s*off|day\s*off|\boff\b|\bwo\b|holiday|rest/.test(t))return "off";
+    if(cell)return "duty";
+    var onDuty=false;
+    try{onDuty=dutyStaffList(key).some(function(x){return x.id===st.id})}catch(e){}
+    return onDuty?"duty":"off";
+  }
+  window.publicTotalsSearch=function(){
+    var f=document.getElementById("pubTotFrom"),t=document.getElementById("pubTotTo");
+    totFrom=f?f.value:"";totTo=t?t.value:"";
+    renderSchedule();
+  };
+  function totalsHtml(){
+    if(!totFrom)totFrom=monthStartKey();
+    if(!totTo)totTo=dutyTodayKey();
+    var from=new Date(totFrom+"T12:00:00"),to=new Date(totTo+"T12:00:00");
+    if(isNaN(from)||isNaN(to)||from>to)
+      return '<div class="card"><h2>📊 Duty Totals</h2><p class="note">Select a valid From date and To date.</p>'+rangeForm()+'</div>';
+    var days=Math.round((to-from)/86400000)+1;
+    if(days>366)return '<div class="card"><h2>📊 Duty Totals</h2><p class="note">Please select a range of 366 days or less.</p>'+rangeForm()+'</div>';
+    var staff=activeStaff(),per={},tot={duty:0,off:0,pending:0,sick:0,absent:0,extra:0},fallback=false;
+    staff.forEach(function(st){per[st.id]={staff:st,duty:0,off:0,pending:0,sick:0,absent:0,extra:0}});
+    for(var d=new Date(from);d<=to;d.setDate(d.getDate()+1)){
+      var disp=null,grid=null;
+      try{disp=scheduleDisplayGridForDate(new Date(d));grid=disp?disp.grid:null;
+        if(disp&&disp.fallback)fallback=true;}catch(e){}
+      staff.forEach(function(st){
+        var k=statusForDate(st,new Date(d),grid);
+        per[st.id][k]++;tot[k]++;
+      });
+    }
+    var cards=[["🟢 Duty",tot.duty],["🟡 Week Off",tot.off],["🔴 Sick Leave",tot.sick],
+      ["🔴 Absent",tot.absent],["🟠 Pending Off",tot.pending],["🔵 Extra Offs / Leaves",tot.extra]]
+      .map(function(c){return '<div class="spec-count"><b>'+c[1]+'</b><span>'+c[0]+'</span></div>'}).join("");
+    var rows=Object.keys(per).map(function(id){return per[id]})
+      .sort(function(a,b){return String(a.staff.name).localeCompare(String(b.staff.name))})
+      .map(function(r){return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td>'+esc(sectionOf(r.staff).name)+
+        '</td><td>'+r.duty+'</td><td>'+r.off+'</td><td>'+r.sick+'</td><td>'+r.absent+
+        '</td><td>'+r.pending+'</td><td>'+r.extra+'</td></tr>'}).join("");
+    return '<div class="card"><h2>📊 Duty Totals</h2>'+
+      '<p class="note">Duty, Week Off, Sick Leave and Absent totals for the selected dates.</p>'+
+      rangeForm()+
+      '<p class="note"><b>'+esc(fmtDutyDateKey(totFrom))+' – '+esc(fmtDutyDateKey(totTo))+'</b> • '+days+' day(s)</p>'+
+      (fallback?'<p class="note">⚠️ Some dates use the latest saved schedule pattern — that week is not updated yet.</p>':"")+
+      '<div class="spec-counts">'+cards+'</div>'+
+      '<div class="tblwrap"><table class="home-compact"><tr><th>Name</th><th>Section</th><th>Duty</th><th>Week Off</th><th>Sick</th><th>Absent</th><th>Pending Off</th><th>Extra</th></tr>'+
+      rows+'</table></div></div>';
+  }
+  function rangeForm(){
+    return '<div class="pub-range"><div><label>From date</label><input id="pubTotFrom" type="date" value="'+esc(totFrom||monthStartKey())+'"></div>'+
+      '<div><label>To date</label><input id="pubTotTo" type="date" value="'+esc(totTo||dutyTodayKey())+'"></div>'+
+      '<button class="btn" onclick="publicTotalsSearch()">Show Totals</button></div>';
+  }
+  renderSchedule=function(){
+    var el=document.getElementById("view-schedule");if(!el||!state)return;
+    if(!isPublic()){prevRenderSchedule();return}
+    el.innerHTML=totalsHtml();
+  };
+  window.publicTotalsGo=function(){showSection("schedule");window.scrollTo({top:0,behavior:"smooth"})};
+
+  /* ---------- Home: performance chart only if updated today ---------- */
+  function todayPerformanceHtml(){
+    var pf;try{pf=perfData()}catch(e){return ""}
+    var keys={};keys[dutyTodayKey()]=true;keys[calDateKey(new Date())]=true;
+    var map={};
+    function add(id,downloads){
+      if(!id)return;var st=staffById(id);
+      if(!st||!inCurrentBranch(st))return;
+      if(!map[id])map[id]={staff:st,downloads:0,updates:0};
+      map[id].downloads+=Number(downloads)||0;map[id].updates++;
+    }
+    (pf.loyalty||[]).forEach(function(e){if(e.status!=="rejected"&&keys[e.date])add(e.staffId,Number(e.count)||0)});
+    (pf.behaviour||[]).forEach(function(e){if(e.status!=="rejected"&&keys[e.date])add(e.staffId,0)});
+    (pf.boardEntries||[]).forEach(function(e){if(e.status!=="rejected"&&keys[e.date])add(e.staffId,0)});
+    var rows=Object.keys(map).map(function(id){return map[id]})
+      .sort(function(a,b){return b.downloads-a.downloads||b.updates-a.updates});
+    if(!rows.length)return "";
+    var maxUpd=Math.max.apply(null,rows.map(function(r){return r.updates}));
+    return '<div class="card homecard"><h3 style="margin-top:0">🏆 Performance — Updated Today</h3>'+
+      '<div class="tblwrap"><table class="home-compact"><tr><th>Name</th><th>Rating</th><th>Graph</th></tr>'+
+      rows.map(function(r){
+        var pct=r.downloads>0?perfLoyaltyPct(r.downloads):(maxUpd?r.updates/maxUpd*100:0);
+        var starsN=perfLoyaltyStars(r.downloads),stars="";
+        for(var i=0;i<10;i++)stars+=i<starsN?"★":"☆";
+        var detail=r.downloads>0
+          ?'<span class="spec-stars">'+stars+'</span> '+starsN+'/10<br><span class="meta">'+r.downloads+' / '+perfLoyaltyTarget()+' downloads • '+Math.round(pct)+'%</span>'
+          :'<span class="meta">'+r.updates+' update(s) today</span>';
+        return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td>'+detail+
+          '</td><td><div class="spec-bar"><i style="width:'+Math.round(pct)+'%"></i></div></td></tr>';
+      }).join("")+'</table></div></div>';
+  }
+  renderHome=function(){
+    prevRenderHome();
+    if(!isPublic()||!state)return;
+    var el=document.getElementById("homeSummary");if(!el)return;
+    var extra=document.createElement("div");
+    extra.innerHTML=todayPerformanceHtml()+
+      '<div class="card homecard"><div class="pub-quick" style="margin-top:0">'+
+      '<button type="button" onclick="publicTotalsGo()">📊 Duty Totals</button>'+
+      '<button type="button" onclick="showSection(\'cash\')">💵 Cash Card — My Difference</button>'+
+      '<button type="button" onclick="installApp()">📲 Install App</button>'+
+      '</div></div>';
+    el.appendChild(extra);
+  };
+
+  /* ---------- Public navigation: only the allowed options ---------- */
+  function relabel(el,html,onclick){
+    if(!el)return;
+    if(el.dataset.pubOrigHtml==null){
+      el.dataset.pubOrigHtml=el.innerHTML;
+      el.dataset.pubOrigOnclick=el.getAttribute("onclick")||"";
+    }
+    if(isPublic()){if(el.innerHTML!==html)el.innerHTML=html;el.setAttribute("onclick",onclick);el.style.display=""}
+    else{el.innerHTML=el.dataset.pubOrigHtml;
+      if(el.dataset.pubOrigOnclick)el.setAttribute("onclick",el.dataset.pubOrigOnclick);}
+  }
+  function hidePublic(el){if(el)el.style.display=isPublic()?"none":""}
+  function applyPublicNav(){
+    var pub=isPublic();
+    /* Schedule option becomes Duty Totals for Public (full schedule hidden). */
+    document.querySelectorAll('[data-v2nav="schedule"]').forEach(function(b){
+      var inBottom=!!b.closest(".v2bottom");
+      relabel(b,inBottom
+        ?'<svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Totals'
+        :"📊 Duty Totals","publicTotalsGo()");
+    });
+    relabel(document.getElementById("sec-schedule"),"📊 Duty Totals","publicTotalsGo()");
+    relabel(document.getElementById("bnav-schedule"),
+      '<span class="bic">📊</span>Totals',"publicTotalsGo()");
+    relabel(document.getElementById("menu-schedule"),
+      'Duty Totals <span class="dot"></span><span class="arrow">↗</span>',"closeMenu();publicTotalsGo()");
+    hidePublic(document.getElementById("menusub-schedule"));
+    /* Timing label (Time Board is the public Timing view). */
+    relabel(document.getElementById("sec-time"),"⏰ Timing","showSection('time')");
+    document.querySelectorAll('[data-v2nav="time"]').forEach(function(b){
+      if(b.closest(".v2bottom"))
+        relabel(b,'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Timing',"v2Go('time')");
+      else relabel(b,"⏰ Timing","v2Go('time')");
+    });
+    relabel(document.getElementById("menu-time"),
+      'Timing <span class="dot"></span><span class="arrow">↗</span>',"menuGo('time')");
+    relabel(document.getElementById("menusub-dashboard"),"⏰ Timing","menuTab('dashboard')");
+    /* Cash Card: separate single-staff option. */
+    relabel(document.getElementById("sec-cash"),"💵 Cash Card — My Difference","showSection('cash')");
+    document.querySelectorAll('[data-v2nav="cash"]').forEach(function(b){
+      relabel(b,"💵 Cash Card — My Difference","v2Go('cash')")});
+    /* Hide Reports / Admin / Manual everywhere for Public. */
+    document.querySelectorAll('[data-v2nav="reports"],[data-v2nav="admin"],'+
+      '[data-v2tool="manual"],[data-v2tool="reports"],[data-v2tool="admin"],'+
+      '#tab-manual,#tab-reports,#tab-admin,#menusub-manual,#menusub-reports,#menusub-admin,'+
+      'button[onclick*="v2Tab(\'manual\')"],button[onclick*="v2Tab(\'reports\')"],button[onclick*="v2Tab(\'admin\')"],'+
+      'button[onclick*="menuTab(\'manual\')"],button[onclick*="menuTab(\'reports\')"],button[onclick*="menuTab(\'admin\')"]')
+      .forEach(hidePublic);
+    /* Time sub-tabs are extra options for Public. */
+    var tt=document.getElementById("timeTabs");
+    if(tt&&pub)tt.classList.add("hidden");
+    /* More sheet: Cash + Totals + Install only for Public. */
+    var sheet=document.querySelector("#v2more .v2sheet");
+    if(sheet&&!document.getElementById("pubMoreTotals")){
+      var tb=document.createElement("button");
+      tb.className="item";tb.id="pubMoreTotals";tb.textContent="📊 Duty Totals";
+      tb.setAttribute("onclick","v2More(false);publicTotalsGo()");
+      sheet.appendChild(tb);
+    }
+    var pmt=document.getElementById("pubMoreTotals");
+    if(pmt)pmt.style.display=pub?"":"none";
+    if(sheet)sheet.querySelectorAll("button.item").forEach(function(b){
+      var oc=b.getAttribute("onclick")||"";
+      if(oc.indexOf("v2Go('cash')")>=0)b.textContent="💵 Cash Card — My Difference";
+    });
+    /* Install always available to Public. */
+    var ib=document.getElementById("installBtn");
+    if(ib&&pub&&!(typeof isStandalone==="function"&&isStandalone()))ib.classList.remove("hidden");
+    var drawer=document.getElementById("menuDrawer");
+    if(drawer&&!document.getElementById("pubMenuInstall")){
+      var mb=document.createElement("button");
+      mb.className="menuitem";mb.id="pubMenuInstall";
+      mb.innerHTML='📲 Install App <span class="arrow">↗</span>';
+      mb.setAttribute("onclick","closeMenu();installApp()");
+      var loginBox=drawer.querySelector(".menulogin");
+      if(loginBox)drawer.insertBefore(mb,loginBox);else drawer.appendChild(mb);
+    }
+    /* Title for the Totals view. */
+    if(pub&&typeof currentSection!=="undefined"&&currentSection==="schedule"){
+      var t=document.getElementById("v2title");if(t)t.textContent="Duty Totals";
+    }
+  }
+  window.applyPublicNav=applyPublicNav;
+
+  /* Guards: Public cannot open Schedule/Reports/Admin/Manual screens. */
+  showTab=function(t){
+    if(isPublic()&&(t==="manual"||t==="reports"||t==="admin")){
+      prevShowSection("home");applyPublicNav();return;
+    }
+    prevShowTab(t);applyPublicNav();
+  };
+  showSection=function(sec){
+    prevShowSection(sec);applyPublicNav();
+  };
+  renderMenu=function(){prevRenderMenu();applyPublicNav()};
+  updateAuthUI=function(){prevUpdateAuthUI();applyPublicNav()};
+  renderAll=function(){prevRenderAll();applyPublicNav()};
+  if(document.readyState==="loading")
+    document.addEventListener("DOMContentLoaded",applyPublicNav);
+  else applyPublicNav();
+  setInterval(applyPublicNav,1000);
+})();
+</script>
 </body>
 </html>
