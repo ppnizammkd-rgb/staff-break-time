@@ -1503,7 +1503,7 @@ function downloadPDF(){
   w.document.write("<html><head><title>Staff Time Management Report</title><style>body{font-family:Arial}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border:1px solid #999;padding:5px;text-align:left}h2{margin-bottom:4px}</style></head><body>"+
     "<h2>Staff Time Management Report — "+esc(branchName())+"</h2><p>"+esc(r.data.range.period)+" • "+esc(fmtDutyDateKey(r.data.range.fromKey))+" to "+esc(fmtDutyDateKey(r.data.range.toKey))+"</p><table>"+
     r.rows.map(function(row,i){return "<tr>"+row.map(function(c){return (i===0?"<th>":"<td>")+esc(c)+(i===0?"</th>":"</td>")}).join("")+"</tr>"}).join("")+
-    "</table><script>window.onload=function(){window.print()}<\/script></body></html>");
+    "</table><scr"+"ipt>window.onload=function(){window.print()}<\/scr"+"ipt></body></html>");
   w.document.close();
 }
 function shareWhatsApp(){
