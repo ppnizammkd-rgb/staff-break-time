@@ -2504,7 +2504,7 @@ function startVoice(inputId,langId,after,btn){
     armDeadline();
     session.rec=rec;activeVoiceRec=rec;
     session.lang=useLang;
-    rec.lang=useLang;              /* exact selector language: ml-IN / en-IN / ar-SA / hi-IN / ur-PK / ta-IN / kn-IN / te-IN */
+    rec.lang=useLang;              /* exact selector language: ml-IN / en-IN / ar-SA / hi-IN / ur-PK */
     rec.continuous=true;
     rec.interimResults=true;
     rec.maxAlternatives=1;
@@ -2606,10 +2606,7 @@ function voiceLangSelect(id){
     '<option value="en-IN">English</option>'+
     '<option value="ar-SA">العربية</option>'+
     '<option value="hi-IN">हिन्दी</option>'+
-    '<option value="ur-PK">اردو</option>'+
-    '<option value="ta-IN">தமிழ்</option>'+
-    '<option value="kn-IN">ಕನ್ನಡ</option>'+
-    '<option value="te-IN">తెలుగు</option></select>';
+    '<option value="ur-PK">اردو</option></select>';
 }
 /* ---- Schedule ---- */
 var schedAiResult="";
