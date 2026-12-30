@@ -1145,7 +1145,7 @@ function renderAiCard(){
     '<button class="btn ghost sm" onclick="toggleAi()">▾ Close</button></div>'+
     '<p class="note">Type a command in English, Arabic or Malayalam. It works from your website data — no outside AI key needed.</p>'+
     '<label>Command</label><div class="row"><input id="aiCommand" style="flex:1 1 320px" placeholder="e.g. break plan start 6pm 2 entrances" value="'+esc(aiInput)+'" oninput="aiInput=this.value" onkeydown="if(event.key===\'Enter\')runAiCommand()">'+
-    voiceLangSelect("aiVoiceLang")+'<button class="btn violet" onclick="startVoice(\'aiCommand\',\'aiVoiceLang\')">🎙️ Voice</button><button class="btn violet" onclick="runAiCommand()">Ask AI</button></div>'+
+    voiceLangSelect("aiVoiceLang")+'<button class="btn violet" onclick="startVoice(\'aiCommand\',\'aiVoiceLang\',null,this)">🎙️ Voice</button><button class="btn violet" onclick="runAiCommand()">Ask AI</button></div>'+
     '<p class="note" style="margin-top:8px">Examples: <b>break plan start 6pm 2 entrances</b> • <b>Cashiers break plan 6:30pm 2 entrances 45 minutes</b> • <b>who is on break now</b> • <b>who completed break</b> • <b>over break today</b> • <b>how many staff today</b> • <b>default break 45</b> (Admin)</p>'+
     '<h3>Generate Break Plan</h3><div class="grid2">'+
     '<div><label>Break start time</label><input id="aiPlanTime" type="time" value="'+esc(aiPlanTime)+'" onchange="aiPlanTime=this.value"></div>'+
@@ -2072,7 +2072,7 @@ function inlineAiHtml(kind,placeholder){
     '<b>🤖 AI Assistant (Time)</b> <span class="note">Type or speak (Malayalam / English / Arabic), then Generate. Check the result, then Save.</span>'+
     '<div class="row" style="margin-top:8px"><input id="'+kind+'AiCmd" style="flex:1 1 280px" placeholder="'+esc(placeholder)+'" value="'+esc(aiCmdText[kind]||"")+'" oninput="aiCmdText.'+kind+'=this.value" onkeydown="if(event.key===\'Enter\')generateInlineAi(\''+kind+'\')">'+
     voiceLangSelect(kind+"VoiceLang")+
-    '<button class="btn violet" onclick="startVoice(\''+kind+'AiCmd\',\''+kind+'VoiceLang\')">🎙️ Voice</button>'+
+    '<button class="btn violet" onclick="startVoice(\''+kind+'AiCmd\',\''+kind+'VoiceLang\',null,this)">🎙️ Voice</button>'+
     '<button class="btn violet" onclick="generateInlineAi(\''+kind+'\')">Generate</button></div>';
   if(draft){
     h+='<div class="aiout" style="font-size:16px">'+draft.previewHtml+'</div>'+
@@ -2380,19 +2380,110 @@ function deleteCashDiff(){
   audit("Cash difference deleted","");save();renderCash();
 }
 /* ---- Voice input (Web Speech API) ---- */
-function startVoice(inputId,langId,after){
+var activeVoiceRec=null;
+function voiceStatusEl(input){
+  if(!input||!input.parentNode)return null;
+  var id=(input.id||"voice")+"VoiceStatus";
+  var el=document.getElementById(id);
+  if(!el){el=document.createElement("div");el.id=id;el.className="note";el.style.cssText="margin-top:6px;font-weight:600";
+    if(input.parentNode.nextSibling)input.parentNode.parentNode.insertBefore(el,input.parentNode.nextSibling);
+    else input.parentNode.parentNode.appendChild(el);}
+  return el;
+}
+function voiceMsg(input,text,color){
+  var el=voiceStatusEl(input);
+  if(el){el.textContent=text;el.style.color=color||"";}
+}
+function isIOSDevice(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)}
+function voiceUnavailableMsg(){
+  return "🎙️ Voice ee browser-il work cheyyunnilla. Type cheyyu, allenkil keyboard-ile mic (dictation) button use cheyyu.\n"+
+    "Voice is not available in this browser. Please type, or use the microphone/dictation button on your keyboard.\n"+
+    (isIOSDevice()?"iPhone-il: Safari-il open cheyyu, Settings > Privacy > Microphone-il Safari allow cheyyu, Settings > General > Keyboard > Enable Dictation ON aakku. Home-screen app / in-app browser-il voice block aavaam.":
+    "Chrome (Android/computer)-il voice nannayi work cheyyum.");
+}
+function voiceErrorMsg(err){
+  var ios=isIOSDevice()?"\niPhone Safari-il voice chilappol block aavum (service not allowed). Safari-il thanne open cheythu, microphone allow cheythu, Enable Dictation ON aakki nokku. Illenkil keyboard mic dictation allenkil typing use cheyyu.":"";
+  if(err==="not-allowed"||err==="service-not-allowed")
+    return "🎙️ Microphone permission illa / voice service allowed alla. Browser settings-il ee site-inu Microphone Allow cheyyu, ennittu veendum try cheyyu. Illenkil type cheyyu.\nMicrophone/voice service not allowed. Allow microphone for this site in browser settings and try again, or type instead."+ios;
+  if(err==="audio-capture")return "🎙️ Microphone kandilla. Mic connect/enable cheythu veendum try cheyyu, allenkil type cheyyu.\nNo microphone found. Enable/connect a mic and try again, or type.";
+  if(err==="network")return "🎙️ Voice-inu internet venam. Connection check cheythu veendum try cheyyu, allenkil type cheyyu.\nVoice needs internet. Check connection and retry, or type.";
+  if(err==="no-speech")return "🎙️ Onnum kettilla. Veendum Voice click cheythu clear aayi parayu, allenkil type cheyyu.\nNothing was heard. Tap Voice and speak clearly, or type.";
+  if(err==="language-not-supported")return "🎙️ Ee language voice support illa. English select cheythu try cheyyu, allenkil type cheyyu.\nThis voice language is not supported. Try English, or type.";
+  if(err==="aborted")return "🎙️ Voice stop aayi. Veendum try cheyyu, allenkil type cheyyu.\nVoice stopped. Try again, or type.";
+  return "🎙️ Voice work cheythilla ("+err+"). Veendum try cheyyu, allenkil type cheyyu / keyboard mic use cheyyu.\nVoice did not work ("+err+"). Try again, type, or use keyboard dictation."+ios;
+}
+function startVoice(inputId,langId,after,btn){
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   var input=document.getElementById(inputId);
-  if(!SR){alert("Voice input is not supported in this browser. Please type instead. (Chrome on Android works best for voice.)");return}
+  if(activeVoiceRec){try{activeVoiceRec.stop()}catch(e){} return}
+  if(!window.isSecureContext){voiceMsg(input,"🎙️ Voice-inu secure (https) link venam. Type cheyyu.\nVoice needs a secure https page. Please type.","#b91c1c");return}
+  if(!SR){voiceMsg(input,voiceUnavailableMsg(),"#b91c1c");if(input)input.focus();return}
   var langEl=langId?document.getElementById(langId):null;
-  var rec=new SR();rec.lang=langEl?langEl.value:"ml-IN";rec.interimResults=false;rec.maxAlternatives=1;
-  rec.onresult=function(e){
-    var text=e.results[0][0].transcript;
-    if(input){input.value=(input.value?input.value+" ":"")+text;input.dispatchEvent(new Event("input",{bubbles:true}))}
-    if(after)after(text);
-  };
-  rec.onerror=function(e){alert("Voice could not be heard ("+e.error+"). Please try again or type.")};
-  try{rec.start();if(input)input.placeholder="🎙️ Listening... speak now"}catch(e){alert("Voice could not start. Please type.")}
+  var lang=langEl?langEl.value:"ml-IN";
+  var oldPlaceholder=input?input.placeholder:"";
+  var oldBtn=btn?btn.textContent:"";
+  function setListening(on){
+    if(btn){btn.textContent=on?"🔴 Listening... tap to stop":oldBtn;btn.disabled=false}
+    if(input)input.placeholder=on?"🎙️ Listening... speak now / ippol parayu":oldPlaceholder;
+  }
+  function run(useLang,isRetry){
+    var rec;
+    try{rec=new SR()}catch(e){voiceMsg(input,voiceUnavailableMsg(),"#b91c1c");return}
+    activeVoiceRec=rec;
+    rec.lang=useLang;rec.continuous=false;rec.interimResults=true;rec.maxAlternatives=1;
+    var gotFinal=false,failed=false;
+    rec.onstart=function(){setListening(true);voiceMsg(input,"🎙️ Listening... ippol parayu ("+useLang+")","#b91c1c")};
+    rec.onresult=function(e){
+      var interim="",finalText="";
+      for(var i=e.resultIndex;i<e.results.length;i++){
+        if(e.results[i].isFinal)finalText+=e.results[i][0].transcript;
+        else interim+=e.results[i][0].transcript;
+      }
+      if(interim)voiceMsg(input,"🎙️ "+interim,"#555");
+      if(finalText){
+        gotFinal=true;
+        if(input){input.value=(input.value?input.value.replace(/\s+$/,"")+" ":"")+finalText.trim();
+          input.dispatchEvent(new Event("input",{bubbles:true}));input.focus();}
+        voiceMsg(input,"✅ Kettu: "+finalText.trim(),"#15803d");
+        if(after)after(finalText.trim());
+      }
+    };
+    rec.onerror=function(e){
+      failed=true;
+      var err=e&&e.error?e.error:"unknown";
+      /* Language/service blocked: one retry in English before giving up */
+      if(!isRetry&&useLang!=="en-US"&&(err==="language-not-supported"||err==="service-not-allowed")){
+        activeVoiceRec=null;setListening(false);
+        voiceMsg(input,"🎙️ "+useLang+" voice kittiyilla, English-il try cheyyunnu...","#555");
+        setTimeout(function(){run("en-US",true)},350);
+        return;
+      }
+      voiceMsg(input,voiceErrorMsg(err),"#b91c1c");
+    };
+    rec.onend=function(){
+      if(activeVoiceRec===rec)activeVoiceRec=null;
+      setListening(false);
+      if(!gotFinal&&!failed)voiceMsg(input,"🎙️ Voice ninnu. Veendum try cheyyu, allenkil type cheyyu.","#555");
+    };
+    try{rec.start()}catch(e){
+      activeVoiceRec=null;setListening(false);
+      voiceMsg(input,voiceErrorMsg("service-not-allowed"),"#b91c1c");
+    }
+  }
+  /* Ask microphone permission first (where supported) so the browser
+     permission prompt appears and 'service not allowed' is less likely. */
+  if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
+    voiceMsg(input,"🎙️ Microphone permission chodikkunnu... Allow click cheyyu","#555");
+    navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
+      stream.getTracks().forEach(function(t){t.stop()});
+      run(lang,false);
+    }).catch(function(){
+      voiceMsg(input,voiceErrorMsg("not-allowed"),"#b91c1c");
+      if(input)input.focus();
+    });
+  }else{
+    run(lang,false);
+  }
 }
 function voiceLangSelect(id){
   return '<select id="'+id+'" style="width:auto"><option value="ml-IN">മലയാളം</option><option value="en-IN">English</option><option value="ar-SA">العربية</option></select>';
