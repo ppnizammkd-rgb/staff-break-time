@@ -96,7 +96,7 @@ tr.overrow td{color:var(--red);font-weight:600}
 .schedthumb{display:block;width:100%;max-width:100%;margin:0 auto;text-align:center;cursor:zoom-in;background:#fbfcfd;border:1px solid var(--line);border-radius:10px;padding:8px}
 .schedthumb img{display:block;width:100%;height:auto;margin:0 auto;border-radius:6px}
 .schedthumb .tblwrap{max-height:75vh;overflow:auto;text-align:left}.schedthumb table{font-size:15px}.schedthumb th,.schedthumb td{padding:9px 10px;white-space:nowrap}
-.schededit td.cell{cursor:pointer;text-align:center;font-weight:600;user-select:none}td.st-duty{background:#dff5e6!important;color:#0b6b3a!important}td.st-off{background:#ffeb3b!important;color:#5d4a00!important}td.st-pending{background:#ff9800!important;color:#fff!important}td.st-vacation{background:#1e88e5!important;color:#fff!important}td.st-sick{background:#e53935!important;color:#fff!important}td.st-annual{background:#00897b!important;color:#fff!important}th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 3px #123a7a;font-weight:800}.schednav{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:8px 0}.schednav input[type=date]{width:auto;padding:7px}.schedday{width:100%;max-width:100%;margin:10px 0}.schedday .tblwrap{max-height:75vh;overflow:auto}.schedday table{width:100%;font-size:16px}.schedday th,.schedday td{padding:11px 13px}.schedday td:last-child{width:45%}.schedcounts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}.schedcounts span{border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:14px;font-weight:700;background:#fff}.schededit tr.secband td{background:#123a7a;color:#fff;font-weight:800;letter-spacing:.5px}.schedstatusbtn{margin:4px}.schedviewimg{display:block;max-width:100%;width:auto;height:auto;margin:0 auto;border:1px solid var(--line);border-radius:8px}
+.schededit td.cell{cursor:pointer;text-align:center;font-weight:600;user-select:none}td.st-duty{background:#dff5e6!important;color:#0b6b3a!important}td.st-off{background:#ffeb3b!important;color:#5d4a00!important}td.st-pending{background:#ff9800!important;color:#fff!important}td.st-vacation{background:#1e88e5!important;color:#fff!important}td.st-sick{background:#e53935!important;color:#fff!important}td.st-annual{background:#00897b!important;color:#fff!important}th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 3px #123a7a;font-weight:800}.schednav{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:8px 0}.schednav input[type=date]{width:auto;padding:7px}.schedday{width:100%;max-width:100%;margin:10px 0}.schedday .tblwrap{max-height:75vh;overflow:auto}.schedday table{width:100%;font-size:16px}.schedday th,.schedday td{padding:11px 13px}.schedday td:last-child{width:45%}.schedcounts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}.schedcounts span,.schedcounts button{border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:14px;font-weight:700;background:#fff}.schedcounts button{cursor:pointer}.schedcounts button:hover{border-color:#123a7a}.schedrange{display:flex;flex-wrap:wrap;gap:8px;align-items:end;justify-content:center;margin:10px 0}.schedrange label{margin:0}.schedrange input[type=date]{width:auto}.schededit tr.secband td{background:#123a7a;color:#fff;font-weight:800;letter-spacing:.5px}.schedstatusbtn{margin:4px}.schedviewimg{display:block;max-width:100%;width:auto;height:auto;margin:0 auto;border:1px solid var(--line);border-radius:8px}
 .schedhint{font-size:12px;color:var(--muted);font-weight:700;margin-top:6px}
 footer{color:var(--muted);font-size:12px;text-align:center;line-height:1.6;margin-top:8px}
 .hidden{display:none!important}
@@ -348,7 +348,7 @@ async function defaultState(){
     branches:[{id:"branch-main",name:"Main Branch"}],
     admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true,branchId:""}],
     sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours,branchId:"branch-main"}}),
-    staff:[],movements:[],approvals:[],audit:[],notices:[],cashDiff:{month:"",rows:[]},schedule:{rows:[],imageDataUrl:"",title:""},
+    staff:[],movements:[],approvals:[],audit:[],notices:[],cashDiff:{month:"",rows:[]},schedule:{rows:[],imageDataUrl:"",title:""},schedules:{},
     activityTypes:defaultActivityTypes(),activityAllowances:{},settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{}
   };
 }
@@ -401,6 +401,17 @@ function normalizeState(){
   if(!state.cashDiff||typeof state.cashDiff!=="object"||!Array.isArray(state.cashDiff.rows))state.cashDiff={month:"",rows:[]};
   if(!state.schedule||typeof state.schedule!=="object")state.schedule={rows:[],imageDataUrl:"",title:""};
   if(!Array.isArray(state.schedule.rows))state.schedule.rows=[];
+  if(!state.schedules||typeof state.schedules!=="object"||Array.isArray(state.schedules))state.schedules={};
+  Object.keys(state.schedules).forEach(function(k){var e=state.schedules[k];if(!e||typeof e!=="object"||(!Array.isArray(e.rows)||!e.rows.length)&&!e.imageDataUrl)delete state.schedules[k];else if(!Array.isArray(e.rows))e.rows=[]});
+  if(state.schedule.rows.length||state.schedule.imageDataUrl){
+    var _sws=calDateKey(schedMonday(schedParseDate(state.schedule.weekStart||"")||new Date()));
+    state.schedule.weekStart=_sws;
+    if(!state.schedules[_sws])state.schedules[_sws]=JSON.parse(JSON.stringify(state.schedule));
+  }
+  if(!state.schedule.rows.length&&!state.schedule.imageDataUrl&&Object.keys(state.schedules).length){
+    var _skeys=Object.keys(state.schedules).sort();
+    state.schedule=JSON.parse(JSON.stringify(state.schedules[_skeys[_skeys.length-1]]));
+  }
   if(!state.settings)state.settings={breakLimitMins:60,managers:[]};
   if(!Array.isArray(state.settings.managers))state.settings.managers=[];
   if(!(state.settings.breakLimitMins>0))state.settings.breakLimitMins=60;
@@ -2141,7 +2152,7 @@ function saveInlineAi(kind){
     aiDraft.cash=null;save();renderCash();msg("appMsg","Cash difference summary saved.");return;
   }
   if(kind==="schedule"){
-    state.schedule={title:d.title,imageDataUrl:d.imageDataUrl||"",rows:d.rows||[],weekStart:d.weekStart||scheduleWeekStart(),updatedAt:new Date().toISOString(),by:me.username};schedImgCache={key:"",url:""};
+    state.schedule={title:d.title,imageDataUrl:d.imageDataUrl||"",rows:d.rows||[],weekStart:d.weekStart||scheduleWeekStart(),updatedAt:new Date().toISOString(),by:me.username};syncScheduleEntry(state.schedule);schedImgCache={key:"",url:""};
     audit("Schedule saved",d.title+" — "+((d.rows||[]).length)+" rows");
     aiDraft.schedule=null;schedAiResult="";
     save();renderSchedule();renderScheduleCard();msg("appMsg","Schedule saved — everyone can view it.");return;
@@ -2439,6 +2450,26 @@ function scheduleWeekStart(){
   var d=schedParseDate(sd.weekStart||"");
   return calDateKey(schedMonday(d||new Date()));
 }
+function schedWeekKeyForDate(d){return calDateKey(schedMonday(d))}
+function schedulesMap(){if(!state.schedules||typeof state.schedules!=="object"||Array.isArray(state.schedules))state.schedules={};return state.schedules}
+function scheduleEntryForDate(d){
+  var key=schedWeekKeyForDate(d),e=schedulesMap()[key];
+  if(e&&Array.isArray(e.rows)&&e.rows.length)return e;
+  var sd=scheduleData();
+  if(sd.rows&&sd.rows.length&&scheduleWeekStart()===key)return sd;
+  return null;
+}
+function syncScheduleEntry(entry){
+  if(!entry)return;
+  var ws=schedWeekKeyForDate(schedParseDate(entry.weekStart||"")||new Date());
+  entry.weekStart=ws;
+  schedulesMap()[ws]=JSON.parse(JSON.stringify(entry));
+}
+function scheduleGridForDate(d){
+  var e=scheduleEntryForDate(d);
+  return e?normalizeScheduleRows(e.rows,schedWeekKeyForDate(d)):null;
+}
+var schedRangeFrom="",schedRangeTo="",schedRangeActive=false;
 var schedViewDate=""; /* empty = today (default view) */
 function schedViewDateObj(){
   var d=schedParseDate(schedViewDate||"");
@@ -2469,24 +2500,78 @@ function scheduleNavHtml(){
     '<input type="date" aria-label="Schedule date" value="'+esc(calDateKey(d))+'" onchange="setSchedViewDate(this.value)">'+
     '</div><div style="text-align:center;font-weight:800;font-size:21px;margin:8px 0">'+esc(label)+'</div>';
 }
-function scheduleDayListHtml(){
-  if(!scheduleHasGrid())return "";
-  var grid=scheduleGridRows(),idx=schedViewDayIdx(),col=idx+2,lastSec=null;
+var SCHED_STATUS_LABEL={duty:"Working",off:"Week Off / OFF",pending:"Pending Off",sick:"Sick Leave / Absent",vacation:"Vacation",annual:"Annual Off"};
+function scheduleDayListHtml(dateObj,rangeFrom,rangeTo){
+  var vd=dateObj?new Date(dateObj.getFullYear(),dateObj.getMonth(),dateObj.getDate()):schedViewDateObj();
+  var idx=(vd.getDay()+6)%7,col=idx+2,lastSec=null;
+  var heading=SCHED_DAY_FULL[idx]+" "+schedFmtDate(vd);
+  var grid=scheduleGridForDate(vd);
+  if(!grid)return '<div class="schedday"><div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(heading)+'</div><p class="note" style="text-align:center">Schedule not updated for this date.</p></div>';
   var counts={duty:0,off:0,pending:0,sick:0,vacation:0,annual:0};
   grid.slice(1).forEach(function(r){counts[schedStatus(r[col])]++});
-  var mon=schedMonday(schedParseDate(scheduleWeekStart())||new Date());
-  var sun=new Date(mon);sun.setDate(mon.getDate()+6);
-  var vd=schedViewDateObj(),outside=(vd<mon||vd>sun);
-  var chips=[["🟢 Working",counts.duty],["🟡 OFF",counts.off],["🟠 Pending",counts.pending],["🔴 Sick/Absent",counts.sick],["🔵 Vacation",counts.vacation],["🟢 Annual",counts.annual]]
-    .map(function(c){return '<span>'+c[0]+': '+c[1]+'</span>'}).join("");
+  var fromKey=rangeFrom||calDateKey(vd),toKey=rangeTo||calDateKey(vd);
+  var chips=[["duty","🟢 Working"],["off","🟡 Week Off"],["pending","🟠 Pending Off"],["sick","🔴 Sick/Absent"],["vacation","🔵 Vacation"],["annual","🟢 Annual Off"]]
+    .map(function(c){return '<button type="button" title="Click to see who" onclick="showScheduleStatusList(\''+c[0]+'\',\''+fromKey+'\',\''+toKey+'\')">'+c[1]+': '+counts[c[0]]+'</button>'}).join("");
   var rows=grid.slice(1).map(function(r){
     var band="";
     if(r[1]&&r[1]!==lastSec){lastSec=r[1];band='<tr class="secband"><td colspan="2" style="background:#123a7a;color:#fff;font-weight:800">'+esc(r[1].toUpperCase())+'</td></tr>'}
     return band+'<tr><td><b>'+esc(r[0])+'</b></td><td class="st-'+schedStatus(r[col])+'" style="text-align:center;font-weight:700">'+esc(r[col])+'</td></tr>';
   }).join("");
-  return '<div class="schedday"><div class="schedcounts">'+chips+'</div>'+
-    (outside?'<p class="note" style="text-align:center">Saved week: '+schedFmtDate(mon)+' – '+schedFmtDate(sun)+'. Showing the weekly pattern for '+SCHED_DAY_FULL[idx]+'.</p>':"")+
+  return '<div class="schedday"><div style="text-align:center;font-weight:800;font-size:19px;margin:8px 0">'+esc(heading)+'</div><div class="schedcounts">'+chips+'</div>'+
     '<div class="tblwrap"><table><tr><th>Staff</th><th style="text-align:center">'+esc(SCHED_DAY_FULL[idx])+'</th></tr>'+rows+'</table></div></div>';
+}
+function showScheduleStatusList(status,fromKey,toKey){
+  var from=schedParseDate(fromKey||"")||schedViewDateObj(),to=schedParseDate(toKey||"")||from;
+  if(to<from){var t=from;from=to;to=t}
+  var found=[],gridCache={};
+  for(var d=new Date(from);d<=to;d.setDate(d.getDate()+1)){
+    var key=schedWeekKeyForDate(d);
+    if(!(key in gridCache))gridCache[key]=scheduleGridForDate(d);
+    var grid=gridCache[key];if(!grid)continue;
+    var col=((d.getDay()+6)%7)+2,ds=new Date(d);
+    grid.slice(1).forEach(function(r){
+      if(schedStatus(r[col])===status)found.push({name:r[0],sec:r[1]||"",date:new Date(ds),value:r[col]});
+    });
+  }
+  var rangeLabel=schedFmtDate(from)+(calDateKey(from)===calDateKey(to)?"":" – "+schedFmtDate(to));
+  var body=found.length?'<div class="tblwrap"><table><tr><th>Staff</th><th>Section</th><th>Date</th><th>Status</th></tr>'+
+    found.map(function(x){return '<tr><td><b>'+esc(x.name)+'</b></td><td>'+esc(x.sec)+'</td><td>'+esc(SCHED_DAY_FULL[(x.date.getDay()+6)%7]+" "+schedFmtDate(x.date))+'</td><td class="st-'+status+'" style="text-align:center;font-weight:700">'+esc(x.value)+'</td></tr>'}).join("")+'</table></div>'
+    :'<p class="note">No staff in this category for the selected date(s).</p>';
+  openModal('<h2>'+esc(SCHED_STATUS_LABEL[status]||status)+' — '+found.length+'</h2><p class="note">'+esc(rangeLabel)+'</p>'+body+
+    '<div class="row" style="margin-top:12px;justify-content:center"><button class="btn ghost" onclick="closeModal()">Close</button></div>');
+}
+function scheduleRangeHtml(){
+  var today=new Date();today=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+  var from=schedRangeFrom||calDateKey(today),to=schedRangeTo||calDateKey(today);
+  var html='<div class="schedrange"><div><label>From date</label><input id="schedRangeFrom" type="date" value="'+esc(from)+'"></div>'+
+    '<div><label>To date</label><input id="schedRangeTo" type="date" value="'+esc(to)+'"></div>'+
+    '<button class="btn" onclick="showScheduleRange()">Show Schedule</button>'+
+    (schedRangeActive?'<button class="btn ghost" onclick="schedRangeActive=false;schedRangeFrom=\'\';schedRangeTo=\'\';renderSchedule()">Today Only</button>':"")+'</div>';
+  if(schedRangeActive&&schedRangeFrom&&schedRangeTo){
+    var f=schedParseDate(schedRangeFrom),t=schedParseDate(schedRangeTo);
+    for(var d=new Date(f);d<=t;d.setDate(d.getDate()+1))html+=scheduleDayListHtml(new Date(d),schedRangeFrom,schedRangeTo);
+  }else{
+    html+=scheduleDayListHtml(today);
+  }
+  return html;
+}
+function showScheduleRange(){
+  var fEl=document.getElementById("schedRangeFrom"),tEl=document.getElementById("schedRangeTo");
+  var f=schedParseDate(fEl?fEl.value:""),t=schedParseDate(tEl?tEl.value:"");
+  if(!f||!t){alert("Select from date and to date.");return}
+  if(t<f){alert("To date must be after from date.");return}
+  if(Math.round((t-f)/86400000)>30){alert("Please select maximum 31 days.");return}
+  var missing=[];
+  for(var d=new Date(f);d<=t;d.setDate(d.getDate()+1)){
+    if(!scheduleEntryForDate(d))missing.push(SCHED_DAY_FULL[(d.getDay()+6)%7]+" "+schedFmtDate(d));
+  }
+  if(missing.length){
+    schedRangeActive=false;
+    alert("Schedule not updated for: "+missing.join(", "));
+    renderSchedule();return;
+  }
+  schedRangeFrom=calDateKey(f);schedRangeTo=calDateKey(t);schedRangeActive=true;
+  renderSchedule();
 }
 function schedWeekStartFromRows(rows){
   if(!rows||!rows.length)return "";
@@ -2599,7 +2684,6 @@ function scheduleActionButtonsHtml(){
   var sd=scheduleData(),rows=scheduleDisplayRows();
   if(!canSupervisor()||(!rows.length&&!sd.imageDataUrl))return "";
   return '<div class="row" style="margin-top:12px;justify-content:center">'+
-    '<button class="btn sm" onclick="viewScheduleBig()">🔍 View Big</button>'+
     '<button class="btn amber sm" onclick="exportScheduleJPG()">⬇ JPG Image</button>'+
     (rows.length?'<button class="btn red sm" onclick="exportSchedulePDF()">⬇ PDF</button><button class="btn teal sm" onclick="exportScheduleExcel()">⬇ Excel</button>':"")+
     '<button class="btn green sm" onclick="shareScheduleWhatsApp()">💬 WhatsApp Share</button>'+
@@ -2609,10 +2693,9 @@ function scheduleActionButtonsHtml(){
 }
 function renderScheduleCard(){
   var el=document.getElementById("scheduleCard");if(!el||!state)return;
-  var sd=scheduleData(),rows=scheduleDisplayRows();
-  if(!sd.imageDataUrl&&!rows.length){el.innerHTML="";return}
-  el.innerHTML='<div class="card"><h2>📅 Schedule'+(sd.title?" — "+esc(sd.title):"")+'</h2>'+
-    scheduleNavHtml()+scheduleDayListHtml()+scheduleThumbHtml()+scheduleActionButtonsHtml()+'</div>';
+  var now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  el.innerHTML='<div class="card"><h2>📅 Today Schedule</h2>'+scheduleDayListHtml(today)+
+    '<div class="row" style="margin-top:10px;justify-content:center"><button class="btn ghost sm" onclick="showSection(\'schedule\')">📅 Schedule — select dates</button></div></div>';
 }
 function viewScheduleBig(){
   var sd=scheduleData();
@@ -2638,8 +2721,8 @@ function renderSchedule(){
   var el=document.getElementById("view-schedule");if(!el||!state)return;
   var sd=scheduleData(),rows=scheduleDisplayRows();
   var html='<div class="card"><h2>📅 Schedule'+(sd.title?" — "+esc(sd.title):"")+'</h2>';
-  if(sd.imageDataUrl||rows.length)html+=scheduleNavHtml()+scheduleDayListHtml()+scheduleThumbHtml();
-  else html+='<p class="note">No schedule yet. '+(canSupervisor()?"Upload schedule photo / Excel, or use AI below.":"")+'</p>';
+  html+=scheduleRangeHtml();
+  if(!sd.imageDataUrl&&!rows.length)html+='<p class="note">No schedule yet. '+(canSupervisor()?"Upload schedule photo / Excel, or use AI below.":"")+'</p>';
   html+=scheduleActionButtonsHtml();
   html+='</div>';
   if(canSupervisor()){
@@ -2724,14 +2807,17 @@ function cycleScheduleCell(i,j){openScheduleCellEditor(i,j)}
 function updateScheduleWeekStart(v){
   if(!requireSupervisor())return;
   var d=schedParseDate(v);if(!d)return;
+  var oldWs=scheduleWeekStart();
   state.schedule.weekStart=calDateKey(schedMonday(d));
   if(scheduleHasGrid())state.schedule.rows=normalizeScheduleRows(scheduleRows(),state.schedule.weekStart);
+  if(oldWs!==state.schedule.weekStart)delete schedulesMap()[oldWs];
+  syncScheduleEntry(state.schedule);
   schedImgCache={key:"",url:""};save();renderSchedule();renderScheduleCard();
 }
 function saveScheduleCellEdit(){
   if(!requireSupervisor()||!schedEditGrid)return;
   state.schedule.rows=schedEditGrid;state.schedule.weekStart=schedEditWeekStart||scheduleWeekStart();
-  state.schedule.updatedAt=new Date().toISOString();state.schedule.by=me.username;
+  state.schedule.updatedAt=new Date().toISOString();state.schedule.by=me.username;syncScheduleEntry(state.schedule);
   schedEditGrid=null;schedImgCache={key:"",url:""};
   audit("Schedule cells edited",scheduleData().title||"");
   save();closeModal();renderSchedule();renderScheduleCard();
@@ -2771,7 +2857,10 @@ function uploadSchedule(){
 function deleteSchedule(){
   if(!requireSupervisor())return;
   if(!confirm("Delete current schedule?"))return;
-  state.schedule={rows:[],imageDataUrl:"",title:""};schedAiResult="";aiDraft.schedule=null;
+  delete schedulesMap()[scheduleWeekStart()];
+  var _rk=Object.keys(schedulesMap()).sort();
+  state.schedule=_rk.length?JSON.parse(JSON.stringify(schedulesMap()[_rk[_rk.length-1]])):{rows:[],imageDataUrl:"",title:""};
+  schedAiResult="";aiDraft.schedule=null;schedRangeActive=false;
   audit("Schedule deleted","");save();closeModal();renderSchedule();renderScheduleCard();msg("appMsg","Schedule removed.");
 }
 function generateScheduleDraft(raw){
