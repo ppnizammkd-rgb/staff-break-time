@@ -113,8 +113,8 @@ nav.sections button.on{background:#123a7a;color:#fff;border-color:#123a7a}
   <div class="brand"><div class="logo">🏠</div>
     <div><h1>Staff Hub</h1><div class="sub">Retail &amp; Wholesale • Time • Cash • Schedule</div></div>
   </div>
-  <nav class="tabs">
-    <button id="tab-dashboard" class="on" onclick="showTab('dashboard')">🏠 Dashboard</button>
+  <nav class="tabs hidden" id="timeTabs">
+    <button id="tab-dashboard" onclick="showTab('dashboard')">⏰ Time Board</button>
     <button id="tab-manual" onclick="showTab('manual')">✍️ Manual Entry</button>
     <button id="tab-reports" class="hidden" onclick="showTab('reports')">📊 Reports</button>
     <button id="tab-admin" class="hidden" onclick="showTab('admin')">🛠️ Admin Panel <span id="pendingBadge"></span></button>
@@ -135,7 +135,8 @@ nav.sections button.on{background:#123a7a;color:#fff;border-color:#123a7a}
 <div id="offlineNotice" class="hidden" style="background:#fff;color:#c62828;border:1px solid #e3b7b7;border-radius:10px;padding:11px 13px;margin-bottom:10px;font-weight:600">⚠️ Offline / local only — cloud database could not be reached. Showing this browser's saved copy. Changes will try to sync when you save.</div>
 
 <nav class="sections">
-  <button id="sec-time" class="on" onclick="showSection('time')">⏰ Time Management</button>
+  <button id="sec-home" class="on" onclick="showSection('home')">🏠 Home</button>
+  <button id="sec-time" onclick="showSection('time')">⏰ Time Management</button>
   <button id="sec-cash" onclick="showSection('cash')">💵 Cash Difference</button>
   <button id="sec-schedule" onclick="showSection('schedule')">📅 Schedule</button>
 </nav>
@@ -143,10 +144,15 @@ nav.sections button.on{background:#123a7a;color:#fff;border-color:#123a7a}
 <main id="appView">
   <div id="appMsg"></div>
 
-  <!-- DASHBOARD -->
-  <section id="view-dashboard">
-    <div id="noticeBoard"></div>
+  <!-- HOME: today only, simple -->
+  <section id="view-home">
+    <div id="homeSummary"></div>
     <div id="scheduleCard"></div>
+    <div id="noticeBoard"></div>
+  </section>
+
+  <!-- TIME MANAGEMENT (detailed dashboard) -->
+  <section id="view-dashboard" class="hidden">
     <div class="summarycard" id="summaryCard"></div>
     <div class="dutybanner" id="dutyBanner">Duty: 8:00 AM – 2:00 AM (next day)</div>
     <div id="rosterCard"></div>
@@ -636,7 +642,7 @@ async function doLogin(){
   else{showTab("dashboard");msg("appMsg",isSupervisor()?"Supervisor / Manager login on — Time, Cash Difference, Schedule, Notice Board and Reports.":"Customer Service login on — Time Management noting only.")}
   if(me.mustChange)openChangePassword(true);
 }
-function logout(){me=null;clearSession();rosterDraft=null;rosterExpanded=null;updateAuthUI();refreshFilters();renderAll();showTab("dashboard");msg("appMsg","Logged out. Public view.")}
+function logout(){me=null;clearSession();rosterDraft=null;rosterExpanded=null;updateAuthUI();refreshFilters();renderAll();showSection("home");msg("appMsg","Logged out. Public view.")}
 function openModal(html){document.getElementById("modalBox").innerHTML=html;document.getElementById("modal").classList.add("open")}
 function closeModal(){document.getElementById("modal").classList.remove("open");var b=document.getElementById("modalBox");b.classList.remove("wide");b.innerHTML=""}
 function recoveryEmails(){
@@ -770,7 +776,7 @@ async function saveRecoveryPassword(){
   audit("Admin password changed via recovery email",admin.username);
   saveLocal();await cloudSaveNow();
   recoveryAccessToken="";clearRecoveryHash();
-  me=null;clearSession();closeModal();updateAuthUI();renderAll();showTab("dashboard");
+  me=null;clearSession();closeModal();updateAuthUI();renderAll();showSection("home");
   msg("appMsg","Admin password changed successfully. Login with the new password.");
 }
 function isMain(){return !!(me&&me.role==="main")}
@@ -830,8 +836,9 @@ function showTab(t){
   if(t==="reports"&&!canReports()){t="dashboard";if(state)msg("appMsg","Reports are only for Supervisor / Manager and Admin login.","alert")}
   if(t==="admin"&&!isMain()){t="dashboard";if(state)msg("appMsg","Admin Panel is only for Admin login.","alert")}
   currentTimeTab=t;currentSection="time";
-  ["time","cash","schedule"].forEach(function(x){var b=document.getElementById("sec-"+x);if(b)b.classList.toggle("on",x==="time")});
-  ["view-cash","view-schedule"].forEach(function(id){var v=document.getElementById(id);if(v)v.classList.add("hidden")});
+  ["home","time","cash","schedule"].forEach(function(x){var b=document.getElementById("sec-"+x);if(b)b.classList.toggle("on",x==="time")});
+  var tt=document.getElementById("timeTabs");if(tt)tt.classList.remove("hidden");
+  ["view-home","view-cash","view-schedule"].forEach(function(id){var v=document.getElementById(id);if(v)v.classList.add("hidden")});
   ["dashboard","manual","reports","admin"].forEach(function(x){
     document.getElementById("view-"+x).classList.toggle("hidden",x!==t);
     document.getElementById("tab-"+x).classList.toggle("on",x===t);
@@ -841,7 +848,24 @@ function showTab(t){
   if(t==="admin")renderAdmin();
   if(t==="manual")renderManual();
 }
-function renderAll(){renderDashboard();renderReport();renderAdmin();renderManual();renderNotices();renderCash();renderSchedule();updatePendingBadge()}
+function renderHome(){
+  var el=document.getElementById("homeSummary");if(!el||!state)return;
+  var dk=dutyTodayKey(),active=dutyStaffList(dk),out={},over={},outCount=0;
+  activityTypes().forEach(function(a){out[a.id]=0;over[a.id]=0});
+  active.forEach(function(st){
+    var om=openMovement(st.id);if(om){outCount++;if(out[om.type]!=null)out[om.type]++}
+    var tt=totalsForDuty(st.id,dk,dk);
+    activityTypes().forEach(function(a){if((tt[a.id]||0)>allowanceForType(st.id,a.id,dk))over[a.id]++});
+  });
+  var sep='<span class="sumsep">•</span>';
+  el.innerHTML='<div class="summarycard"><div class="sumline">🏬 '+esc(branchName())+' '+sep+' 👥 On Duty Today: <b>'+active.length+'</b> '+sep+' Available: <b>'+Math.max(0,active.length-outCount)+'</b></div>'+
+    '<div class="chips" style="margin-top:8px">'+activityTypes().map(function(a){return '<button type="button" class="overbtn" style="background:#eef4ff;border-color:#c7d7f5;color:var(--ink)" onclick="showOnList(\''+a.id+'\')">'+esc(a.icon||"")+" On "+esc(a.name)+": <b>"+(out[a.id]||0)+"</b></button>"}).join(" ")+'</div>'+
+    '<div class="overline">🔴 OVER: '+activityTypes().map(function(a){return '<button type="button" class="overbtn" onclick="showOverList(\''+a.id+'\')">'+esc(a.icon||"")+" Over "+esc(a.name)+": <b>"+(over[a.id]||0)+"</b></button>"}).join(" ")+'</div>'+
+    '<div class="row" style="margin-top:10px;justify-content:center"><button class="btn ghost sm" onclick="showSection(\'time\')">⏰ Time Management — full details</button></div></div>';
+  if(typeof renderScheduleCard==="function")renderScheduleCard();
+  renderNotices();
+}
+function renderAll(){renderHome();renderDashboard();renderReport();renderAdmin();renderManual();renderNotices();renderCash();renderSchedule();updatePendingBadge()}
 function updatePendingBadge(){
   var n=state.approvals.filter(function(a){return a.status==="pending"}).length;
   document.getElementById("pendingBadge").textContent=(isMain()&&n>0)?"("+n+" pending)":"";
@@ -1565,7 +1589,7 @@ function updateTimers(){
   });
 }
 setInterval(function(){updateTimers()},1000);
-setInterval(function(){var ae=document.activeElement;if(ae&&(ae.id==="aiCommand"||ae.id==="searchBox"))return;if(state&&!document.getElementById("view-dashboard").classList.contains("hidden"))renderDashboard()},60000);
+setInterval(function(){var ae=document.activeElement;if(ae&&(ae.id==="aiCommand"||ae.id==="searchBox"))return;if(state&&!document.getElementById("view-dashboard").classList.contains("hidden"))renderDashboard();else if(state&&!document.getElementById("view-home").classList.contains("hidden"))renderHome()},60000);
 /* ============ One-click noting ============ */
 function goOut(staffId,type){
   if(!requireAction()||!guardStaffBranch(staffId))return;
@@ -2190,17 +2214,20 @@ function deleteActionAccount(id){
   audit("Staff Login deleted",a.username);save();renderAdmin();
 }
 /* ============ Staff Hub: sections, notice board, cash difference, schedule ============ */
-var currentSection="time",currentTimeTab="dashboard";
+var currentSection="home",currentTimeTab="dashboard";
 function showSection(sec){
   currentSection=sec;
-  ["time","cash","schedule"].forEach(function(x){
+  ["home","time","cash","schedule"].forEach(function(x){
     var b=document.getElementById("sec-"+x);if(b)b.classList.toggle("on",x===sec);
   });
   var timeViews=["dashboard","manual","reports","admin"];
   if(sec==="time"){showTab(currentTimeTab);return}
+  var tt=document.getElementById("timeTabs");if(tt)tt.classList.add("hidden");
   timeViews.forEach(function(x){document.getElementById("view-"+x).classList.add("hidden")});
+  document.getElementById("view-home").classList.toggle("hidden",sec!=="home");
   document.getElementById("view-cash").classList.toggle("hidden",sec!=="cash");
   document.getElementById("view-schedule").classList.toggle("hidden",sec!=="schedule");
+  if(sec==="home")renderHome();
   if(sec==="cash")renderCash();
   if(sec==="schedule")renderSchedule();
 }
@@ -2331,12 +2358,14 @@ function renderNotices(){
   var html='<div class="card" style="border-left:5px solid #d96c00"><div class="row" style="justify-content:space-between"><h2 style="margin:0">📌 Notice Board</h2>'+
     (canSupervisor()?'<button class="btn amber sm" onclick="editNotice()">+ Add Notice</button>':"")+'</div>';
   if(!list.length)html+='<p class="note" style="margin-top:8px">No notices yet.'+(canSupervisor()?" Add today\\'s planning here — everyone can see it.":"")+'</p>';
+  var totalNotices=list.length;list=list.slice(0,3);
   list.forEach(function(n){
     html+='<div style="border-top:1px solid var(--line);padding:10px 0 2px;margin-top:10px"><b>'+esc(n.title)+'</b> '+
       '<span class="meta">'+esc(n.date?fmtDutyDateKey(n.date):"")+(n.by?" • "+esc(n.by):"")+'</span>'+
       '<div style="white-space:pre-wrap;margin-top:4px;line-height:1.55">'+esc(n.text)+'</div>'+
       (canSupervisor()?'<div class="row" style="margin-top:6px"><button class="btn ghost sm" onclick="editNotice(\''+n.id+'\')">✏️ Edit</button><button class="btn red sm" onclick="deleteNotice(\''+n.id+'\')">Delete</button></div>':"")+'</div>';
   });
+  if(totalNotices>3)html+='<p class="note" style="margin-top:8px">+ '+(totalNotices-3)+' older notice(s) not shown on Home.</p>';
   el.innerHTML=html+inlineAiHtml("notice","e.g. Tomorrow break starts 6pm, 2 entrances")+'</div>';
 }
 function editNotice(id){
