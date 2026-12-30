@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Staff Hub — Retail &amp; Wholesale</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#123a7a">
+<meta name="theme-color" content="#3538cd">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="apple-touch-icon" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -319,7 +320,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
 }
 
 /* ===== Card tools: Save + Close only, at the top of every section, card and modal ===== */
-.cardtools{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin:-6px -6px 8px 0}
+.cardtools{display:none!important}/*v2 removed*/.cardtools{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin:-6px -6px 8px 0}
 .cardtools button{flex:0 0 auto;height:36px;border-radius:99px;border:1.5px solid #c9d6e8;background:#eef4fc;color:#123a7a;font-size:14px;font-weight:800;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0 14px}
 .cardtools button:active{transform:scale(.94)}
 .cardtools .ct-save{background:#e7f6ec;border-color:#9fd3ae;color:#146c2e}
@@ -354,11 +355,85 @@ body.csmode .rosteritem{font-size:16px;padding:9px 0}
 body.csmode .rosteritem input[type=checkbox]{width:24px;height:24px;flex:0 0 24px;accent-color:#15803d}
 body.csmode .rostersec{padding:14px}
 .viewonly{display:inline-block;background:#eef4fc;border:1px solid #c9d6e8;color:#123a7a;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:800;vertical-align:middle}
+
+/* ===== Staff Hub v2 redesign shell (preview design) ===== */
+:root{--bg:#f6f7f9;--card:#fff;--ink:#101828;--muted:#667085;--accent:#3538cd;--accent2:#3538cd;--accent3:#98a2b3;--red:#d92d20;--line:#e4e7ec;--break:#b54708;--breakbg:#fff4e5;--prayer:#027a72;--prayerbg:#e6f4f1;--other:#475467;--otherbg:#f2f4f7;--done:#067647}
+html,body{overflow-x:hidden}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#f6f7f9;color:#101828;padding:0 0 calc(92px + env(safe-area-inset-bottom))}
+.wrap{max-width:1180px;margin:0 auto;padding:16px}
+header.top,nav.sections,.bottomnav,.menudrawer,.menuoverlay,#authStatus,#menuBtn{display:none!important}
+.card,.summarycard,.panel,.staffcard{border-radius:16px;border-color:#e4e7ec;box-shadow:none}
+.card{padding:16px}
+.btn{border-radius:12px;min-height:44px;background:#3538cd}
+.btn.ghost{background:#fff;color:#344054;border:1px solid #d0d5dd}
+.btn.red{background:#fff;color:#d92d20;border:1px solid #fecdca}
+.btn.teal{background:#027a72}.btn.amber{background:#b54708}.btn.green{background:#067647}.btn.violet{background:#475467}
+input,select,textarea{border-radius:12px;border-color:#d0d5dd;min-height:44px}
+button{min-height:44px}
+.tblwrap{overflow-x:auto}
+.modal{z-index:80}.modal .box{border-radius:20px;max-height:92dvh;overflow:auto}
+body:has(.modal.open) .v2bottom{display:none}
+.toast{z-index:90}
+.v2top{position:sticky;top:0;z-index:40;background:#fff;border-bottom:1px solid #e4e7ec;padding:env(safe-area-inset-top) 16px 0}
+.v2toprow{height:56px;display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1180px;margin:auto}
+.v2logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;white-space:nowrap}
+.v2mark{width:34px;height:34px;border-radius:10px;background:#3538cd;color:#fff;display:grid;place-items:center;font-size:15px}
+.v2icons{display:flex;gap:8px;align-items:center}
+.v2iconbtn{min-width:44px;height:44px;border:1px solid #e4e7ec;background:#fff;border-radius:12px;display:grid;place-items:center;color:#344054;padding:0 12px;font-weight:700}
+.v2iconbtn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#v2sync{font-size:12px;color:#067647;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2sub{max-width:1180px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0 14px}
+.v2sub h1{font-size:22px;margin:0;white-space:normal}.v2sub p{margin:2px 0 0;color:#667085;font-size:13px}
+#v2branch select{width:auto;max-width:200px}
+.v2bottom{position:fixed;left:0;right:0;bottom:0;z-index:50;background:#fff;border-top:1px solid #e4e7ec;display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.v2bottom button{border:0;background:none;color:#667085;font-size:11px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:12px;min-height:52px}
+.v2bottom button.on{color:#3538cd;background:#eef4ff}
+.v2bottom svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.v2side{display:none}
+.v2sheetwrap{display:none;position:fixed;inset:0;z-index:70;background:rgba(16,24,40,.45)}
+.v2sheetwrap.on{display:block}
+.v2sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:85dvh;overflow:auto}
+.v2sheet button.item{width:100%;text-align:left;border:0;border-top:1px solid #eaecf0;background:#fff;padding:14px 4px;font-weight:700;color:#101828}
+.v2undo{display:none;position:fixed;left:16px;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:85;background:#101828;color:#fff;border-radius:14px;padding:13px 16px;align-items:center;justify-content:space-between;gap:12px}
+.v2undo.on{display:flex}.v2undo button{background:none;border:0;color:#b2ccff;font-weight:800}
+.v2tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.v2tools button{border:1px solid #d0d5dd;background:#fff;border-radius:999px;padding:9px 14px;font-weight:600;color:#344054}
+.v2tools button.on{background:#3538cd;color:#fff;border-color:#3538cd}
+@media(min-width:1024px){body{padding:0 0 30px 230px}.v2bottom{display:none}.v2side{display:block;position:fixed;left:0;top:0;bottom:0;width:230px;background:#fff;border-right:1px solid #e4e7ec;padding:20px 14px;z-index:45;overflow:auto}.v2side button{width:100%;text-align:left;border:0;background:none;border-radius:12px;padding:12px;font-weight:700;color:#344054}.v2side button.on{background:#eef4ff;color:#3538cd}.v2undo{left:auto;right:24px;bottom:24px;min-width:340px}}
+@media(max-width:430px){.wrap{padding:12px}#v2sync{display:none}.v2sub{align-items:flex-start}.grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <div id="bootBar" role="progressbar" aria-label="Loading"><i></i></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<aside class="v2side" aria-label="Main menu"><div class="v2logo" style="margin-bottom:22px"><span class="v2mark">SH</span>Staff Hub</div>
+<button data-v2nav="home" onclick="v2Go('home')">Home</button>
+<button data-v2nav="time" onclick="v2Go('time')">Time</button>
+<button data-v2nav="schedule" onclick="v2Go('schedule')">Schedule</button>
+<button data-v2nav="performance" onclick="v2Go('performance')">Performance</button>
+<button data-v2nav="cash" onclick="v2Go('cash')">Cash Card</button>
+<button data-v2nav="reports" onclick="v2Tab('reports')">Reports</button>
+<button data-v2nav="admin" onclick="v2Tab('admin')">Admin Panel</button>
+<button onclick="installApp()">Install App</button></aside>
+<header class="v2top"><div class="v2toprow"><div class="v2logo"><span class="v2mark">SH</span>Staff Hub</div>
+<div class="v2icons"><span id="v2sync" role="status">Syncing</span>
+<button class="v2iconbtn" id="v2profile" onclick="v2Profile()" aria-label="Login">Login</button></div></div>
+<div class="v2sub"><div><h1 id="v2title">Home</h1><p id="v2subtitle">Today</p></div><div id="v2branch"></div></div></header>
+<nav class="v2bottom" aria-label="Main">
+<button data-v2nav="home" class="on" onclick="v2Go('home')"><svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v10H3z"/></svg>Home</button>
+<button data-v2nav="time" onclick="v2Go('time')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Time</button>
+<button data-v2nav="schedule" onclick="v2Go('schedule')"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Schedule</button>
+<button data-v2nav="performance" onclick="v2Go('performance')"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Performance</button>
+<button data-v2nav="more" onclick="v2More(true)"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>More</button></nav>
+<div class="v2sheetwrap" id="v2more" onclick="if(event.target===this)v2More(false)"><div class="v2sheet">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">More</h2><button class="v2iconbtn" aria-label="Close" onclick="v2More(false)">✕</button></div>
+<button class="item" onclick="v2More(false);v2Go('cash')">Cash Card Difference</button>
+<button class="item" onclick="v2More(false);v2Tab('manual')">Manual Entry</button>
+<button class="item" onclick="v2More(false);v2Tab('reports')">Reports</button>
+<button class="item" onclick="v2More(false);v2Tab('admin')">Admin Panel</button>
+<button class="item" onclick="v2More(false);installApp()">Install App</button></div></div>
+<div class="v2undo" id="v2undo"><span id="v2undoText">Saved</span><button onclick="v2Undo()">Undo</button></div>
 <div class="wrap">
 <header class="top">
   <div class="brand"><div class="logo">🏠</div>
@@ -405,7 +480,7 @@ body.csmode .rostersec{padding:14px}
 
   <!-- TIME MANAGEMENT (detailed dashboard) -->
   <section id="view-dashboard" class="hidden">
-    <div class="summarycard" id="summaryCard"></div>
+    <div class="v2tools" aria-label="Time tools"><button data-v2tool="dashboard" class="on" onclick="v2Tab('dashboard')">Time Board</button><button data-v2tool="manual" onclick="v2Tab('manual')">Manual Entry</button><button data-v2tool="reports" onclick="v2Tab('reports')">Reports</button><button data-v2tool="admin" onclick="v2Tab('admin')">Admin Panel</button></div><div class="summarycard" id="summaryCard"></div>
     <div class="dutybanner" id="dutyBanner">Duty: 8:00 AM – 2:00 AM (next day)</div>
     <div id="rosterCard"></div>
     <div id="aiCard"></div>
@@ -1125,7 +1200,7 @@ function forgotAdminPassword(){
     recs.map(function(email,i){
       return '<label style="display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:10px;margin-top:10px;cursor:pointer;font-weight:600">'+
         '<input type="radio" name="forgotRecEmail" value="'+esc(email)+'"'+(i===0?" checked":"")+' style="width:auto;margin:0">'+
-        '<span>'+esc(email)+'</span></label>';
+        '<span>'+esc(email.replace(/^(.).*(@.*)$/,'$1•••$2'))+'</span></label>';
     }).join("")+
     '<div style="height:16px"></div><div class="row"><button class="btn" onclick="sendSelectedRecoveryLink()">📧 Send link to selected email</button>'+
     '<button class="btn ghost" onclick="loginModal(\'admin\')">Back to Admin Login</button></div>');
@@ -4608,7 +4683,7 @@ function bnavGo(sec){showSection(sec);window.scrollTo({top:0,behavior:"smooth"})
 function menuTab(t){closeMenu();showTab(t);window.scrollTo({top:0,behavior:"smooth"})}
 document.addEventListener("keydown",function(e){if(e.key==="Escape")closeMenu()});
 function showSection(sec){
-  if(sec==="home"&&typeof isCustomerService==="function"&&isCustomerService())sec="time";
+  /* v2: Customer Service can also open Home (view); Time noting stays in Time. */
   currentSection=sec;
   ["home","time","cash","schedule","performance"].forEach(function(x){
     var b=document.getElementById("sec-"+x);if(b)b.classList.toggle("on",x===sec);
@@ -7292,7 +7367,7 @@ load();
 </script>
 <script>
 /* PWA: installable app */
-var APP_VERSION='v97';
+var APP_VERSION='v2.0';
 if('serviceWorker' in navigator){
   var hadController=!!navigator.serviceWorker.controller;
   var reloadedForUpdate=false;
@@ -7339,92 +7414,262 @@ function installApp(){
 }
 </script>
 <script>
-/* Card tools: every section/card/modal gets the same 4 icons at the top: Up, Down, Save, Close.
-   Save clicks that card's own Save button where it has one (roster, schedule,
-   cash, notice, manual entry, modal forms...); otherwise it does a global
-   save() with the green Data Saved toast. Cards are re-rendered often, so a
-   MutationObserver re-adds the toolbar to new cards. */
+/* ===== Staff Hub v2 shell: one nav, one login, Undo. Logic above unchanged. ===== */
 (function(){
-  function isHomeVisible(){
-    var home=document.getElementById("view-home");
-    return home&&!home.classList.contains("hidden");
-  }
-  function visibleBtn(b){
-    if(b.closest(".cardtools"))return false;
-    var r=b.getClientRects();
-    if(!r.length)return false;
-    var cs=window.getComputedStyle(b);
-    return cs.display!=="none"&&cs.visibility!=="hidden";
-  }
-  function saveCard(el){
-    var cands=Array.prototype.filter.call(el.querySelectorAll("button"),function(b){
-      if(!visibleBtn(b))return false;
-      var oc=b.getAttribute("onclick")||"";
-      var tx=(b.textContent||"").trim();
-      return /save/i.test(oc)||/^💾/.test(tx)||/\bsave\b/i.test(tx);
+  var titles={home:"Home",time:"Time Management",cash:"Cash Card Difference",schedule:"Schedule",performance:"Staff Performance",dashboard:"Time Management",manual:"Manual Entry",reports:"Reports",admin:"Admin Panel"};
+  window.v2More=function(open){document.getElementById("v2more").classList.toggle("on",!!open)};
+  window.v2Go=function(sec){v2More(false);showSection(sec);window.scrollTo({top:0,behavior:"smooth"})};
+  window.v2Tab=function(t){v2More(false);showTab(t);window.scrollTo({top:0,behavior:"smooth"})};
+  function v2SyncUI(){
+    var sec=(typeof currentSection!=="undefined"&&currentSection)||"home";
+    var tab=(typeof currentTimeTab!=="undefined"&&currentTimeTab)||"dashboard";
+    var key=sec==="time"?tab:sec;
+    var t=document.getElementById("v2title");if(t)t.textContent=titles[key]||titles[sec]||"Staff Hub";
+    document.querySelectorAll("[data-v2nav]").forEach(function(b){
+      var n=b.getAttribute("data-v2nav");
+      b.classList.toggle("on",n===sec||n===key||(n==="more"&&["cash","reports","admin","manual"].indexOf(key)>=0));
     });
-    if(cands.length){
-      /* Prefer a primary/green Save over ghost/secondary ones. */
-      var pick=cands.filter(function(b){return /saveCashUpload/.test(b.getAttribute("onclick")||"")})[0]||cands.filter(function(b){return /\bgreen\b/.test(b.className)})[0]
-        ||cands.filter(function(b){return /\bbtn\b/.test(b.className)&&!/\bghost\b/.test(b.className)})[0]
-        ||cands[0];
-      if(pick.disabled){
-        if(typeof showToast==="function")showToast("⚠️ Fix the errors first, then Save");
-        return;
-      }
-      pick.click();
-      return;
-    }
-    if(typeof canAct==="function"&&!canAct()){
-      if(typeof showToast==="function")showToast("🔒 Login to save changes");
-      return;
-    }
-    if(typeof save==="function")save();
-    if(typeof showToast==="function")showToast("✅ Data Saved");
+    document.querySelectorAll("[data-v2tool]").forEach(function(b){b.classList.toggle("on",b.getAttribute("data-v2tool")===tab)});
+    var p=document.getElementById("v2profile");
+    if(p){var my=(typeof myStaff==="function")?myStaff():null;
+      p.textContent=me?((typeof isStaff==="function"&&isStaff()&&my)?my.name:me.username):"Login";
+      p.setAttribute("aria-label",me?"Profile":"Login");}
+    var ss=document.getElementById("syncStatus"),vs=document.getElementById("v2sync");
+    if(ss&&vs)vs.textContent=ss.textContent.replace(/^[^\w]+/,"");
+    var clock=document.getElementById("clock"),sub=document.getElementById("v2subtitle");
+    if(clock&&sub&&clock.textContent.indexOf("--")<0)sub.textContent=clock.textContent;
   }
-  function decorate(el){
-    if(el.querySelector(":scope > .cardtools"))return;
-    el.classList.remove("minimized");
-    el.classList.add("has-cardtools");
-    var bar=document.createElement("div");
-    bar.className="cardtools";
-    function mkBtn(cls,label,aria,fn){
-      var b=document.createElement("button");
-      b.type="button";b.className=cls;b.textContent=label;b.title=aria;b.setAttribute("aria-label",aria);
-      b.addEventListener("click",function(ev){ev.preventDefault();ev.stopPropagation();fn();});
-      bar.appendChild(b);return b;
+  window.v2SyncUI=v2SyncUI;
+  var _showSection=showSection,_showTab=showTab;
+  showSection=function(sec){_showSection(sec);v2SyncUI()};
+  showTab=function(t){_showTab(t);v2SyncUI()};
+  /* One login screen for all roles; system finds the role. */
+  loginChoice=function(){if(me){v2Profile();return}loginModal()};
+  loginModal=function(){
+    openModal("<h2>Login</h2>"+
+      '<div id="loginMsg" style="margin-top:10px"></div>'+
+      '<label>Username / Staff ID</label><input id="liUser" autocomplete="username" placeholder="Username / Staff ID">'+
+      '<label>Password</label><div style="display:flex;gap:8px"><input id="liPass" type="password" autocomplete="current-password" placeholder="Password" style="flex:1">'+
+      '<button type="button" class="btn ghost" aria-label="Show password" onclick="var i=document.getElementById(\'liPass\');i.type=i.type===\'password\'?\'text\':\'password\'">Show</button></div>'+
+      '<div style="height:16px"></div><button class="btn" id="loginBtn" style="width:100%" onclick="doLogin()"'+(cloudReady?"":" disabled")+">"+(cloudReady?"Login":"Loading...")+"</button>"+
+      '<div style="height:10px"></div><button class="btn ghost" style="width:100%" onclick="forgotAdminPassword()">Forgot password?</button>'+
+      '<div style="height:10px"></div><button class="btn ghost" style="width:100%" onclick="closeModal()">Cancel</button>');
+    document.getElementById("liPass").addEventListener("keydown",function(e){if(e.key==="Enter")doLogin()});
+    document.getElementById("liUser").focus();
+  };
+  var _doLogin=doLogin;
+  doLogin=async function(){
+    if(!cloudReady||!state){msg("loginMsg","Loading, please wait...","alert");return}
+    var uRaw=document.getElementById("liUser").value.trim(),u=uRaw.toLowerCase();
+    var p=document.getElementById("liPass").value,h=await hashPw(p);
+    var found=null;
+    (state.admins||[]).forEach(function(a){if(a.username.toLowerCase()===u&&a.pass===h)found=a});
+    if(found){pendingLoginKind=(found.role==="main")?"admin":"action";return _doLogin()}
+    var matches=(state.staff||[]).filter(function(st){return st.active!==false&&String(st.staffId||"").trim()&&cashNormId(st.staffId)===cashNormId(uRaw)});
+    if(matches.length===1){pendingLoginKind="staff";return _doLogin()}
+    msg("loginMsg","Wrong username or password.","alert");
+  };
+  window.v2Profile=function(){
+    if(!me){loginModal();return}
+    var my=(typeof myStaff==="function")?myStaff():null;
+    var role=isMain()?"Admin":isStaff()?"Staff":isSupervisor()?"Supervisor / Manager":"Customer Service";
+    openModal("<h2>"+esc(isStaff()&&my?my.name:me.username)+"</h2>"+
+      '<p class="note">'+esc(role)+" • "+esc(branchName())+"</p>"+
+      '<div style="height:14px"></div><div style="display:grid;gap:10px">'+
+      (isMain()?'<button class="btn ghost" onclick="openChangePassword()">Change Password</button>':"")+
+      '<button class="btn red" onclick="if(confirm(\'Logout?\')){closeModal();logout()}">Logout</button>'+
+      '<button class="btn ghost" onclick="closeModal()">Close</button></div>');
+  };
+  /* Undo for one-click noting (goOut / cameBack), 8 seconds. */
+  var undoAction=null,undoTimer=null;
+  function showUndo(text,fn){
+    undoAction=fn;var el=document.getElementById("v2undo");
+    document.getElementById("v2undoText").textContent=text+" · Saved";
+    el.classList.add("on");clearTimeout(undoTimer);
+    undoTimer=setTimeout(function(){el.classList.remove("on");undoAction=null},8000);
+  }
+  window.v2Undo=function(){
+    document.getElementById("v2undo").classList.remove("on");
+    if(undoAction){var fn=undoAction;undoAction=null;fn()}
+  };
+  var _goOut=goOut,_cameBack=cameBack;
+  goOut=function(staffId,type){
+    var before=(state&&state.movements)?state.movements.length:0;
+    _goOut(staffId,type);
+    if(state&&state.movements.length>before){
+      var mv=state.movements[0],s=staffById(staffId);
+      showUndo((s?s.name:"Staff")+" — "+activityLabel(type),function(){
+        state.movements=state.movements.filter(function(m){return m.id!==mv.id});
+        audit("Undo out",(s?s.name:staffId)+" — "+type);save();renderDashboard();
+      });
     }
-    function scrollCard(dir){
-      var modal=el.id==="modalBox"||el.closest("#modal");
-      if(modal){
-        var box=document.getElementById("modalBox")||el;
-        box.scrollBy({top:dir*Math.max(240,box.clientHeight*0.8),behavior:"smooth"});
-      }else{
-        window.scrollBy({top:dir*Math.max(320,window.innerHeight*0.8),behavior:"smooth"});
-      }
+  };
+  cameBack=function(staffId){
+    var om=(typeof openMovement==="function")?openMovement(staffId):null;
+    var prevIn=om?om.inAt:null;
+    _cameBack(staffId);
+    if(om&&om.inAt&&om.inAt!==prevIn){
+      var s=staffById(staffId);
+      showUndo((s?s.name:"Staff")+" — Came Back",function(){
+        om.inAt=null;delete om.backBy;
+        audit("Undo came back",(s?s.name:staffId)+" — "+om.type);save();renderDashboard();
+      });
     }
-    mkBtn("ct-up","↑","Up",function(){scrollCard(-1);});
-    mkBtn("ct-down","↓","Down",function(){scrollCard(1);});
-    mkBtn("ct-save","💾 Save","Save",function(){saveCard(el);});
-    mkBtn("ct-close","✕","Close",function(){
-      if(el.id==="modalBox"||el.closest("#modal")){if(typeof closeModal==="function")closeModal();return;}
-      if(!isHomeVisible()&&typeof showSection==="function")showSection("home");
-      window.scrollTo({top:0,behavior:"smooth"});
-    });
-    el.insertBefore(bar,el.firstChild);
+  };
+  document.addEventListener("keydown",function(e){if(e.key==="Escape"){v2More(false);closeModal()}});
+  function init(){
+    var sel=document.getElementById("branchSelect"),slot=document.getElementById("v2branch");
+    if(sel&&slot&&sel.parentNode!==slot)slot.appendChild(sel);
+    v2SyncUI();setInterval(v2SyncUI,1000);
   }
-  var queued=false;
-  function decorateAll(){
-    queued=false;
-    document.querySelectorAll("#appView .card,#appView .panel,#appView .summarycard,#modalBox").forEach(decorate);
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
+})();
+</script>
+<script>
+/* Staff Hub v2 secure Auth — ENABLED (init/restore only; doLogin switch at cutover).
+   Safe to ship in the copy: enabled=true with v2 anon key; init/restore only, so the current
+   v1 login/cloud flow is completely unchanged. At cutover (after data
+   migration + Auth users created + RLS policies verified): set enabled=true
+   and paste the v2 project's anon (publishable) key, then switch doLogin to
+   StaffHubAuth.signIn. Never put a service-role key here. */
+window.STAFFHUB_V2_AUTH = { enabled: true, url: "https://kfdwzatuomojmhajyfvp.supabase.co", anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtmZHd6YXR1b21vam1oYWp5ZnZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2NTkzNjAsImV4cCI6MjExNDIzNTM2MH0.qtvZmgX_vUIu3pUf7MR3ga1uX1PFOA8lbpwYh-7-00o" };
+</script>
+<script>
+/* Staff Hub v2 — Supabase Auth connect + per-record save outbox.
+   Browser module, no SDK dependency (plain REST). Wired into v2 index.html DORMANT (flag off) — see STAFFHUB_V2_AUTH.
+   Config is injected at cutover; anon key is public-safe ONLY because RLS
+   policies must be in place first (schema.sql policies section).
+   Login mapping (accounts created by migration, temp password, forced change):
+     Admin/Supervisor/Customer Service: username -> <username>@staffhub.local
+     Staff: Staff ID -> staff-<id>@staffhub.local, password = PIN          */
+(function (global) {
+  "use strict";
+  var cfg = { url: "", anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtmZHd6YXR1b21vam1oYWp5ZnZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2NTkzNjAsImV4cCI6MjExNDIzNTM2MH0.qtvZmgX_vUIu3pUf7MR3ga1uX1PFOA8lbpwYh-7-00o" }; // set via StaffHubAuth.init({url, anonKey})
+  var session = null; // {access_token, refresh_token, user}
+  var profile = null; // profiles row: role, branch_id, staff_record_id, must_change_password
+  var SESSION_KEY = "staffhub.v2.session";
+  var OUTBOX_KEY = "staffhub.v2.outbox";
+
+  function headers(extra) {
+    var h = { apikey: cfg.anonKey, "Content-Type": "application/json" };
+    if (session) h.Authorization = "Bearer " + session.access_token;
+    if (extra) for (var k in extra) h[k] = extra[k];
+    return h;
   }
-  function queue(){
-    if(queued)return;queued=true;
-    if(window.requestAnimationFrame)requestAnimationFrame(decorateAll);else setTimeout(decorateAll,50);
+  async function req(path, opts) {
+    opts = opts || {};
+    var res = await fetch(cfg.url + path, { method: opts.method || "GET",
+      headers: headers(opts.headers), body: opts.body ? JSON.stringify(opts.body) : undefined });
+    var text = await res.text(), data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { /* keep null */ }
+    if (!res.ok) { var err = new Error((data && (data.msg || data.message)) || ("HTTP " + res.status));
+      err.status = res.status; throw err; }
+    return data;
   }
-  new MutationObserver(queue).observe(document.body,{childList:true,subtree:true});
-  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",decorateAll);
-  else decorateAll();
+  function emailFor(login) {
+    login = String(login || "").trim().toLowerCase();
+    if (login.indexOf("@") > 0) return login;
+    return /^\d+$/.test(login) ? "staff-" + login + "@staffhub.local" : login + "@staffhub.local";
+  }
+  function saveSession() {
+    try { session ? localStorage.setItem(SESSION_KEY, JSON.stringify(session))
+                  : localStorage.removeItem(SESSION_KEY); } catch (e) {}
+  }
+  async function loadProfile() {
+    var rows = await req("/rest/v1/profiles?id=eq." + session.user.id +
+      "&select=id,role,branch_id,staff_record_id,username,must_change_password,active");
+    profile = rows && rows[0] ? rows[0] : null;
+    if (!profile || profile.active === false) throw new Error("No active profile for this login. Ask Admin.");
+    return profile;
+  }
+  async function signIn(login, password) {
+    session = await req("/auth/v1/token?grant_type=password",
+      { method: "POST", body: { email: emailFor(login), password: password } });
+    saveSession();
+    await loadProfile();
+    return { profile: profile, mustChangePassword: !!profile.must_change_password };
+  }
+  async function restore() {
+    try { session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch (e) { session = null; }
+    if (!session) return null;
+    try { await loadProfile(); return profile; }
+    catch (e) { // try one refresh, then give up cleanly (logged-out state)
+      try {
+        session = await req("/auth/v1/token?grant_type=refresh_token",
+          { method: "POST", body: { refresh_token: session.refresh_token } });
+        saveSession(); await loadProfile(); return profile;
+      } catch (e2) { session = null; profile = null; saveSession(); return null; }
+    }
+  }
+  async function changePassword(newPassword) {
+    if (!newPassword || newPassword.length < 6) throw new Error("Password/PIN must be at least 6 characters.");
+    await req("/auth/v1/user", { method: "PUT", body: { password: newPassword } });
+    await req("/rest/v1/profiles?id=eq." + session.user.id,
+      { method: "PATCH", headers: { Prefer: "return=minimal" }, body: { must_change_password: false } });
+    if (profile) profile.must_change_password = false;
+  }
+  async function signOut() {
+    try { await req("/auth/v1/logout", { method: "POST" }); } catch (e) {}
+    session = null; profile = null; saveSession();
+  }
+  async function select(table, query) { return req("/rest/v1/" + table + (query ? "?" + query : "")); }
+
+  /* ---- Per-record save with Saved / Pending / Failed outbox ---- */
+  function outbox() { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || "[]"); } catch (e) { return []; } }
+  function setOutbox(q) { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(q)); } catch (e) {} }
+  function uuid() { return (crypto.randomUUID ? crypto.randomUUID()
+    : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (c) {
+        var r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 0x3 | 0x8)).toString(16); })); }
+  var listeners = [];
+  function emit(item) { listeners.forEach(function (fn) { try { fn(item); } catch (e) {} }); }
+  // saveRecord("movements", {...}) -> upserts ONE row; offline/failed stays queued.
+  async function saveRecord(table, row) {
+    if (!row.id) row.id = uuid();
+    if ("client_mutation_id" in row && !row.client_mutation_id) row.client_mutation_id = uuid();
+    var item = { id: uuid(), table: table, row: row, status: "pending", at: new Date().toISOString() };
+    var q = outbox(); q.push(item); setOutbox(q); emit(item);
+    return flushItem(item);
+  }
+  async function flushItem(item) {
+    try {
+      await req("/rest/v1/" + item.table, { method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: [item.row] });
+      item.status = "saved";
+      setOutbox(outbox().filter(function (x) { return x.id !== item.id; }));
+    } catch (e) {
+      item.status = "failed"; item.error = e.message;
+      setOutbox(outbox().map(function (x) { return x.id === item.id ? item : x; }));
+    }
+    emit(item);
+    return item;
+  }
+  async function flushOutbox() { // call on login + on 'online' event
+    var results = [];
+    for (var item of outbox()) results.push(await flushItem(item));
+    return results;
+  }
+
+  global.StaffHubAuth = {
+    init: function (c) { cfg = c || cfg; },
+    signIn: signIn, restore: restore, signOut: signOut, changePassword: changePassword,
+    select: select, saveRecord: saveRecord, flushOutbox: flushOutbox,
+    onSaveStatus: function (fn) { listeners.push(fn); },
+    pendingCount: function () { return outbox().length; },
+    get profile() { return profile; },
+    get loggedIn() { return !!session; },
+    _emailFor: emailFor // exposed for tests
+  };
+})(typeof window !== "undefined" ? window : globalThis);
+
+</script>
+<script>
+(function(){
+  var c = window.STAFFHUB_V2_AUTH || {};
+  if (c.enabled && c.url && c.anonKey && window.StaffHubAuth) {
+    StaffHubAuth.init({ url: c.url, anonKey: c.anonKey });
+    StaffHubAuth.restore();
+    window.addEventListener("online", function(){ StaffHubAuth.flushOutbox(); });
+  }
 })();
 </script>
 </body>
