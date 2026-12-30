@@ -331,6 +331,7 @@ header.top nav.tabs button{min-height:34px;padding:5px 10px;font-size:12.5px;whi
           <select id="sectionFilter" style="width:190px" onchange="renderDashboard()"></select>
         </div>
       </div>
+      <div id="idSearchResult"></div>
       <div style="height:14px"></div>
       <div class="grid" id="staffGrid"></div>
     </div>
@@ -1406,11 +1407,24 @@ function addDutyStaffById(){
   rosterDraft=null;save();closeModal();renderAll();
   msg("appMsg",s.name+" added to today's duty"+(inSchedule?" and schedule updated to Working.":"."));
 }
+function addDutyStaffDirect(staffId){
+  if(!requireAction()||!guardStaffBranch(staffId))return;
+  var s=staffById(staffId);if(!s||s.active===false)return;
+  if(dutyStaffList().some(function(x){return x.id===s.id})){alert(s.name+" is already on today's duty.");return}
+  var dk=dutyTodayKey(),inSchedule=setScheduleCellForStaffToday(s,"Duty");
+  var ov=rosterOverrideFor(dk);
+  if(ov.added.indexOf(s.id)<0)ov.added.push(s.id);
+  ov.removed=ov.removed.filter(function(id){return id!==s.id});
+  if(state.dutyRoster&&Array.isArray(state.dutyRoster[dk])&&state.dutyRoster[dk].indexOf(s.id)<0)state.dutyRoster[dk].push(s.id);
+  audit("Duty staff added",s.name+" — "+dk+(inSchedule?" (schedule updated)":""));
+  rosterDraft=null;save();renderAll();
+  msg("appMsg",s.name+" added to today's duty"+(inSchedule?" and schedule updated to Working.":"."));
+}
 function dutyStatusSelectHtml(staffId){
   return '<select aria-label="Mark status" style="width:auto;padding:5px 7px;font-size:13px" onchange="markDutyStatus(\''+staffId+'\',this.value);this.value=\'\'">'+
     '<option value="">Mark status…</option><option value="ABSENT">Absent</option>'+
     '<option value="SICK LEAVE">Sick Leave</option><option value="OFF">Week Off</option>'+
-    '<option value="PENDING OFF">Pending Off</option></select>';
+    '<option value="PENDING OFF">Pending Off</option><option value="ANNUAL LEAVE">Annual Leave</option></select>';
 }
 function markDutyStatus(staffId,status){
   if(!status)return;
@@ -1524,7 +1538,7 @@ function renderRosterCard(){
   var draftCount=Object.keys(rosterDraft).filter(function(id){return rosterDraft[id]}).length;
   var html='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">📋 Select Today\'s Duty Staff — '+fmtDutyDateKey(dk)+'</h2>'+
     '<span><span class="badge duty">'+draftCount+' selected</span> <button class="btn ghost sm" onclick="collapseRoster()">▾ Close</button></span></div>'+
-    '<p class="note" style="margin:8px 0">Tick only staff who came for duty today. Dashboard and break plan will use these staff. '+(src==="schedule"?"Default is from today's schedule — only Working staff are ticked.":src==="manual"?"Manual roster saved — saving again keeps your manual selection.":"No schedule/roster yet — all active staff are selected by default.")+' Mark Absent / Sick Leave / Week Off / Pending Off to update today\'s schedule and remove from duty.</p>'+
+    '<p class="note" style="margin:8px 0">Tick only staff who came for duty today. Dashboard and break plan will use these staff. '+(src==="schedule"?"Default is from today's schedule — only Working staff are ticked.":src==="manual"?"Manual roster saved — saving again keeps your manual selection.":"No schedule/roster yet — all active staff are selected by default.")+' Mark Absent / Sick Leave / Annual Leave / Week Off / Pending Off to update today\'s schedule and remove from duty.</p>'+
     '<div class="row" style="margin-bottom:12px"><button class="btn green sm" onclick="openAddDutyStaff()">➕ Add Staff</button><button class="btn ghost sm" onclick="rosterSelectAll(true)">Select All</button>'+
     '<button class="btn ghost sm" onclick="rosterSelectAll(false)">Select None</button>'+
     '<button class="btn green sm" onclick="saveRoster()">💾 Save Today\'s Duty Staff</button></div><div class="rostergrid">';
@@ -1755,7 +1769,9 @@ function runAiCommand(){
 function renderDashboard(){
   if(!state)return;
   var db=document.getElementById("dutyBanner");if(db)db.textContent=dutyBannerText();
-  var q=(document.getElementById("searchBox").value||"").toLowerCase();
+  var searchEl=document.getElementById("searchBox");
+  if(searchEl)searchEl.placeholder=canAct()?"🔎 Search name or Staff ID":"🔎 Search name";
+  var q=(searchEl?searchEl.value||"":"").trim().toLowerCase();
   var secF=document.getElementById("sectionFilter").value;
   var active=dutyStaffList(dutyTodayKey());
   renderNotices();if(typeof renderScheduleCard==="function")renderScheduleCard();renderRosterCard();renderAiCard();
@@ -1773,9 +1789,22 @@ function renderDashboard(){
     '<div class="chips">'+sectionChipsHtml(active)+"</div>"+
     '<div class="overline">🔴 OVER: '+activityTypes().map(function(a){return '<button type="button" class="overbtn" onclick="showOverList(\''+a.id+'\')">'+esc(a.icon||"")+" Over "+esc(a.name)+": <b>"+(over[a.id]||0)+"</b></button>"}).join(" ")+'</div>';
   renderHighlightPanels(active);
+  /* Staff ID search is login-only (Customer Service / Supervisor / Admin).
+     Public search matches name only and never reveals Staff IDs. */
+  var idBox=document.getElementById("idSearchResult");
+  if(idBox){
+    if(canAct()&&q){
+      var idMatches=activeStaff().filter(function(s){return s.staffId&&String(s.staffId).toLowerCase().indexOf(q)>=0}).slice(0,8);
+      idBox.innerHTML=idMatches.length?'<div class="ok" style="margin-top:12px"><b>🔎 Staff ID search</b>'+idMatches.map(function(s){
+        var onDuty=active.some(function(x){return x.id===s.id});
+        return '<div class="row" style="justify-content:space-between;margin-top:8px;align-items:center"><span><b>'+esc(s.name)+'</b> · ID '+esc(s.staffId)+' · '+esc(sectionOf(s).name)+' · '+(onDuty?'<b>On duty today</b>':esc(todayScheduleStatusForStaff(s)))+'</span>'+
+          (onDuty?dutyStatusSelectHtml(s.id):'<button class="btn green sm" onclick="addDutyStaffDirect(\''+s.id+'\')">➕ Add to Duty</button>')+'</div>';
+      }).join("")+'</div>':"";
+    }else idBox.innerHTML="";
+  }
   var list=active.filter(function(s){
     if(secF&&s.sectionId!==secF)return false;
-    if(q&&s.name.toLowerCase().indexOf(q)<0&&String(s.staffId).toLowerCase().indexOf(q)<0)return false;
+    if(q&&s.name.toLowerCase().indexOf(q)<0&&!(canAct()&&String(s.staffId||"").toLowerCase().indexOf(q)>=0))return false;
     return true;
   });
   var grid=document.getElementById("staffGrid");
@@ -1796,7 +1825,7 @@ function renderDashboard(){
     }).join('<span class="dot">·</span>')+"</div>";
     var head='<div class="row" style="justify-content:space-between;align-items:flex-start"><div class="row" style="align-items:flex-start"><div class="avatar">'+esc(initials(s.name))+'</div>'+
       '<div><div class="name">'+esc(s.name)+overTypes.map(function(a){return ' <span class="badge over">🔴 OVER '+esc(a.name.toUpperCase())+"</span>"}).join("")+'</div>'+
-      '<div class="meta">'+esc(sec.name)+" • Duty "+duty+"h</div>"+limits+"</div></div>"+
+      '<div class="meta">'+esc(sec.name)+(canAct()&&s.staffId?" • ID "+esc(s.staffId):"")+" • Duty "+duty+"h</div>"+limits+"</div></div>"+
       '<span class="badge '+status+'">'+statusLabel+"</span></div>";
     var mid="";
     if(om){
@@ -3085,7 +3114,7 @@ function schedDisplayLabel(v){
   if(st==="off")return "Week Off";
   if(st==="pending")return "Pending Off";
   if(st==="vacation")return "Vacation";
-  if(st==="annual")return "Annual Off";
+  if(st==="annual")return "Annual Leave";
   if(st==="sick")return /absent/i.test(t)?"Absent":"Sick Leave";
   return t||"Duty";
 }
