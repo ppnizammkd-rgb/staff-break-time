@@ -11612,5 +11612,520 @@ td .perf-section-share-btn{width:30px;height:30px;min-height:30px;margin-left:6p
   };
 })();
 </script>
+<script>
+/* PERF_SHARE_V5 — graph/stars share-il varathathinte fix.
+   Root cause: V4 SVG <foreignObject> snapshot iPhone Safari-il
+   canvas-ilekku draw cheyyumbol taint/block aavum; appol silent
+   aayi pazhaya V2 file route-ilekku poyi, athil graph column-um
+   star glyph-um illa (verum "8/10" text mathram).
+   V5 foreignObject upayogikkilla: screen card DOM-il ninnu thanne
+   data, graph bar % + colour, star count eduthu canvas-il athe
+   navy/gold design-il varaykkunnu. Stars polygon aayi varaykkum
+   (font glyph venda), graph bar rounded fill aayi varaykkum —
+   JPG/PDF/Excel ella format-ilum graph-um stars-um urappayi varum.
+   Link share illa, Staff ID illa, Admin toggle same. */
+(function(){
+  var prevSharePerfFile=window.sharePerfFile;
+  function el(id){return document.getElementById(id)}
+  function enabled(){try{return perfShareEnabled()}catch(e){return true}}
+  function boards(){
+    var list=[];try{list=perfBoards()||[]}catch(e){}
+    return list.slice().sort(function(a,b){
+      return String(b.name||"").length-String(a.name||"").length});
+  }
+  function titleOf(key){
+    if(key==="loyalty")return "Loyalty";
+    if(key==="behaviour")return "Behaviour";
+    if(key==="data")return "Performance Data";
+    if(key==="summary")return "Performance Summary";
+    var b=boards().find(function(x){return "board:"+x.id===key});
+    return b?b.name:"Staff Performance";
+  }
+  function headingKey(text){
+    var t=String(text||"").replace(/\s+/g," ").trim();
+    if(!t||/^(Filter|Staff Performance|My Performance|Pending Approval|From date)/.test(t))return null;
+    if(/Performance Data/.test(t))return "data";
+    if(/Performance Summary/.test(t))return "summary";
+    if(/(^|\s)Loyalty(\s|\(|$)/.test(t))return "loyalty";
+    if(/(^|\s)Behaviour(\s|\(|$)/.test(t))return "behaviour";
+    var found=null;
+    boards().forEach(function(b){
+      if(!found&&b.name&&t.indexOf(b.name)>=0)found="board:"+b.id});
+    return found;
+  }
+  function sectionCards(key){
+    var view=el("view-performance");if(!view)return [];
+    var cards=[];
+    view.querySelectorAll(".card").forEach(function(card){
+      var h=card.querySelector("h2,h3");
+      var k=h?headingKey(h.textContent):null;
+      if(k)cards.push({key:k,card:card});
+    });
+    if(key&&key!=="overall"){
+      var hit=cards.filter(function(c){return c.key===key});
+      if(hit.length)return [hit[0].card];
+      /* Staff Login row section: aa table card thanne, row filter
+         extraction samayathu cheyyum. */
+      if(typeof isStaff==="function"&&isStaff()){
+        var found=null;
+        view.querySelectorAll("table tr").forEach(function(tr){
+          if(found)return;
+          var cell=tr.querySelector("td");
+          if(cell&&headingKey(cell.textContent)===key)found=tr;
+        });
+        if(found&&found.closest(".card")){
+          var c=found.closest(".card");c._shareRowKey=key;return [c];
+        }
+      }
+      return [];
+    }
+    return cards.map(function(c){return c.card});
+  }
+
+  /* ---------- screen DOM -> visual model (data/graph/stars) ---------- */
+  function cleanText(t){
+    return String(t||"").replace(/[★☆]/g,"").replace(/\s+/g," ").trim();
+  }
+  function barOf(node){
+    var fill=node.querySelector(".perfgraph .fill,.perfbar .fill,.spec-bar i,.std-star-fill,.repbar .rf,.gf-hbar .fill,[class*='fill']");
+    if(!fill)return null;
+    var pct=null,m=/width\s*:\s*([\d.]+)%/.exec(fill.getAttribute("style")||"");
+    if(m)pct=parseFloat(m[1]);
+    if(pct==null||isNaN(pct)){
+      var track=fill.parentElement;
+      var fw=fill.getBoundingClientRect().width,tw=track?track.getBoundingClientRect().width:0;
+      pct=tw>0?fw/tw*100:0;
+    }
+    var color="#123a7a";
+    try{
+      var bg=window.getComputedStyle(fill).backgroundColor;
+      if(bg&&bg!=="transparent"&&bg!=="rgba(0, 0, 0, 0)")color=bg;
+    }catch(e){}
+    if(fill.classList&&fill.classList.contains("gold"))color="#d99a00";
+    if(fill.classList&&fill.classList.contains("neg"))color="#b42318";
+    return {pct:Math.max(0,Math.min(100,pct)),color:color};
+  }
+  function starsOf(text){
+    var filled=(String(text).match(/★/g)||[]).length;
+    var empty=(String(text).match(/☆/g)||[]).length;
+    if(filled+empty>=5)return {filled:filled,total:filled+empty};
+    var m=/(\d+(?:\.\d+)?)\s*\/\s*(10|5)(?:\s*stars?)?\b/.exec(String(text));
+    if(m)return {filled:Math.round(parseFloat(m[1])),total:parseInt(m[2],10)};
+    return null;
+  }
+  function cellModel(cell){
+    var clone=cell.cloneNode(true);
+    clone.querySelectorAll("button,script,input,select,textarea").forEach(function(n){n.remove()});
+    clone.querySelectorAll("details:not([open])").forEach(function(d){
+      Array.prototype.slice.call(d.children).forEach(function(ch){
+        if(ch.tagName!=="SUMMARY")ch.remove();
+      });
+    });
+    var bar=barOf(cell);
+    var raw=clone.textContent||"";
+    var stars=starsOf(raw);
+    /* Lines: <br> + block children vechu pirikkunnu. */
+    var html=clone.innerHTML.replace(/<br\s*\/?>/gi,"\n");
+    var tmp=document.createElement("div");tmp.innerHTML=html;
+    tmp.querySelectorAll("div,p,li,summary").forEach(function(n){
+      n.insertAdjacentText("beforebegin","\n");
+      n.insertAdjacentText("afterend","\n");
+    });
+    var lines=tmp.textContent.split("\n").map(cleanText).filter(Boolean);
+    /* Graph mathram ulla cell: text illa, bar mathram. */
+    if(bar&&lines.length===1&&/^(graph|%)$/i.test(lines[0]))lines=[];
+    return {lines:lines,stars:stars,bar:bar,
+      bold:!!cell.querySelector("b,strong")};
+  }
+  function tableModel(table,rowKey){
+    var rows=[];
+    table.querySelectorAll("tr").forEach(function(tr){
+      var cells=Array.prototype.slice.call(tr.querySelectorAll("th,td"));
+      if(!cells.length)return;
+      var isHead=cells[0].tagName==="TH";
+      if(rowKey&&!isHead){
+        var first=tr.querySelector("td");
+        if(!first||headingKey(first.textContent)!==rowKey)return;
+      }
+      rows.push({head:isHead,cells:cells.map(cellModel),
+        widths:cells.map(function(c){return c.getBoundingClientRect().width||0})});
+    });
+    return rows.length?{type:"table",rows:rows}:null;
+  }
+  function rowModel(node){
+    /* std-star-row / gf-hbar / perfbar / repbar: label | graph | value */
+    var bar=barOf(node);
+    var text=node.textContent||"";
+    var stars=starsOf(text);
+    var kids=Array.prototype.slice.call(node.children);
+    var label=kids.length?cleanText(kids[0].textContent):cleanText(text);
+    var value=kids.length>1?cleanText(kids[kids.length-1].textContent):"";
+    if(value===label)value="";
+    return {type:"barrow",label:label,value:value,bar:bar,stars:stars};
+  }
+  function cardModel(card){
+    var h=card.querySelector("h2,h3");
+    var title=h?cleanText(h.textContent):"Performance";
+    var blocks=[],seenTables=[];
+    var rowKey=card._shareRowKey||null;delete card._shareRowKey;
+    function walk(node){
+      Array.prototype.slice.call(node.children).forEach(function(ch){
+        if(ch.tagName==="BUTTON"||ch.tagName==="SCRIPT")return;
+        if(ch.querySelector&&ch.querySelector("[data-perf-section-share]")&&
+           ch.children.length===1&&ch.firstElementChild.tagName==="BUTTON")return;
+        if(ch.tagName==="TABLE"){
+          if(seenTables.indexOf(ch)<0){
+            seenTables.push(ch);
+            var tm=tableModel(ch,rowKey);if(tm)blocks.push(tm);
+          }
+          return;
+        }
+        if(ch.classList&&(ch.classList.contains("std-star-row")||
+           ch.classList.contains("gf-hbar")||ch.classList.contains("perfbar")||
+           ch.classList.contains("repbar"))){
+          blocks.push(rowModel(ch));return;
+        }
+        if(ch.tagName==="H2"||ch.tagName==="H3")return;
+        if((ch.tagName==="P"||ch.tagName==="LI")&&cleanText(ch.textContent)){
+          blocks.push({type:"note",text:cleanText(ch.textContent)});return;
+        }
+        if(ch.children&&ch.children.length){walk(ch);return}
+        var t=cleanText(ch.textContent);
+        if(t&&t!==title)blocks.push({type:"note",text:t});
+      });
+    }
+    walk(card);
+    /* Duplicate notes (nested wrappers) kalayunnu. */
+    var out=[],last="";
+    blocks.forEach(function(b){
+      var sig=b.type==="note"?b.text:"";
+      if(sig&&sig===last)return;
+      last=sig;out.push(b);
+    });
+    return {title:title,blocks:out};
+  }
+
+  /* ---------- canvas painter: athe navy/gold design ---------- */
+  var W=1240,M=48;
+  function rr(x,px,py,w,h,r){
+    r=Math.min(r,h/2,w/2);x.beginPath();
+    x.moveTo(px+r,py);x.arcTo(px+w,py,px+w,py+h,r);
+    x.arcTo(px+w,py+h,px,py+h,r);x.arcTo(px,py+h,px,py,r);
+    x.arcTo(px,py,px+w,py,r);x.closePath();
+  }
+  function drawBar(x,px,py,w,bar){
+    var h=16;
+    x.fillStyle="#e6ecf2";rr(x,px,py,w,h,8);x.fill();
+    var fw=Math.max(bar.pct>0?10:0,w*bar.pct/100);
+    if(fw>0){x.fillStyle=bar.color;rr(x,px,py,fw,h,8);x.fill()}
+    return h;
+  }
+  function drawStar(x,cx,cy,r,filled){
+    x.beginPath();
+    for(var i=0;i<10;i++){
+      var rad=i%2?r*0.45:r,ang=-Math.PI/2+i*Math.PI/5;
+      var px=cx+Math.cos(ang)*rad,py=cy+Math.sin(ang)*rad;
+      if(i===0)x.moveTo(px,py);else x.lineTo(px,py);
+    }
+    x.closePath();
+    if(filled){x.fillStyle="#d99a00";x.fill()}
+    else{x.fillStyle="#eef1f4";x.fill();x.strokeStyle="#c3cedb";x.lineWidth=1.5;x.stroke()}
+  }
+  function drawStars(x,px,py,stars){
+    var r=13,gap=4;
+    for(var i=0;i<stars.total;i++)
+      drawStar(x,px+r+i*(r*2+gap),py+r,r,i<stars.filled);
+    return stars.total*(r*2+gap);
+  }
+  function wrapLines(x,text,maxW){
+    var words=String(text).split(/\s+/),lines=[],cur="";
+    words.forEach(function(wd){
+      var t=cur?cur+" "+wd:wd;
+      if(x.measureText(t).width>maxW&&cur){lines.push(cur);cur=wd}
+      else cur=t;
+    });
+    if(cur)lines.push(cur);
+    return lines.length?lines:[""];
+  }
+  function colWidths(rows,avail){
+    var n=Math.max.apply(null,rows.map(function(r){return r.cells.length}));
+    var head=rows.find(function(r){return r.head})||rows[0];
+    var weights=[];
+    for(var i=0;i<n;i++){
+      var label=head&&head.cells[i]?head.cells[i].lines.join(" "):"";
+      var w=head&&head.widths[i]>20?head.widths[i]:120;
+      if(/graph/i.test(label))w=Math.max(w,240);
+      if(/rating|score/i.test(label))w=Math.max(w,320);
+      if(/staff|name/i.test(label))w=Math.max(w,220);
+      if(/rank/i.test(label))w=Math.min(w,90);
+      weights.push(w);
+    }
+    var total=weights.reduce(function(a,b){return a+b},0);
+    return weights.map(function(w){return avail*w/total});
+  }
+  function measureCell(x,cell,w){
+    var h=14;
+    if(cell.stars)h+=32;
+    cell.lines.forEach(function(line,idx){
+      x.font=(idx===0&&cell.bold?"bold 25px Arial":"24px Arial");
+      h+=wrapLines(x,line,w-24).length*31;
+    });
+    if(cell.bar)h+=26;
+    return Math.max(52,h);
+  }
+  function paint(models,key){
+    var branch="",period="";
+    try{branch=branchName()}catch(e){}
+    var title=key&&key!=="overall"?titleOf(key):"Staff Performance";
+    /* Height first pass (measure with a scratch canvas). */
+    var scratch=document.createElement("canvas").getContext("2d");
+    var totalH=170;
+    var plans=models.map(function(model){
+      var plan={model:model,blocks:[],h:64};
+      model.blocks.forEach(function(b){
+        if(b.type==="note"){
+          scratch.font="24px Arial";
+          var lines=wrapLines(scratch,b.text,W-M*2-24);
+          plan.blocks.push({b:b,lines:lines,h:lines.length*31+14});
+          plan.h+=lines.length*31+14;
+        }else if(b.type==="barrow"){
+          plan.blocks.push({b:b,h:58});plan.h+=58;
+        }else if(b.type==="table"){
+          var widths=colWidths(b.rows,W-M*2);
+          var rowHs=b.rows.map(function(r){
+            return Math.max.apply(null,r.cells.map(function(c,i){
+              return measureCell(scratch,c,widths[i]||160)}).concat([52]));
+          });
+          var th=rowHs.reduce(function(a,v){return a+v},0)+10;
+          plan.blocks.push({b:b,widths:widths,rowHs:rowHs,h:th});
+          plan.h+=th;
+        }
+      });
+      totalH+=plan.h+26;
+      return plan;
+    });
+    totalH+=70;
+    var scale=totalH>15000?15000/totalH:1;
+    var cv=document.createElement("canvas");
+    cv.width=Math.round(W*scale);cv.height=Math.round(totalH*scale);
+    var x=cv.getContext("2d");x.scale(scale,scale);
+    x.fillStyle="#f4f6f8";x.fillRect(0,0,W,totalH);
+    x.fillStyle="#123a7a";x.fillRect(0,0,W,132);
+    x.fillStyle="#c9a227";x.fillRect(0,132,W,6);
+    x.fillStyle="#ffffff";x.font="bold 40px Arial";x.textBaseline="alphabetic";
+    x.fillText("Staff Hub — "+title,M,62);
+    x.font="27px Arial";x.fillStyle="#c3d4ea";
+    x.fillText(branch||"Retail & Wholesale",M,106);
+    var y=170;
+    plans.forEach(function(plan){
+      x.fillStyle="#ffffff";rr(x,M-16,y-14,W-(M-16)*2,plan.h+18,12);x.fill();
+      x.strokeStyle="#d9e1ea";x.lineWidth=1.5;rr(x,M-16,y-14,W-(M-16)*2,plan.h+18,12);x.stroke();
+      x.fillStyle="#101828";x.font="bold 31px Arial";
+      x.fillText(plan.model.title,M,y+30);y+=64;
+      plan.blocks.forEach(function(pb){
+        var b=pb.b;
+        if(b.type==="note"){
+          x.fillStyle="#475467";x.font="24px Arial";
+          pb.lines.forEach(function(line){y+=31;x.fillText(line,M,y)});
+          y+=14;
+        }else if(b.type==="barrow"){
+          x.fillStyle="#1c2733";x.font="bold 25px Arial";
+          x.fillText(b.label,M,y+36);
+          var bx=M+300,bw=b.stars?Math.max(200,560-b.stars.total*30):(b.value?430:560);
+          if(b.bar)drawBar(x,bx,y+18,bw,b.bar);
+          var vx=bx+bw+22;
+          if(b.stars)vx+=drawStars(x,vx,y+10,b.stars)+14;
+          if(b.value){
+            x.fillStyle="#1c2733";x.font="25px Arial";
+            x.fillText(b.value,vx,y+36);
+          }
+          y+=58;
+        }else if(b.type==="table"){
+          b.rows.forEach(function(row,ri){
+            var rh=pb.rowHs[ri],cx=M;
+            if(row.head){x.fillStyle="#123a7a";x.fillRect(M,y,W-M*2,rh);
+              x.fillStyle="#f2b705";x.fillRect(M,y+rh-4,W-M*2,4)}
+            else if(ri%2===0){x.fillStyle="#f7f9fb";x.fillRect(M,y,W-M*2,rh)}
+            x.strokeStyle="#e6ecf2";x.lineWidth=1;
+            x.strokeRect(M,y,W-M*2,rh);
+            row.cells.forEach(function(cell,ci){
+              var cw=pb.widths[ci]||160,cy=y+8;
+              if(cell.stars&&!row.head){
+                drawStars(x,cx+12,cy,cell.stars);cy+=32;
+              }
+              cell.lines.forEach(function(line,li){
+                x.font=row.head?"bold 24px Arial":
+                  (li===0&&cell.bold?"bold 25px Arial":"24px Arial");
+                x.fillStyle=row.head?"#ffffff":(li===0?"#1c2733":"#475467");
+                wrapLines(x,line,cw-24).forEach(function(wl){
+                  cy+=31;x.fillText(wl,cx+12,cy-6);
+                });
+              });
+              if(cell.bar&&!row.head)
+                drawBar(x,cx+12,(!cell.lines.length&&!cell.stars)?y+(rh-16)/2:Math.min(y+rh-26,cy+6),Math.max(60,cw-24),cell.bar);
+              cx+=cw;
+            });
+            y+=rh;
+          });
+          y+=10;
+        }
+      });
+      y+=26;
+    });
+    x.fillStyle="#6b7885";x.font="21px Arial";
+    x.fillText("Staff Hub • Retail & Wholesale",M,totalH-26);
+    return cv;
+  }
+
+  /* ---------- Excel: athe data, stars + graph bar inline ---------- */
+  function escHtml(t){
+    return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;")
+      .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  }
+  function starsText(stars){
+    if(!stars)return "";
+    var out="";
+    for(var i=0;i<stars.total;i++)out+=i<stars.filled?"★":"☆";
+    return "<span style='color:#d99a00;font-size:16px;letter-spacing:2px'>"+out+"</span> ";
+  }
+  function barHtml(bar){
+    if(!bar)return "";
+    return "<div style='background:#e6ecf2;border-radius:4px;height:12px;width:180px'>"+
+      "<div style='background:"+bar.color+";border-radius:4px;height:12px;width:"+
+      Math.round(bar.pct)+"%'></div></div><span style='color:#475467'>"+
+      Math.round(bar.pct)+"%</span>";
+  }
+  function excelBlob(models,key){
+    var title=key&&key!=="overall"?titleOf(key):"Staff Performance";
+    var html="<html><head><meta charset='UTF-8'></head>"+
+      "<body style='font-family:Arial,sans-serif'>"+
+      "<h2 style='color:#123a7a'>Staff Hub — "+escHtml(title)+"</h2>";
+    models.forEach(function(model){
+      html+="<h3 style='color:#123a7a'>"+escHtml(model.title)+"</h3>";
+      model.blocks.forEach(function(b){
+        if(b.type==="note")html+="<p style='color:#475467'>"+escHtml(b.text)+"</p>";
+        else if(b.type==="barrow"){
+          html+="<table border='1' cellspacing='0' cellpadding='6'><tr>"+
+            "<td><b>"+escHtml(b.label)+"</b></td><td>"+barHtml(b.bar)+"</td>"+
+            "<td>"+starsText(b.stars)+escHtml(b.value)+"</td></tr></table>";
+        }else if(b.type==="table"){
+          html+="<table border='1' cellspacing='0' cellpadding='6'>";
+          b.rows.forEach(function(row){
+            html+="<tr>"+row.cells.map(function(cell){
+              var inner=starsText(cell.stars)+
+                cell.lines.map(escHtml).join("<br>")+
+                (cell.bar?(cell.lines.length?"<br>":"")+barHtml(cell.bar):"");
+              return row.head
+                ?"<th style='background:#123a7a;color:#ffffff;text-align:left'>"+inner+"</th>"
+                :"<td>"+inner+"</td>";
+            }).join("")+"</tr>";
+          });
+          html+="</table>";
+        }
+      });
+    });
+    html+="</body></html>";
+    return new Blob([html],{type:"application/vnd.ms-excel"});
+  }
+
+  function canvasBlob(cv,type,q){
+    return new Promise(function(res){cv.toBlob(res,type,q)});
+  }
+  function pdfFromCanvas(cv){
+    var pageRatio=842/595,sliceH=Math.floor(cv.width*pageRatio),slices=[];
+    for(var yy=0;yy<cv.height;yy+=sliceH)slices.push(yy);
+    if(!slices.length)slices=[0];
+    var jobs=slices.map(function(top){
+      var h=Math.min(sliceH,cv.height-top);
+      var page=document.createElement("canvas");
+      page.width=cv.width;page.height=sliceH;
+      var x=page.getContext("2d");
+      x.fillStyle="#ffffff";x.fillRect(0,0,page.width,page.height);
+      x.drawImage(cv,0,top,cv.width,h,0,0,cv.width,h);
+      return canvasBlob(page,"image/jpeg",0.92).then(function(blob){
+        return blob.arrayBuffer().then(function(buf){
+          return {bytes:new Uint8Array(buf),w:page.width,h:page.height};
+        });
+      });
+    });
+    return Promise.all(jobs).then(function(imgs){
+      var enc=new TextEncoder(),parts=[],offsets=[],len=0;
+      function add(chunk){
+        var b=(typeof chunk==="string")?enc.encode(chunk):chunk;
+        parts.push(b);len+=b.length;
+      }
+      function obj(num,chunks){
+        offsets[num]=len;add(num+" 0 obj\n");
+        chunks.forEach(add);add("\nendobj\n");
+      }
+      add("%PDF-1.4\n");
+      var pageNums=imgs.map(function(_,i){return 3+i*3});
+      obj(1,["<< /Type /Catalog /Pages 2 0 R >>"]);
+      obj(2,["<< /Type /Pages /Kids ["+pageNums.map(function(n){return n+" 0 R"}).join(" ")+
+        "] /Count "+imgs.length+" >>"]);
+      imgs.forEach(function(img,i){
+        var pageNum=3+i*3,contentNum=pageNum+1,imageNum=pageNum+2;
+        var content="q 595 0 0 842 0 0 cm /Im"+i+" Do Q";
+        obj(pageNum,["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "+
+          "/Resources << /XObject << /Im"+i+" "+imageNum+" 0 R >> >> /Contents "+contentNum+" 0 R >>"]);
+        obj(contentNum,["<< /Length "+content.length+" >>\nstream\n"+content+"\nendstream"]);
+        offsets[imageNum]=len;
+        add(imageNum+" 0 obj\n<< /Type /XObject /Subtype /Image /Width "+img.w+
+          " /Height "+img.h+" /ColorSpace /DeviceRGB /BitsPerComponent 8 "+
+          "/Filter /DCTDecode /Length "+img.bytes.length+" >>\nstream\n");
+        add(img.bytes);add("\nendstream\nendobj\n");
+      });
+      var xrefPos=len,count=3+imgs.length*3;
+      add("xref\n0 "+count+"\n0000000000 65535 f \n");
+      for(var n=1;n<count;n++)add(String(offsets[n]||0).padStart(10,"0")+" 00000 n \n");
+      add("trailer\n<< /Size "+count+" /Root 1 0 R >>\nstartxref\n"+xrefPos+"\n%%EOF");
+      return new Blob(parts,{type:"application/pdf"});
+    });
+  }
+  function fileBase(key){
+    var stamp="";
+    try{stamp=fileStamp()}catch(e){stamp=todayInputVal()}
+    return "staff-hub-performance-"+titleOf(key).replace(/[^A-Za-z0-9]+/g,"-").replace(/^-+|-+$/g,"")+"-"+stamp;
+  }
+
+  window.sharePerfFile=async function(key,format){
+    if(!enabled()){alert("Share button Admin Panel-il off aanu.");return}
+    key=key||"overall";
+    closeModal();
+    var blob=null,filename="",mime="";
+    try{
+      var cards=sectionCards(key);
+      if(!cards.length)throw new Error("section not found");
+      var models=cards.map(cardModel).filter(function(m){return m.blocks.length});
+      if(!models.length)throw new Error("no section data");
+      if(format==="excel"){
+        blob=excelBlob(models,key);
+        filename=fileBase(key)+".xls";mime="application/vnd.ms-excel";
+      }else{
+        var cv=paint(models,key);
+        if(format==="jpg"){
+          blob=await canvasBlob(cv,"image/jpeg",0.94);
+          filename=fileBase(key)+".jpg";mime="image/jpeg";
+        }else{
+          blob=await pdfFromCanvas(cv);
+          filename=fileBase(key)+".pdf";mime="application/pdf";
+        }
+      }
+    }catch(e){
+      if(prevSharePerfFile)return prevSharePerfFile(key,format);
+      alert("File undakkan pattiyilla.");return;
+    }
+    if(!blob){alert("File undakkan pattiyilla.");return}
+    var file=null;
+    try{file=new File([blob],filename,{type:mime})}catch(e){}
+    if(file&&navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
+      try{await navigator.share({files:[file],title:"Staff Hub — "+titleOf(key)});return}
+      catch(e){if(e&&e.name==="AbortError")return}
+    }
+    downloadBlob(blob,mime,filename);
+    if(typeof showToast==="function")showToast("✅ "+filename+" download cheythu");
+  };
+})();
+</script>
 </body>
 </html>
