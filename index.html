@@ -3530,7 +3530,8 @@ function reportSummaryText(d){
     lines.push("🏆 Performance entries: "+c.perfTotals.entries+" • 📱 Downloads: "+c.perfTotals.downloads+
       " • Loyalty "+c.perfTotals.loyalty+" pts • Behaviour "+(c.perfTotals.behaviour>0?"+":"")+c.perfTotals.behaviour+" pts");
     if(c.perfBoards.length)lines.push("🏅 "+c.perfBoards.map(function(b){return b.name+" "+b.display}).join(" • "));
-    if(c.perfTop.length)lines.push("🏆 All staff ("+c.perfTop.length+"): "+c.perfTop.map(function(x){return x.name+" "+x.overall+" pts (Downloads "+x.downloads+", Loyalty "+x.loyalty+", Behaviour "+(x.behaviour>0?"+":"")+x.behaviour+", "+x.entries+" entries)"}).join(", "));
+    var _perfRows=c.perfTop.filter(function(x){return !x.separator});
+    if(_perfRows.length)lines.push("🏆 All staff ("+_perfRows.length+"): "+_perfRows.map(function(x){return x.name+" "+x.overall+" pts (Downloads "+x.downloads+", Loyalty "+x.loyalty+", Behaviour "+(x.behaviour>0?"+":"")+x.behaviour+", "+x.entries+" entries"+(x.reason?" — "+x.reason:"")+")"}).join(", "));
   }
   lines.push("");
   d.totals.forEach(function(t,i){
@@ -3587,7 +3588,11 @@ function reportChartCanvas(d){
     ].concat(c.perfBoards.map(function(b){return{label:b.name,value:b.value,color:"#d99a00",display:b.display}}));
     sections.push({title:"🏆 Staff Performance by board",items:perfItems});
     sections.push({title:"🏆 All staff — Loyalty + Behaviour points",
-      items:c.perfTop.map(function(x){return{label:x.name,value:Math.abs(x.overall),color:x.overall<0?"#c62828":"#0b7a55",display:x.overall+" pts • "+x.downloads+" downloads • "+x.entries+" entries"}})});
+      items:c.perfTop.map(function(x){
+        if(x.separator)return{separator:true,label:x.label,value:0,color:"#667085",display:""};
+        return{label:x.name,value:Math.abs(x.overall),
+          color:x.level>=3?"#98a2b3":x.overall<0?"#c62828":"#0b7a55",
+          display:x.level>=3?(x.reasonShort||"No update"):x.overall+" pts • "+x.downloads+" downloads • "+x.entries+" entries"}})});
   }
   var rows=sections.reduce(function(n,sec){return n+Math.max(sec.items.length,1)},0);
   /* Over footer: full Out / In (Came back) / Total / Extra per staff,
@@ -3645,6 +3650,12 @@ function reportChartCanvas(d){
     if(!sec.items.length){x.fillStyle="#6b7885";x.font="26px Arial";x.fillText("No entries in this period.",M,y+30);y+=54;return}
     var max=Math.max.apply(null,sec.items.map(function(i){return Math.abs(i.value)}).concat([0]));
     sec.items.forEach(function(i){
+      if(i.separator){
+        x.fillStyle="#344054";rr(M,y,W-M*2,38,8);
+        x.fillStyle="#ffffff";x.font="bold 21px Arial";
+        x.fillText(trunc(i.label,W-M*2-28),M+14,y+27);
+        y+=54;return;
+      }
       x.fillStyle=i.over?"#b71c1c":"#1c2733";x.font="bold 25px Arial";
       x.fillText(trunc(i.label,360),M,y+30);
       var bx=M+380,bw=W-M*2-380-190;
@@ -3991,10 +4002,18 @@ function pdfHBarChartCanvas(title,subtitle,items,format){
   }
   x.strokeStyle="#7d93ad";x.lineWidth=3;
   x.beginPath();x.moveTo(zeroX,T-8);x.lineTo(zeroX,bottom-16);x.stroke();
+  var _rowNo=0;
   items.forEach(function(i,idx){
     var y=T+idx*62;
+    if(i.separator){
+      x.fillStyle="#344054";pdfRoundRect(x,48,y,p.W-96,42,8);
+      x.fillStyle="#ffffff";x.font="bold 22px Arial";
+      x.fillText(pdfTrunc(x,i.label,p.W-130),64,y+29);
+      return;
+    }
+    _rowNo++;
     x.fillStyle=i.over?"#b71c1c":"#1c2733";x.font="bold 25px Arial";
-    x.fillText(pdfTrunc(x,(idx+1)+". "+i.label,labelW-16),48,y+34);
+    x.fillText(pdfTrunc(x,_rowNo+". "+i.label,labelW-16),48,y+34);
     x.fillStyle="#edf2f7";pdfRoundRect(x,L,y+4,R-L,34,17);
     var bx=Math.min(zeroX,px(i.value)),bw=Math.max(6,Math.abs(px(i.value)-zeroX));
     x.fillStyle=i.over?"#c62828":i.color;pdfRoundRect(x,bx,y+4,bw,34,17);
@@ -4091,10 +4110,12 @@ function reportPdfHtml(d){
         function(v){return String(Math.round(v))}));
     html+=pdfChartCard((n+2)+". All staff — Loyalty + Behaviour",
       "Ranked bars — highest combined points first, with app downloads shown beside the points.",
-      pdfHBarChartCanvas("All staff — Loyalty + Behaviour","Ranked highest to lowest",
-        c.perfTop.map(function(t){return{label:t.name,value:t.overall,
-          color:t.overall<0?"#c62828":"#0b7a55",
-          display:t.overall+" pts • "+t.downloads+" downloads • "+t.entries+" entries"}}),
+      pdfHBarChartCanvas("All staff — Loyalty + Behaviour","Performed first; non-performing staff at the bottom level with reason",
+        c.perfTop.map(function(t){
+          if(t.separator)return{separator:true,label:t.label,value:0,color:"#667085",display:""};
+          return{label:t.name,value:t.overall,
+            color:t.level>=3?"#98a2b3":t.overall<0?"#c62828":"#0b7a55",
+            display:t.level>=3?(t.reasonShort||"No update"):t.overall+" pts • "+t.downloads+" downloads • "+t.entries+" entries"}}),
         function(v){return String(Math.round(v))}));
   }
   html+="<h2 class='pdf-section'>Detailed tables</h2>"+reportTablesHtml(d)+
@@ -10066,9 +10087,11 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
     }
     var d=reportData(),target=100;
     try{target=perfLoyaltyTarget()}catch(e){}
-    var sorted=d.perf.totals.slice().sort(function(a,b){
-      return b.downloads-a.downloads||b.overall-a.overall||
-        String(a.staff.name).localeCompare(String(b.staff.name))});
+    var sorted=(typeof window.staffChartPerfLevels==="function")
+      ?window.staffChartPerfLevels(d)
+      :d.perf.totals.slice().sort(function(a,b){
+        return b.downloads-a.downloads||b.overall-a.overall||
+          String(a.staff.name).localeCompare(String(b.staff.name))});
     function starText(dl){
       var n=0,p=0;
       try{n=perfLoyaltyStars(dl);p=Math.round(perfLoyaltyPct(dl))}catch(e){}
@@ -10085,8 +10108,9 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
       " • Downloads: "+d.perf.totals.reduce(function(n,t){return n+t.downloads},0)+
       " • Loyalty Account target: "+target+"</p>"+
       "<h3>Star Rating — every staff, including zero</h3>"+
-      reportTableHtml(["Rank","Staff","Section","Star Rating","Downloads","Overall Points","Entries"],
-        sorted.map(function(t,i){return[i+1,t.staff.name,t.section,starText(t.downloads),
+      reportTableHtml(["Rank","Staff","Section","Level","Reason","Star Rating","Downloads","Overall Points","Entries"],
+        sorted.map(function(t,i){return[i+1,t.staff.name,t.section,t._levelLabel||"Performed",
+          t._reason||"—",starText(t.downloads),
           t.downloads,t.overall+" pts",t.entries]}))+
       "<h3>Totals per staff</h3>"+
       reportTableHtml(["Staff","Section","Downloads","Star Rating","Loyalty","Behaviour","Overall"]
@@ -10139,6 +10163,263 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
     wrap.querySelectorAll(".gf-card h3").forEach(function(h){
       if(h.querySelector(".ai-ico,.std-ico"))return;
       h.insertAdjacentHTML("afterbegin",ico(iconFor(h.textContent)));
+    });
+  }
+  var prevRenderReport=renderReport;
+  renderReport=function(){prevRenderReport();try{enhance()}catch(e){}};
+})();
+</script>
+<style id="chart-reason-level-v1">
+/* CHART_REASON_LEVEL_V1 — performed first; non-performing staff at a
+   clear bottom level with their reason (Week Off / Annual Leave /
+   Absent / Sick / Pending / Vacation) shown in the graph itself. */
+.chart-level-band{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#123a7a;color:#fff;border-radius:6px;padding:7px 11px;margin:14px 0 4px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.chart-level-band.bottom{background:#344054}
+.chart-level-band.zero{background:#7a5b00}
+.chart-level-band span{font-weight:600;letter-spacing:0;text-transform:none;white-space:nowrap}
+.chart-reason-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.chart-reason-chip{display:inline-block;border-radius:4px;padding:1px 7px;font-size:11.5px;font-weight:700;line-height:1.5;white-space:nowrap}
+.chart-reason-note{display:block;margin-top:3px;font-size:12px;color:#5f6368;font-weight:400;white-space:normal}
+.chart-level-row{display:grid;grid-template-columns:minmax(140px,240px) 1fr auto;gap:12px;align-items:center;padding:7px 0;font-size:14px;color:#202124;border-bottom:1px solid #f1f3f4}
+.chart-level-row.bottom{background:#f8f9fa;border-radius:6px;padding-left:8px;padding-right:8px}
+.chart-level-row .gl{min-width:0}
+.chart-level-track{height:14px;background:#e6ecf2;border-radius:4px;overflow:hidden}
+.chart-level-fill{height:100%;border-radius:4px;min-width:2px}
+.chart-level-row b{white-space:nowrap}
+@media(max-width:560px){.chart-level-row{grid-template-columns:minmax(104px,1.2fr) 1fr auto;gap:8px;font-size:13px}}
+@media print{.chart-level-band,.chart-level-row.bottom{break-inside:avoid}}
+</style>
+<script>
+/* CHART_REASON_LEVEL_V1
+   When the graph is shared, every staff member is shown — but staff
+   who did not perform are no longer an unexplained zero at the end:
+   - Level 1: Performed (downloads / points / board result)
+   - Level 2: Updated — zero / bad (entry exists, result zero/bad)
+   - Level 3: BOTTOM LEVEL — reason / leave: Week Off, Annual Leave,
+     Vacation, Sick Leave, Absent, Pending Off in the selected dates,
+     with day count and any explanation marked for them
+   - Level 4: BOTTOM LEVEL — on duty, no performance update
+   Reason is read from the schedule cells for the selected From–To
+   dates plus duty-status marks/explanations in that range. Applied
+   to the Star Rating chart, the All-staff Loyalty+Behaviour graph,
+   the shared Chart JPG, PDF chart, WhatsApp summary and the
+   Performance Download. Reports access unchanged (Admin +
+   Supervisor/Manager); nothing is shown to Public. */
+(function(){
+  var PRIORITY={"Annual Leave":1,"Vacation":2,"Sick Leave":3,"Absent":4,"Week Off":5,"Pending Off":6};
+  var CHIP={
+    "Week Off":"background:#fef0c7;color:#b54708",
+    "Pending Off":"background:#ffe6d5;color:#b54708",
+    "Sick Leave":"background:#fee4e2;color:#b42318",
+    "Absent":"background:#fecdca;color:#7a271a",
+    "Annual Leave":"background:#e0f2f1;color:#00695c",
+    "Vacation":"background:#e0eaff;color:#3538cd"
+  };
+  var LEVEL_LABEL={1:"Performed",2:"Updated — zero / bad",
+    3:"Bottom level — reason / leave",
+    4:"Bottom level — on duty, no performance update"};
+  function norm(s){return String(s||"").trim().toLowerCase()}
+  function rangeDates(d){
+    var dates=[];
+    if(d.schedule&&d.schedule.dates&&d.schedule.dates.length)
+      return d.schedule.dates.slice();
+    var from=d.range&&d.range.from?new Date(d.range.from):new Date((d.range.fromKey||"")+"T12:00:00");
+    var to=d.range&&d.range.to?new Date(d.range.to):new Date((d.range.toKey||"")+"T12:00:00");
+    if(isNaN(from)||isNaN(to))return dates;
+    for(var x=new Date(from);x<=to;x.setDate(x.getDate()+1))dates.push(new Date(x));
+    return dates;
+  }
+  function reasonFor(d,t,dates,schedByKey,schedByName){
+    var staff=t.staff,counts={},duty=0,explanations=[],labelByKey={};
+    var row=schedByKey[norm(staff.name)+"|"+norm(t.section)]||schedByName[norm(staff.name)]||null;
+    dates.forEach(function(dt,i){
+      var key=calDateKey(dt),cell=row&&row.cells?row.cells[i]:"";
+      if(!String(cell||"").trim())return;
+      var label=schedDisplayLabel(cell);
+      labelByKey[key]=label;
+      if(label==="Duty")duty++;else counts[label]=(counts[label]||0)+1;
+    });
+    /* Duty-status marks in range: explanation + correction over the
+       schedule cell (e.g. marked Absent on a Duty day). */
+    var marks=(state&&state.dutyStatusMarks)||{};
+    dates.forEach(function(dt){
+      var key=calDateKey(dt),dayMarks=marks[key],mark=dayMarks?dayMarks[staff.id]:null;
+      if(!mark||!mark.status)return;
+      var label=dutyStatusLabel(mark.status);
+      if(mark.explanation&&String(mark.explanation).trim()&&
+         norm(mark.explanation)!==norm(label)&&
+         !explanations.some(function(e){return norm(e)===norm(mark.explanation)}))
+        explanations.push(String(mark.explanation).trim());
+      if(label==="Duty"||labelByKey[key]===label)return;
+      var old=labelByKey[key];
+      if(old==="Duty")duty=Math.max(0,duty-1);
+      else if(old&&counts[old])counts[old]--;
+      counts[label]=(counts[label]||0)+1;
+      labelByKey[key]=label;
+    });
+    var labels=Object.keys(counts).filter(function(l){return counts[l]>0})
+      .sort(function(a,b){return (PRIORITY[a]||9)-(PRIORITY[b]||9)||counts[b]-counts[a]});
+    var parts=labels.map(function(l){
+      return{label:l,count:counts[l],
+        text:l+(dates.length>1?" ×"+counts[l]:"")};
+    });
+    return{parts:parts,duty:duty,
+      nonDuty:labels.reduce(function(n,l){return n+counts[l]},0),
+      explanation:explanations.join("; ")};
+  }
+  function boardPositive(t){
+    return Object.keys(t.boards||{}).some(function(id){
+      var b=t.boards[id];
+      return b&&b.entries>0&&(b.percent>0||b.total>0);
+    });
+  }
+  /* Enriched, level-sorted performance totals for report data d. */
+  window.staffChartPerfLevels=function(d){
+    if(!d||!d.perf||!d.perf.totals)return[];
+    var dates=rangeDates(d),schedByKey={},schedByName={};
+    ((d.schedule&&d.schedule.staff)||[]).forEach(function(row){
+      schedByKey[norm(row.name)+"|"+norm(row.sec)]=row;
+      if(!schedByName[norm(row.name)])schedByName[norm(row.name)]=row;
+    });
+    var rows=d.perf.totals.map(function(t){
+      var r=reasonFor(d,t,dates,schedByKey,schedByName);
+      var performed=t.entries>0&&(t.downloads>0||t.overall>0||boardPositive(t));
+      var level=performed?1:t.entries>0?2:r.nonDuty>0?3:4;
+      var reasonParts=r.parts.map(function(p){return p.text});
+      var reason=reasonParts.join(" • ");
+      if(level===3&&r.duty>0)reason+=(reason?" • ":"")+"Duty ×"+r.duty;
+      if(level===2)reason=reason?reason+" • Updated zero / bad":"Updated zero / bad";
+      if(level===4)reason="On duty — no performance update";
+      if(r.explanation)reason+=(reason?" — ":"")+r.explanation;
+      t._level=level;t._levelLabel=LEVEL_LABEL[level];
+      t._reason=reason;t._reasonParts=r.parts;t._explanation=r.explanation;
+      t._dutyDays=r.duty;t._nonDutyDays=r.nonDuty;
+      t._reasonShort=level===4?"No update":
+        r.parts.length?r.parts[0].text:level===2?"Zero / bad":"";
+      return t;
+    });
+    return rows.sort(function(a,b){
+      if(a._level!==b._level)return a._level-b._level;
+      if(a._level<=2)return b.downloads-a.downloads||b.overall-a.overall||
+        String(a.staff.name).localeCompare(String(b.staff.name));
+      if(a._level===3){
+        var pa=a._reasonParts.length?(PRIORITY[a._reasonParts[0].label]||9):9;
+        var pb=b._reasonParts.length?(PRIORITY[b._reasonParts[0].label]||9):9;
+        return pa-pb||String(a.staff.name).localeCompare(String(b.staff.name));
+      }
+      return String(a.staff.name).localeCompare(String(b.staff.name));
+    });
+  };
+  function levelCounts(rows){
+    var c={};rows.forEach(function(t){c[t._level]=(c[t._level]||0)+1});return c;
+  }
+  /* Chart data: perfTop becomes level order with band separators, so
+     the shared JPG / PDF / WhatsApp carry the same bottom level. */
+  var prevReportChartData=reportChartData;
+  reportChartData=function(d){
+    var c=prevReportChartData(d);
+    try{
+      if(d&&d.perf&&d.perf.totals&&d.perf.totals.length){
+        var rows=window.staffChartPerfLevels(d),counts=levelCounts(rows),out=[],last=0;
+        rows.forEach(function(t){
+          if(t._level!==last){
+            last=t._level;
+            out.push({separator:true,level:last,
+              label:LEVEL_LABEL[last].toUpperCase()+" ("+(counts[last]||0)+")"});
+          }
+          out.push({name:t.staff.name,section:t.section,overall:t.overall,
+            loyalty:t.loyalty,behaviour:t.behaviour,downloads:t.downloads,
+            entries:t.entries,level:t._level,levelLabel:t._levelLabel,
+            reason:t._reason,reasonShort:t._reasonShort});
+        });
+        c.perfTop=out;
+      }
+    }catch(e){}
+    return c;
+  };
+  function chipsHtml(t){
+    var chips=(t._reasonParts||[]).map(function(p){
+      return '<span class="chart-reason-chip" style="'+(CHIP[p.label]||"background:#eaecf0;color:#344054")+'">'+
+        esc(p.text)+"</span>";
+    }).join("");
+    if(!chips&&t._level===4)
+      chips='<span class="chart-reason-chip" style="background:#eaecf0;color:#344054">No performance update</span>';
+    if(!chips&&t._level===2)
+      chips='<span class="chart-reason-chip" style="background:#fef0c7;color:#7a5b00">Updated zero / bad</span>';
+    if(t._level===3&&t._dutyDays>0)
+      chips+='<span class="chart-reason-chip" style="background:#dcfae6;color:#067647">Duty ×'+t._dutyDays+"</span>";
+    return (chips?'<span class="chart-reason-chips">'+chips+"</span>":"")+
+      (t._explanation?'<span class="chart-reason-note">'+esc(t._explanation)+"</span>":"");
+  }
+  function bandHtml(level,count){
+    var cls=level>=3?" bottom":level===2?" zero":"";
+    var bg=level>=3?"#344054":level===2?"#7a5b00":"#123a7a";
+    return '<div class="chart-level-band'+cls+'" style="background:'+bg+'"><b>'+
+      esc(LEVEL_LABEL[level])+"</b><span>"+count+" staff</span></div>";
+  }
+  function nameHtml(t){
+    return '<div class="gl" title="'+esc(t.staff.name+(t._reason?" — "+t._reason:""))+'"><b>'+
+      esc(t.staff.name)+'</b> <span class="meta">'+esc(t.section)+"</span>"+chipsHtml(t)+"</div>";
+  }
+  function starsHtml(n){
+    n=Math.max(0,Math.min(10,Math.round(Number(n)||0)));
+    var out="";
+    for(var i=0;i<10;i++)out+=i<n?"★":'<span style="color:#d0d7e3">☆</span>';
+    return '<span style="color:#d99a00;letter-spacing:1.5px;white-space:nowrap">'+out+
+      "</span> <b>"+n+"/10</b>";
+  }
+  function levelRowsHtml(rows,rowFn){
+    var counts=levelCounts(rows),last=0,html="";
+    rows.forEach(function(t){
+      if(t._level!==last){last=t._level;html+=bandHtml(last,counts[last]||0)}
+      html+=rowFn(t);
+    });
+    return html;
+  }
+  function enhance(){
+    if(!state||typeof canReports!=="function"||!canReports())return;
+    if(typeof reportIncludesPerf==="function"&&!reportIncludesPerf())return;
+    var chart=document.getElementById("reportChart");if(!chart)return;
+    var d;try{d=reportData()}catch(e){return}
+    if(!d.perf||!d.perf.totals.length)return;
+    var rows=window.staffChartPerfLevels(d),target=100;
+    try{target=perfLoyaltyTarget()}catch(e){}
+    /* Star Rating chart: levels + reason in the graph. */
+    var star=document.getElementById("reportStarCard");
+    if(star){
+      var h3=star.querySelector("h3");
+      star.innerHTML=(h3?h3.outerHTML:"<h3>Staff Performance — Star Rating ("+rows.length+")</h3>")+
+        '<p class="gf-sub">Rating out of 10 stars — downloads against Loyalty Account target '+target+
+        " (100% = 10 stars). Performed staff first; non-performing staff are at the "+
+        "<b>bottom level with reason</b> — Week Off, Annual Leave, Absent, Sick Leave etc.</p>"+
+        levelRowsHtml(rows,function(t){
+          var pct=0,stars=0;
+          try{pct=perfLoyaltyPct(t.downloads);stars=perfLoyaltyStars(t.downloads)}catch(e){}
+          var fill=t._level>=3?"#98a2b3":t._level===2?"#d99a00":"#d99a00";
+          return '<div class="chart-level-row'+(t._level>=3?" bottom":"")+'">'+nameHtml(t)+
+            '<div class="chart-level-track"><div class="chart-level-fill" style="width:'+
+            Math.round(pct)+"%;background:"+fill+'"></div></div>'+
+            "<div>"+starsHtml(stars)+' <span class="meta">'+t.downloads+"/"+target+
+            " • "+Math.round(pct)+"%</span></div></div>";
+        });
+    }
+    /* All-staff Loyalty + Behaviour graph: same levels + reason. */
+    var maxOverall=Math.max.apply(null,rows.map(function(t){
+      return Math.abs(t.overall)}).concat([0]));
+    chart.querySelectorAll(".gf-card").forEach(function(card){
+      var h=card.querySelector("h3");if(!h)return;
+      if(h.textContent.indexOf("All staff — Loyalty + Behaviour")<0)return;
+      card.innerHTML=h.outerHTML+
+        '<p class="gf-sub">Points in this period. Performed staff first; '+
+        "non-performing staff at the <b>bottom level with reason</b>.</p>"+
+        levelRowsHtml(rows,function(t){
+          var w=maxOverall>0?Math.round(Math.abs(t.overall)/maxOverall*100):0;
+          var fill=t._level>=3?"#98a2b3":t.overall<0?"#ea4335":"#34a853";
+          return '<div class="chart-level-row'+(t._level>=3?" bottom":"")+'">'+nameHtml(t)+
+            '<div class="chart-level-track"><div class="chart-level-fill" style="width:'+
+            w+"%;background:"+fill+'"></div></div>'+
+            "<b>"+t.overall+" pts · "+t.downloads+" downloads · "+t.entries+" entries</b></div>";
+        });
     });
   }
   var prevRenderReport=renderReport;
