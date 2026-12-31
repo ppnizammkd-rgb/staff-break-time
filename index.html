@@ -4213,7 +4213,7 @@ function downloadWord(){
   var d=reportData();
   var html="<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>"+
     "<head><meta charset='UTF-8'><title>Staff Hub "+esc(reportTitle(d))+"</title>"+
-    "<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->"+
+    "<"+"!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]--"+">"+
     "<style>@page{size:A4;margin:1.4cm}"+REPORT_DOC_CSS+"</style></head><body>"+
     reportBodyHtml(d,true)+
     "<p style='color:#6b7885;font-size:11px'>Staff Hub • Retail &amp; Wholesale</p></body></html>";
@@ -7530,7 +7530,7 @@ load();
 </script>
 <script>
 /* PWA: installable app */
-var APP_VERSION='v2.5';
+var APP_VERSION='v2.6';
 if('serviceWorker' in navigator){
   var hadController=!!navigator.serviceWorker.controller;
   var reloadedForUpdate=false;
