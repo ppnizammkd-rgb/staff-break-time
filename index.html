@@ -8386,38 +8386,78 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
     function hasOver(r){
       return lastActs.some(function(a){return r.acts[a.id]&&r.acts[a.id].over});
     }
+    function prayerAct(){
+      return lastActs.filter(function(a){
+        return a.id==="prayer"||/prayer/i.test(a.name||"")})[0]||null;
+    }
     function chipNotes(r){
-      var pills=[],texts=[];
+      var lines=[],texts=[];
+      function add(t,cls){lines.push('<span class="emp-line '+(cls||"")+'">'+esc(t)+"</span>");texts.push(t)}
       if(r.status.key!=="duty"){
         var tip=r.cell?schedDisplayLabel(r.cell):"";
         if(tip===r.status.label||tip==="Duty")tip="";
-        var t=r.status.label+(tip?" • "+tip:"");
-        pills.push('<span class="act-pill status">'+esc(t)+"</span>");
-        texts.push(t);
-        return {html:pills.join(""),texts:texts,kind:r.status.key};
+        add(r.status.label+(tip?" • "+tip:""),"status-line");
+        return {html:lines.join(""),texts:texts,kind:r.status.key};
       }
-      var kind="duty";
+      var kind="duty",b=r.acts.break||{open:r.open,done:r.done,total:r.total,allow:r.allow,over:r.over,extra:r.extra,sessions:r.sessions};
+      var pa=prayerAct(),px=pa?r.acts[pa.id]:null;
+      var otherOpen=lastActs.filter(function(a){
+        return a.id!=="break"&&r.acts[a.id]&&r.acts[a.id].open})[0]||null;
+      /* Main status line */
+      if(b.open){
+        add("On Break | Out: "+fmtTime(b.open.outAt)+
+          " | Expected Back: "+backByText(b),"main on-break");
+        kind="on";
+        if(b.over)add("Extra Break: +"+fmtDur(b.extra),"extra-line");
+        else{
+          var remain=Math.max(0,b.allow-b.total);
+          add("Time Remaining: "+Math.round(remain)+" minutes","detail");
+        }
+      }else if(otherOpen){
+        var ox=r.acts[otherOpen.id];
+        add("On "+otherOpen.name+" | Out: "+fmtTime(ox.open.outAt)+
+          " | Expected Back: "+backByText(ox),"main on-other");
+        kind="on";
+      }else if(b.done&&b.done.length){
+        add("Break Completed | "+fmtDur(doneMins(b)),"main done-line");
+        kind="done";
+      }else{
+        add("Working","main working");
+      }
+      /* Completed break detail when it is not the main line,
+         and full detail whenever allowance is exceeded. */
+      if(b.done&&b.done.length&&(b.open||otherOpen)){
+        add("Break Completed | "+fmtDur(doneMins(b)),"detail done-line");
+      }
+      if(b.over&&b.done&&b.done.length&&!b.open){
+        var first=b.sessions&&b.sessions.length?b.sessions[0]:b.done[0];
+        var last=b.done[b.done.length-1];
+        add("Break Started: "+fmtTime(first.outAt)+
+          " | Break Returned: "+fmtTime(last.inAt),"detail");
+        add("Allowed Break: "+Math.round(b.allow)+" minutes"+
+          " | Actual Break: "+fmtDur(b.total),"detail");
+        add("Extra Break: +"+fmtDur(b.extra),"extra-line");
+        kind="over";
+      }else if(b.over&&b.open){
+        kind="over";
+      }
+      /* Other completed activities (washroom / other / custom),
+         small line only when they exist. Prayer handled below. */
       lastActs.forEach(function(a){
-        var x=r.acts[a.id];if(!x||!x.open)return;
-        var t=(a.icon||"📌")+" On "+a.name+" • Out "+fmtTime(x.open.outAt)+
-          " • Back by "+backByText(x);
-        pills.push('<span class="act-pill out act-'+esc(a.id)+'">'+esc(t)+"</span>");
-        texts.push(t);kind="on";
+        if(a.id==="break"||(pa&&a.id===pa.id))return;
+        var x=r.acts[a.id];if(!x)return;
+        if(x.done&&x.done.length&&!(otherOpen&&otherOpen.id===a.id))
+          add(a.name+" Completed | "+fmtDur(doneMins(x)),"detail");
+        if(x.over)add(a.name+" +"+fmtDur(x.extra)+" extra","extra-line");
       });
-      lastActs.forEach(function(a){
-        var x=r.acts[a.id];if(!x||!x.done.length)return;
-        var t="✅ "+a.name+" done • "+fmtDur(doneMins(x))+
-          (x.done.length>1?" • "+x.done.length+" times":"");
-        pills.push('<span class="act-pill done">'+esc(t)+"</span>");
-        texts.push(t);if(kind==="duty")kind="done";
-      });
-      lastActs.forEach(function(a){
-        var x=r.acts[a.id];if(!x||!x.over)return;
-        var t="🔴 "+a.name+" +"+fmtDur(x.extra)+" extra";
-        pills.push('<span class="act-pill over-note">'+esc(t)+"</span>");
-        texts.push(t);kind="over";
-      });
-      return {html:pills.join(""),texts:texts,kind:kind};
+      /* Prayer: small indicator only */
+      if(px){
+        if(px.open)add("Prayer In Progress | Out: "+fmtTime(px.open.outAt),"prayer-line");
+        else if(px.done&&px.done.length)
+          add("Prayer Completed | "+fmtDur(doneMins(px)),"prayer-line done-line");
+        else add("Prayer Pending","prayer-line pending-line");
+      }
+      return {html:lines.join(""),texts:texts,kind:kind};
     }
     /* Today's Schedule = ONE dashboard, Morning (M) + Evening (E)
        segment card mathram. M/E mark cheyyatha duty staff Morning
@@ -8455,18 +8495,18 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
     function staffChip(r,groupLabel){
       var sh=shiftMarkOf(r),pending=!sh&&r.status.key==="duty";
       var packChip=false;try{packChip=isPackingStaff(r.staff)}catch(e){}
-      var badge=sh?'<span class="shift-me-badge '+sh.toLowerCase()+'" data-shift="'+sh+'">'+
-          (sh==="S"?"⇄ Split M+E":sh)+"</span>"
+      var badge=sh?'<span class="shift-me-badge '+(sh==="S"?"me":sh.toLowerCase())+'" data-shift="'+sh+'">'+
+          (sh==="S"?"ME":sh)+"</span>"
         :(pending?' <small class="dash-pending">'+(packChip?"Split?":"M/E?")+"</small>":"");
       /* Name-inte koode number / ID venda — name mathram. */
       var n=chipNotes(r);
-      var cls="home-chip dash-chip"+(r.status.key!=="duty"?" "+r.status.key:
+      var cls="home-chip dash-chip emp-card"+(r.status.key!=="duty"?" "+r.status.key:
         hasOver(r)?" over":r.open?" onbreak":"")+(pending?" shift-pending":"");
       return '<span class="'+cls+'" data-name="'+esc(staffDisplayName(r.staff))+
         '" data-badge="'+esc(sh)+'" data-kind="'+esc(n.kind)+
         '" data-group="'+esc(groupLabel||"")+
         '" data-notes="'+esc(n.texts.join("  •  "))+'">'+
-        "<b>"+esc(staffDisplayName(r.staff))+"</b>"+badge+
+        '<span class="emp-head"><b>'+esc(staffDisplayName(r.staff))+"</b>"+badge+"</span>"+
         n.html+"</span>";
     }
     /* Segment card-il duty staff mathram, category-wise.
@@ -8521,30 +8561,87 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
        Order: Week Off, Pending Off, Annual/Vacation, Sick Leave,
        Absent; pinne category, name. */
     function notOnDutyCard(){
-      var off=rows.filter(function(r){return r.status.key!=="duty"})
-        .sort(function(a,b){
-          return statusOrder(a)-statusOrder(b)||
-            a.canon.order-b.canon.order||
+      var off=rows.filter(function(r){return r.status.key!=="duty"});
+      if(!off.length)return "";
+      function reasonGroup(r){
+        if(r.status.key==="off")return {key:"week",label:"WEEK OFF",order:1};
+        if(r.status.label==="Annual Leave")return {key:"annual",label:"ANNUAL LEAVE",order:2};
+        if(r.status.key==="sick")return {key:"sick",label:"SICK LEAVE",order:3};
+        if(r.status.key==="absent")return {key:"absent",label:"ABSENT",order:4};
+        return {key:"other",label:"OTHER LEAVE",order:5};
+      }
+      var groups={},gorder=[];
+      off.forEach(function(r){
+        var g=reasonGroup(r);
+        if(!groups[g.key]){groups[g.key]={label:g.label,order:g.order,rows:[]};gorder.push(g.key)}
+        groups[g.key].rows.push(r);
+      });
+      gorder.sort(function(a,b){return groups[a].order-groups[b].order});
+      var body=gorder.map(function(k){
+        var g=groups[k];
+        var list=g.rows.sort(function(a,b){
+          return a.canon.order-b.canon.order||
             String(a.section).localeCompare(String(b.section))||
             staffDisplayName(a.staff).localeCompare(staffDisplayName(b.staff))});
-      if(!off.length)return "";
-      var trs=off.map(function(r){
-        var sh=shiftMarkOf(r),n=chipNotes(r);
-        var badge=sh?'<span class="shift-me-badge '+sh.toLowerCase()+'" data-shift="'+sh+'">'+
-          (sh==="S"?"⇄ Split M+E":sh)+"</span>":"";
-        return '<tr data-name="'+esc(staffDisplayName(r.staff))+
-          '" data-badge="'+esc(sh)+'" data-kind="'+esc(n.kind)+
-          '" data-group="" data-notes="'+esc(n.texts.join("  •  "))+'">'+
-          "<td><b>"+esc(staffDisplayName(r.staff))+"</b></td>"+
-          "<td>"+esc(r.canon.label)+"</td>"+
-          '<td><span class="not-duty-badge '+esc(r.status.key)+'">'+esc(r.status.label)+"</span></td></tr>";
+        var trs=list.map(function(r){
+          var sh=shiftMarkOf(r),n=chipNotes(r);
+          return '<tr data-name="'+esc(staffDisplayName(r.staff))+
+            '" data-badge="'+esc(sh)+'" data-kind="'+esc(n.kind)+
+            '" data-group="'+esc(g.label)+'" data-notes="'+esc(n.texts.join("  •  "))+'">'+
+            "<td><b>"+esc(staffDisplayName(r.staff))+"</b></td>"+
+            "<td>"+esc(r.canon.label)+"</td>"+
+            '<td><span class="not-duty-badge '+esc(r.status.key)+'">'+esc(r.status.label)+"</span></td></tr>";
+        }).join("");
+        return '<div class="dash-sec not-duty-group"><h4 class="not-duty-group-head">'+
+          esc(g.label)+" ("+list.length+")</h4>"+
+          '<div class="tblwrap"><table class="not-duty-table">'+
+          "<thead><tr><th>Staff Name</th><th>Department</th><th>Reason</th></tr></thead>"+
+          "<tbody>"+trs+"</tbody></table></div></div>";
       }).join("");
-      return '<div class="shift-segment off-overall">'+
-        '<div class="shift-seg-head"><span>TODAY – NOT ON DUTY</span>'+
-        '<span class="dash-seg-count"><b>'+off.length+"</b> staff</span></div>"+
-        '<div class="dash-sec"><div class="tblwrap"><table class="not-duty-table">'+
-        "<thead><tr><th>Staff Name</th><th>Department</th><th>Status</th></tr></thead>"+
-        "<tbody>"+trs+"</tbody></table></div></div></div>";
+      return '<details class="shift-segment off-overall" open>'+
+        '<summary class="shift-seg-head not-duty-summary"><span>NOT ON DUTY ('+off.length+")</span>"+
+        '<span class="dash-seg-count"><b>'+off.length+"</b> staff</span></summary>"+
+        body+"</details>";
+    }
+    /* Break Performance Summary extra-break details: actual data only */
+    function extraBreakCard(){
+      var duty=rows.filter(function(r){return r.status.key==="duty"});
+      var overRows=duty.filter(function(r){return r.over})
+        .sort(function(a,b){return b.extra-a.extra||
+          staffDisplayName(a.staff).localeCompare(staffDisplayName(b.staff))});
+      var totalExtra=overRows.reduce(function(sum,r){return sum+r.extra},0);
+      var metrics='<div class="break-summary-metrics">'+
+        [["Break Completed",duty.filter(function(r){return breakGroupOf(r)===2}).length],
+         ["On Break Now",duty.filter(function(r){return breakGroupOf(r)===1}).length],
+         ["Break Pending",duty.filter(function(r){return breakGroupOf(r)===0}).length],
+         ["Exceeded Allowance",overRows.length],
+         ["Total Extra Break",fmtDur(totalExtra)]
+        ].map(function(x){
+          return '<div class="break-summary-item"><span>'+x[0]+"</span><b>"+x[1]+"</b></div>"
+        }).join("")+"</div>";
+      var table="";
+      if(overRows.length){
+        var trs=overRows.map(function(r){
+          var first=r.sessions&&r.sessions.length?r.sessions[0]:null;
+          var lastDone=r.done&&r.done.length?r.done[r.done.length-1]:null;
+          return "<tr><td><b>"+esc(staffDisplayName(r.staff))+"</b></td>"+
+            "<td>"+esc(r.canon.label)+"</td>"+
+            "<td>"+(first?esc(fmtTime(first.outAt)):"—")+"</td>"+
+            "<td>"+(r.open?"Still out":lastDone?esc(fmtTime(lastDone.inAt)):"—")+"</td>"+
+            "<td>"+esc(fmtDur(r.total))+"</td>"+
+            '<td><span class="extra-break-badge">+'+esc(fmtDur(r.extra))+"</span></td></tr>";
+        }).join("");
+        table='<h4 class="extra-break-head">Extra Break Details</h4>'+
+          '<div class="tblwrap"><table class="not-duty-table extra-break-table">'+
+          "<thead><tr><th>Employee</th><th>Department</th><th>Break Out</th>"+
+          "<th>Break In</th><th>Total Break</th><th>Extra</th></tr></thead>"+
+          "<tbody>"+trs+"</tbody></table></div>";
+      }else{
+        table='<p class="note extra-break-none">No extra break today.</p>';
+      }
+      return '<div class="break-summary-card"><div class="break-summary-head">'+
+        "<span>Break Performance Summary</span></div>"+
+        '<div class="dash-sec">'+metrics+table+"</div></div>";
     }
     /* DASH_PRO_V4 summary: manager answers at a glance, actual data only */
     var dutyRowsAll=rows.filter(function(r){return r.status.key==="duty"});
@@ -8561,10 +8658,13 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
         '</b> &nbsp;•&nbsp; Break completed <b>'+
         dutyRowsAll.filter(function(r){return breakGroupOf(r)===2}).length+
         '</b> &nbsp;•&nbsp; Over break <b class="dash-over-num">'+
-        dutyRowsAll.filter(function(r){return r.over}).length+"</b></div></div>";
+        dutyRowsAll.filter(function(r){return r.over}).length+
+        '</b> &nbsp;•&nbsp; Total extra <b class="dash-over-num">'+
+        fmtDur(dutyRowsAll.reduce(function(sum,r){return sum+(r.extra||0)},0))+
+        "</b></div></div>";
     var schedHtml=rows.length?
       '<div class="shift-segments">'+segmentCard("M")+segmentCard("E")+
-        notOnDutyCard()+"</div>"
+        extraBreakCard()+notOnDutyCard()+"</div>"
       :'<p class="empty">No staff found for this branch.</p>';
     var c=clockText();
     var dutyStart=(state.settings&&state.settings.dutyStart)||"08:00";
@@ -8582,7 +8682,11 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       (disp&&disp.fallback?'<p class="note">⚠️ Latest saved schedule pattern — this week not updated yet.</p>':"")+
       '<div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'+
         "<h3 style=\"margin:14px 0 8px\">📅 Today's Schedule</h3>"+
-        (rows.length?'<button type="button" class="me-share-btn" aria-label="Share Morning Evening JPEG PDF" onclick="morningEveningShareMenu()"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 15v6h14v-6"/></svg>Share</button>':"")+
+        (rows.length?'<span class="dash-shift-filter" role="group" aria-label="Shift filter">'+
+          '<button type="button" class="dash-filter-btn on" aria-pressed="true" onclick="dashShiftFilter(\'both\',this)">Both</button>'+
+          '<button type="button" class="dash-filter-btn" aria-pressed="false" onclick="dashShiftFilter(\'m\',this)">Morning</button>'+
+          '<button type="button" class="dash-filter-btn" aria-pressed="false" onclick="dashShiftFilter(\'e\',this)">Evening</button></span>'+
+          '<button type="button" class="me-share-btn" aria-label="Share Morning Evening JPEG PDF" onclick="morningEveningShareMenu()"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 15v6h14v-6"/></svg>Share</button>':"")+
       "</div>"+
       ""+
       '<div class="home-sched">'+schedHtml+"</div>"+
@@ -13219,7 +13323,7 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     function chipW(c){
       scratch.font="bold 32px Arial";
       var w=scratch.measureText(c.name).width+52;
-      if(c.badge)w+=64;
+      if(c.badge)w+=(c.badge==="S"?78:64);
       if(c.notes){scratch.font="bold 27px Arial";
         w+=scratch.measureText(c.notes).width+34}
       return Math.min(w,innerW);
@@ -13318,13 +13422,14 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
               tx+=x.measureText(c.name).width+14;
               if(c.badge){
                 x.fillStyle=c.badge==="M"?"#fef0c7":c.badge==="S"?"#ecfdf3":"#e0eaff";
-                rr(x,tx,ty+10,46,40,20);x.fill();
+                var bw=c.badge==="S"?60:46;
+                rr(x,tx,ty+10,bw,40,8);x.fill();
                 x.strokeStyle=c.badge==="M"?"#f79009":c.badge==="S"?"#0e9384":"#3538cd";x.lineWidth=2;
-                rr(x,tx,ty+10,46,40,20);x.stroke();
+                rr(x,tx,ty+10,bw,40,8);x.stroke();
                 x.fillStyle=c.badge==="M"?"#b54708":c.badge==="S"?"#067647":"#3538cd";
                 x.font="bold 27px Arial";x.textAlign="center";
-                x.fillText(c.badge==="S"?"⇄":c.badge,tx+23,ty+39);x.textAlign="left";
-                tx+=60;
+                x.fillText(c.badge==="S"?"ME":c.badge,tx+bw/2,ty+39);x.textAlign="left";
+                tx+=bw+14;
               }
               if(c.notes){
                 x.fillStyle=c.kind==="over"?"#b42318":
@@ -15925,5 +16030,67 @@ button.home-sec-card:focus-visible,.dash-sec-collapsible>summary:focus-visible{o
   .not-duty-table th,.not-duty-table td{padding:8px 7px}
 }
 </style>
+
+<style id="dash-emp-cards-v5">
+/* Employee cards + break monitoring + professional buttons.
+   Visual only: existing data, calculations and actions preserved. */
+.home-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.emp-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;min-height:96px;box-sizing:border-box;border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:11px 12px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.emp-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.emp-head b{font-size:15px;letter-spacing:.01em;color:#101828}
+.emp-line{display:block;font-size:13px;line-height:1.45;color:#475467}
+.emp-line.main{font-weight:650;color:#344054}
+.emp-line.on-break{color:#b54708}
+.emp-line.done-line{color:#027a48}
+.emp-line.extra-line{color:#b42318;font-weight:750}
+.emp-line.prayer-line{font-size:12px;color:#667085}
+.emp-line.prayer-line.done-line{color:#027a48}
+.shift-me-badge{margin-left:0;border-radius:5px;padding:1px 7px;font-size:11px;font-weight:800;letter-spacing:.03em}
+.shift-me-badge.me{background:#ecfdf3;color:#067647;border:1px solid #0e9384}
+.break-summary-card{border:1px solid #e4e7ec;border-radius:14px;background:#fff;overflow:hidden}
+.break-summary-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;background:#f8fafc;color:#123a7a;font-size:16px;font-weight:750;padding:12px 14px;border-bottom:1px solid #e4e7ec}
+.break-summary-metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:6px}
+.break-summary-item{background:#f8fafc;border:1px solid #e4e7ec;border-radius:10px;padding:10px 12px}
+.break-summary-item span{display:block;font-size:11.5px;font-weight:650;letter-spacing:.03em;text-transform:uppercase;color:#667085}
+.break-summary-item b{display:block;margin-top:2px;font-size:24px;line-height:1.15;color:#123a7a}
+.extra-break-head,.not-duty-group-head{margin:14px 0 8px;font-size:13px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:#344054}
+.extra-break-badge{display:inline-block;padding:2px 9px;border-radius:5px;background:#fef3f2;border:1px solid #fecdca;color:#b42318;font-size:12.5px;font-weight:800;white-space:nowrap}
+.extra-break-none{margin:10px 0 2px}
+.not-duty-summary{cursor:pointer;list-style-position:outside}
+.not-duty-summary:focus-visible,.dash-sec-collapsible>summary:focus-visible,.dash-filter-btn:focus-visible,.me-share-btn:focus-visible{outline:3px solid #b2ccff;outline-offset:2px}
+.not-duty-group{padding-top:4px}
+.dash-shift-filter{display:inline-flex;border:1px solid #d0d5dd;border-radius:8px;overflow:hidden;background:#fff}
+.dash-filter-btn{border:0;border-right:1px solid #eaecf0;background:#fff;color:#344054;font:650 13px Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;padding:8px 14px;min-height:38px;cursor:pointer}
+.dash-filter-btn:last-child{border-right:0}
+.dash-filter-btn:hover{background:#f2f4f7}
+.dash-filter-btn.on{background:#123a7a;color:#fff}
+.me-share-btn{border-radius:8px;min-height:38px;padding:8px 16px}
+.me-share-btn:active{transform:none}
+.me-share-btn:hover{background:#0d2f63}
+.v2side button,.v2bottom button,nav.sections button,.bottomnav button,.menudrawer button{border-radius:8px}
+.dash-sec-collapsible>summary{border-radius:8px;padding:4px 6px}
+@media(max-width:760px){
+  .home-chips{grid-template-columns:1fr}
+  .emp-card{min-height:0}
+  .break-summary-metrics{grid-template-columns:repeat(2,1fr)}
+  .break-summary-item b{font-size:21px}
+  .extra-break-table th,.extra-break-table td{padding:8px 7px}
+}
+@media print{.dash-shift-filter,.me-share-btn{display:none!important}}
+</style>
+<script>
+/* Morning / Evening / Both dashboard filter (visual only). */
+window.dashShiftFilter=function(mode,btn){
+  document.querySelectorAll(".dash-filter-btn").forEach(function(b){
+    var on=b===btn;
+    b.classList.toggle("on",on);
+    b.setAttribute("aria-pressed",on?"true":"false");
+  });
+  document.querySelectorAll("#homeSummary .shift-segment.m,#homeSummary .shift-segment.e").forEach(function(seg){
+    var isM=seg.classList.contains("m");
+    seg.style.display=(mode==="both"||(mode==="m"&&isM)||(mode==="e"&&!isM))?"":"none";
+  });
+};
+</script>
 </body>
 </html>
