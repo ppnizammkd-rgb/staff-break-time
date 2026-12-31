@@ -12127,5 +12127,1123 @@ td .perf-section-share-btn{width:30px;height:30px;min-height:30px;margin-left:6p
   };
 })();
 </script>
+<style id="exact-share-cs-v6">
+/* EXACT_SHARE_CS_V6 */
+.cs-home-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:14px 0}
+.cs-home-opt{display:block;width:100%;text-align:left;border:1px solid #d9e1ea;border-top:4px solid #123a7a;border-radius:12px;background:#fff;padding:18px;cursor:pointer;color:#101828}
+.cs-home-opt b{display:block;font-size:19px;color:#123a7a;margin-bottom:6px}
+.cs-home-opt span{color:#475467;font-size:14px;line-height:1.45}
+.cs-home-opt:active{background:#eef4fb}
+.cs-live-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:9px;margin:12px 0}
+.cs-live-kpi{background:#f5f8fc;border:1px solid #d9e1ea;border-radius:10px;padding:11px;text-align:center}
+.cs-live-kpi b{display:block;font-size:24px;color:#123a7a}
+.cs-live-kpi span{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#5d6d7e}
+.cs-live-kpi.bad{background:#fdecec;border-color:#f3c2c2}.cs-live-kpi.bad b{color:#b42318}
+.cs-live-kpi.good{background:#e8f6ee;border-color:#a9d8bc}.cs-live-kpi.good b{color:#067647}
+.exact-share-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin:0 0 10px}
+body.csmode2 .v2side [data-v2nav="cash"],body.csmode2 .v2side [data-v2nav="schedule"],
+body.csmode2 .v2side [data-v2nav="performance"],body.csmode2 .v2side [data-v2nav="admin"],
+body.csmode2 #sec-cash,body.csmode2 #sec-schedule,body.csmode2 #sec-performance,
+body.csmode2 #menu-cash,body.csmode2 #menu-schedule,body.csmode2 #menu-performance,
+body.csmode2 #menusub-schedule,body.csmode2 #menusub-performance,body.csmode2 #menusub-admin,
+body.csmode2 #bnav-cash,body.csmode2 #tab-admin{display:none!important}
+body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
+@media print{#reportActions,.exact-share-row,.v2bottom,.v2top,.v2side,nav.sections,.bottomnav{display:none!important}}
+</style>
+<script>
+/* EXACT_SHARE_CS_V6
+   1) Share/Print PDF+JPG: dashboard-il kaanunna athe graph, stars,
+      colours, tables thanne file-il. Screen DOM-il ninnu donut,
+      column chart, graph bars, star rating, heat rows, KPI, status
+      pills, tables ellaam eduthu fixed-width (1600px) canvas-il
+      varaykkunnu — phone aayalum system aayalum athe format/beauty.
+      PDF = athe image A4 pages; Print = athe image print.
+      Link alla, file mathram. Filename-il select cheytha date range.
+   2) Customer Service login: Home-il 3 options mathram —
+      Live Chart, Time Management, Reports (print/share PDF/JPG).
+      Cash/Schedule/Performance/Admin options illa, guard-um undu. */
+(function(){
+  function el(id){return document.getElementById(id)}
+  function isCS(){try{return typeof isCustomerService==="function"&&isCustomerService()}catch(e){return false}}
+  function clean(t){return String(t||"").replace(/[★☆]/g,"").replace(/\s+/g," ").trim()}
+  function escH(t){return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+
+  /* Reports: Customer Service-inum Reports open/print cheyyam. */
+  canReports=function(){return isMain()||isSupervisor()||isCS()};
+  requireReports=function(){
+    if(canReports())return true;
+    alert("Reports are for Admin, Supervisor / Manager and Customer Service login only.");
+    return false;
+  };
+  window.canReports=canReports;window.requireReports=requireReports;
+
+  /* ================= exact dashboard painter ================= */
+  var W=1600,M=56;
+  function rr(x,px,py,w,h,r){r=Math.min(r,h/2,w/2);x.beginPath();x.moveTo(px+r,py);
+    x.arcTo(px+w,py,px+w,py+h,r);x.arcTo(px+w,py+h,px,py+h,r);
+    x.arcTo(px,py+h,px,py,r);x.arcTo(px,py,px+w,py,r);x.closePath()}
+  function wrap(x,text,maxW){
+    var words=String(text||"").split(/\s+/).filter(Boolean),lines=[],cur="";
+    words.forEach(function(wd){var t=cur?cur+" "+wd:wd;
+      if(x.measureText(t).width>maxW&&cur){lines.push(cur);cur=wd}else cur=t});
+    if(cur)lines.push(cur);return lines.length?lines:[""];
+  }
+  function trunc(x,t,maxW){t=String(t==null?"":t);
+    if(x.measureText(t).width<=maxW)return t;
+    while(t.length>1&&x.measureText(t+"…").width>maxW)t=t.slice(0,-1);return t+"…"}
+  function bgOf(node){
+    try{var bg=window.getComputedStyle(node).backgroundColor;
+      if(bg&&bg!=="transparent"&&bg!=="rgba(0, 0, 0, 0)")return bg}catch(e){}
+    return "";
+  }
+  function colorOf(node){
+    try{return window.getComputedStyle(node).color||""}catch(e){return ""}
+  }
+  function barOf(node){
+    if(!node||!node.querySelector)return null;
+    var fill=node.querySelector(".perfgraph .fill,.perfbar .fill,.spec-bar i,.std-star-fill,.gf-fill,.ai-heat-fill,.chart-level-fill,.repbar .rf,[class*='-fill']");
+    if(!fill)return null;
+    var pct=null,m=/width\s*:\s*([\d.]+)%/.exec(fill.getAttribute("style")||"");
+    if(m)pct=parseFloat(m[1]);
+    if(pct==null||isNaN(pct)){
+      var tr=fill.parentElement,fw=fill.getBoundingClientRect().width,
+          tw=tr?tr.getBoundingClientRect().width:0;
+      pct=tw>0?fw/tw*100:0;
+    }
+    var color=bgOf(fill)||"#123a7a";
+    if(fill.classList.contains("gold"))color="#d99a00";
+    if(fill.classList.contains("neg"))color="#b42318";
+    return{pct:Math.max(0,Math.min(100,pct)),color:color};
+  }
+  function starsOf(node,text){
+    var aria=node&&node.querySelector?node.querySelector("[aria-label*='stars']"):null;
+    var label=aria?aria.getAttribute("aria-label"):"";
+    var m=/(\d+(?:\.\d+)?)\s+out of\s+(\d+)\s+stars/.exec(label||"");
+    if(m)return{filled:Math.round(parseFloat(m[1])),total:parseInt(m[2],10)};
+    var filled=(String(text).match(/★/g)||[]).length,
+        empty=(String(text).match(/☆/g)||[]).length;
+    if(filled+empty>=5)return{filled:filled,total:filled+empty};
+    m=/(\d+(?:\.\d+)?)\s*\/\s*(10|5)(?:\s*stars?)?\b/.exec(String(text));
+    if(m&&/star|rating|\/10|\/5/i.test(String(text)))
+      return{filled:Math.round(parseFloat(m[1])),total:parseInt(m[2],10)};
+    return null;
+  }
+  function linesOf(node){
+    var clone=node.cloneNode(true);
+    clone.querySelectorAll("button,script,input,select,textarea,svg").forEach(function(n){n.remove()});
+    clone.querySelectorAll("details:not([open])").forEach(function(d){
+      Array.prototype.slice.call(d.children).forEach(function(ch){
+        if(ch.tagName!=="SUMMARY")ch.remove()})});
+    var html=clone.innerHTML.replace(/<br\s*\/?>/gi,"\n");
+    var tmp=document.createElement("div");tmp.innerHTML=html;
+    tmp.querySelectorAll("div,p,li,summary,tr").forEach(function(n){
+      n.insertAdjacentText("beforebegin","\n");n.insertAdjacentText("afterend","\n")});
+    return tmp.textContent.split("\n").map(clean).filter(Boolean);
+  }
+  function cellModel(cell){
+    var raw=cell.textContent||"";
+    var pill=cell.querySelector(".spec-label,.chart-reason-chip,[class*='badge'],[class*='pill']");
+    var lines=linesOf(cell);
+    var bar=barOf(cell);
+    if(bar&&lines.length===1&&/^(graph|%)$/i.test(lines[0]))lines=[];
+    return{lines:lines,stars:starsOf(cell,raw),bar:bar,
+      bold:!!cell.querySelector("b,strong"),
+      pillBg:pill?bgOf(pill):"",pillColor:pill?colorOf(pill):"",
+      cellBg:bgOf(cell)};
+  }
+  function tableModel(table){
+    var rows=[];
+    table.querySelectorAll("tr").forEach(function(tr){
+      var cells=Array.prototype.slice.call(tr.querySelectorAll("th,td"));
+      if(!cells.length)return;
+      rows.push({head:cells[0].tagName==="TH",cells:cells.map(cellModel),
+        widths:cells.map(function(c){return c.getBoundingClientRect().width||0}),
+        rowBg:bgOf(tr)});
+    });
+    return rows.length?{type:"table",rows:rows}:null;
+  }
+  function svgModel(svg){
+    var vb=(svg.getAttribute("viewBox")||"").split(/\s+/).map(Number);
+    var vw=vb.length===4&&vb[2]>0?vb[2]:(svg.getBoundingClientRect().width||300);
+    var vh=vb.length===4&&vb[3]>0?vb[3]:(svg.getBoundingClientRect().height||200);
+    var items=[];
+    svg.querySelectorAll("circle,rect,line,text,path").forEach(function(n){
+      var tag=n.tagName.toLowerCase();
+      if(tag==="circle")items.push({tag:tag,cx:+n.getAttribute("cx")||0,cy:+n.getAttribute("cy")||0,
+        r:+n.getAttribute("r")||0,stroke:n.getAttribute("stroke")||"#123a7a",
+        sw:+n.getAttribute("stroke-width")||2,fill:n.getAttribute("fill")||"none",
+        dash:n.getAttribute("stroke-dasharray")||"",off:parseFloat(n.getAttribute("stroke-dashoffset"))||0,
+        transform:n.getAttribute("transform")||""});
+      else if(tag==="rect")items.push({tag:tag,x:+n.getAttribute("x")||0,y:+n.getAttribute("y")||0,
+        w:+n.getAttribute("width")||0,h:+n.getAttribute("height")||0,
+        fill:n.getAttribute("fill")||"#4285f4",rx:+n.getAttribute("rx")||0});
+      else if(tag==="line")items.push({tag:tag,x1:+n.getAttribute("x1")||0,y1:+n.getAttribute("y1")||0,
+        x2:+n.getAttribute("x2")||0,y2:+n.getAttribute("y2")||0,
+        stroke:n.getAttribute("stroke")||"#e8eaed"});
+      else if(tag==="text")items.push({tag:tag,x:+n.getAttribute("x")||0,y:+n.getAttribute("y")||0,
+        text:n.textContent||"",size:+n.getAttribute("font-size")||12,
+        fill:n.getAttribute("fill")||"#202124",anchor:n.getAttribute("text-anchor")||"start"});
+    });
+    return items.length?{type:"svg",vw:vw,vh:vh,items:items}:null;
+  }
+  function barRowModel(node){
+    var bar=barOf(node),raw=node.textContent||"";
+    var kids=Array.prototype.slice.call(node.children);
+    var labelNode=kids[0],valueNode=kids.length>1?kids[kids.length-1]:null;
+    var labelLines=labelNode?linesOf(labelNode):[clean(raw)];
+    var value=valueNode?clean(valueNode.textContent):"";
+    if(value&&labelLines.join(" ")===value)value="";
+    var chips=[];
+    node.querySelectorAll(".chart-reason-chip").forEach(function(c){
+      chips.push({text:clean(c.textContent),bg:bgOf(c),color:colorOf(c)})});
+    return{type:"barrow",labelLines:labelLines,value:value,bar:bar,
+      stars:starsOf(node,raw),chips:chips,bg:bgOf(node)};
+  }
+  function isHiddenNode(n){
+    if(!n||n.nodeType!==1)return true;
+    if(n.classList&&n.classList.contains("hidden"))return true;
+    try{if(window.getComputedStyle(n).display==="none")return true}catch(e){}
+    return false;
+  }
+  function cardModel(card){
+    var title="",blocks=[];
+    function walk(node,isRoot){
+      Array.prototype.slice.call(node.children).forEach(function(ch){
+        if(isHiddenNode(ch))return;
+        var tag=ch.tagName;
+        if(tag==="BUTTON"||tag==="SCRIPT"||tag==="INPUT"||tag==="SELECT"||tag==="TEXTAREA")return;
+        if(ch.classList&&(ch.classList.contains("exact-share-row")||
+           ch.querySelector&&ch.children.length===1&&
+           ch.firstElementChild&&ch.firstElementChild.tagName==="BUTTON"&&
+           /share/i.test(ch.firstElementChild.getAttribute("aria-label")||"")))return;
+        if(!isRoot&&ch.classList&&ch.classList.contains("gf-card")){
+          blocks.push({type:"subcard",model:cardModel(ch)});return;
+        }
+        if(tag==="TABLE"){var tm=tableModel(ch);if(tm)blocks.push(tm);return}
+        if(tag==="svg"||tag==="SVG"){
+          var r=ch.getBoundingClientRect();
+          if(r.width>=90){var sm=svgModel(ch);if(sm)blocks.push(sm)}
+          return;
+        }
+        if(ch.classList&&ch.classList.contains("gf-donut")){
+          var svg=ch.querySelector("svg"),legend=[];
+          ch.querySelectorAll(".gf-leg").forEach(function(l){
+            var dot=l.querySelector(".gf-dot");
+            legend.push({text:clean(l.textContent),color:dot?bgOf(dot):"#123a7a"})});
+          blocks.push({type:"donut",svg:svg?svgModel(svg):null,legend:legend});return;
+        }
+        if(ch.classList&&(ch.classList.contains("repkpis")||ch.classList.contains("cs-live-kpis"))){
+          var kpis=[];
+          ch.querySelectorAll(".repkpi,.cs-live-kpi").forEach(function(k){
+            var b=k.querySelector("b"),s=k.querySelector("span");
+            kpis.push({value:b?clean(b.textContent):"",label:s?clean(s.textContent):"",
+              bg:bgOf(k),color:b?colorOf(b):"#123a7a"})});
+          if(kpis.length)blocks.push({type:"kpis",kpis:kpis});
+          return;
+        }
+        if(ch.classList&&(ch.classList.contains("gf-hbar")||ch.classList.contains("std-star-row")||
+           ch.classList.contains("ai-heat-row")||ch.classList.contains("chart-level-row")||
+           ch.classList.contains("repbar")||ch.classList.contains("perfbar"))){
+          blocks.push(barRowModel(ch));return;
+        }
+        if(ch.classList&&ch.classList.contains("chart-level-band")){
+          blocks.push({type:"band",text:clean(ch.textContent),bg:bgOf(ch)||"#123a7a"});return;
+        }
+        if(tag==="H2"||tag==="H3"||tag==="H4"){
+          var t=clean(ch.textContent);
+          if(!title&&isRoot)title=t;
+          else if(t&&t!==title)blocks.push({type:"heading",text:t});
+          return;
+        }
+        if(tag==="P"||tag==="LI"){
+          var pt=clean(ch.textContent);
+          if(pt)blocks.push({type:"note",text:pt});
+          return;
+        }
+        if(ch.children&&ch.children.length){walk(ch,false);return}
+        var lt=clean(ch.textContent);
+        if(lt&&lt!==title)blocks.push({type:"note",text:lt});
+      });
+    }
+    walk(card,true);
+    var out=[],last="";
+    blocks.forEach(function(b){
+      var sig=b.type==="note"?b.text:"";
+      if(sig&&sig===last)return;last=sig;out.push(b)});
+    return{title:title||"Staff Hub",blocks:out};
+  }
+
+  function drawBar(x,px,py,w,bar){
+    var h=20;x.fillStyle="#e6ecf2";rr(x,px,py,w,h,10);x.fill();
+    var fw=Math.max(bar.pct>0?14:0,w*bar.pct/100);
+    if(fw>0){x.fillStyle=bar.color;rr(x,px,py,fw,h,10);x.fill()}
+    return h;
+  }
+  function drawStar(x,cx,cy,r,filled){
+    x.beginPath();
+    for(var i=0;i<10;i++){var rad=i%2?r*0.45:r,ang=-Math.PI/2+i*Math.PI/5;
+      var px=cx+Math.cos(ang)*rad,py=cy+Math.sin(ang)*rad;
+      if(i===0)x.moveTo(px,py);else x.lineTo(px,py)}
+    x.closePath();
+    if(filled){x.fillStyle="#d99a00";x.fill()}
+    else{x.fillStyle="#eef1f4";x.fill();x.strokeStyle="#c3cedb";x.lineWidth=2;x.stroke()}
+  }
+  function drawStars(x,px,py,stars){
+    var r=16,gap=5;
+    for(var i=0;i<stars.total;i++)drawStar(x,px+r+i*(r*2+gap),py+r,r,i<stars.filled);
+    return stars.total*(r*2+gap);
+  }
+  function colWidths(rows,avail){
+    var n=Math.max.apply(null,rows.map(function(r){return r.cells.length}).concat([1]));
+    var head=rows.find(function(r){return r.head})||rows[0],weights=[];
+    for(var i=0;i<n;i++){
+      var label=head&&head.cells[i]?head.cells[i].lines.join(" "):"";
+      var w=head&&head.widths[i]>20?head.widths[i]:150;
+      if(/graph/i.test(label))w=Math.max(w,300);
+      if(/rating|score/i.test(label))w=Math.max(w,420);
+      if(/staff|name/i.test(label))w=Math.max(w,260);
+      if(/rank/i.test(label))w=Math.min(w,110);
+      if(/detail|reason|status/i.test(label))w=Math.max(w,300);
+      weights.push(w);
+    }
+    var total=weights.reduce(function(a,b){return a+b},0);
+    return weights.map(function(w){return avail*w/total});
+  }
+  function measureCell(x,cell,w){
+    var h=18;
+    if(cell.stars)h+=40;
+    cell.lines.forEach(function(line,idx){
+      x.font=(idx===0&&cell.bold?"bold 30px Arial":"29px Arial");
+      h+=wrap(x,line,w-28).length*37});
+    if(cell.bar)h+=32;
+    return Math.max(62,h);
+  }
+  function planBlock(x,b,avail){
+    if(b.type==="note"){x.font="29px Arial";
+      var ls=wrap(x,b.text,avail-8);return{b:b,lines:ls,h:ls.length*38+16}}
+    if(b.type==="heading")return{b:b,h:58};
+    if(b.type==="band"){x.font="bold 27px Arial";
+      var bl=wrap(x,b.text,avail-36);return{b:b,lines:bl,h:bl.length*36+26}}
+    if(b.type==="kpis"){
+      var perRow=Math.min(b.kpis.length,avail>1100?5:3);
+      return{b:b,perRow:perRow,h:Math.ceil(b.kpis.length/perRow)*128+8}}
+    if(b.type==="barrow"){
+      x.font="bold 30px Arial";
+      var ll=[];b.labelLines.forEach(function(l){ll=ll.concat(wrap(x,l,430))});
+      return{b:b,labelLines:ll,h:Math.max(74,ll.length*38+22+(b.chips.length?40:0))}}
+    if(b.type==="svg"){
+      var scale=Math.min(avail/b.vw,2.2);
+      if(b.vw<=220)scale=Math.min(avail*0.42/b.vw,2.4);
+      return{b:b,scale:scale,h:b.vh*scale+18}}
+    if(b.type==="donut")return{b:b,h:430};
+    if(b.type==="table"){
+      var widths=colWidths(b.rows,avail);
+      var rowHs=b.rows.map(function(r){
+        return Math.max.apply(null,r.cells.map(function(c,i){
+          return measureCell(x,c,widths[i]||180)}).concat([62]))});
+      return{b:b,widths:widths,rowHs:rowHs,
+        h:rowHs.reduce(function(a,v){return a+v},0)+12}}
+    if(b.type==="subcard"){
+      var inner=planCard(x,b.model,avail-44);
+      return{b:b,inner:inner,h:inner.h+30}}
+    return{b:b,h:40};
+  }
+  function planCard(x,model,avail){
+    var plan={model:model,avail:avail,blocks:[],h:82};
+    model.blocks.forEach(function(b){
+      var pb=planBlock(x,b,avail);plan.blocks.push(pb);plan.h+=pb.h});
+    return plan;
+  }
+  function paintSvg(x,model,px,py,scale){
+    model.items.forEach(function(it){
+      if(it.tag==="line"){x.strokeStyle=it.stroke;x.lineWidth=Math.max(1,scale);
+        x.beginPath();x.moveTo(px+it.x1*scale,py+it.y1*scale);
+        x.lineTo(px+it.x2*scale,py+it.y2*scale);x.stroke()}
+      else if(it.tag==="rect"){x.fillStyle=it.fill;
+        if(it.rx>0){rr(x,px+it.x*scale,py+it.y*scale,it.w*scale,it.h*scale,it.rx*scale);x.fill()}
+        else x.fillRect(px+it.x*scale,py+it.y*scale,it.w*scale,it.h*scale)}
+      else if(it.tag==="circle"){
+        x.beginPath();
+        var rot=/rotate\((-?[\d.]+)/.exec(it.transform||"");
+        var start=(rot?parseFloat(rot[1]):0)*Math.PI/180;
+        if(it.dash){
+          var parts=it.dash.split(/\s+/).map(Number);
+          var circ=2*Math.PI*it.r;
+          var len=parts[0]||0;
+          var a0=start-(it.off/circ)*2*Math.PI;
+          var a1=a0+(len/circ)*2*Math.PI;
+          x.arc(px+it.cx*scale,py+it.cy*scale,it.r*scale,a0,a1);
+          x.strokeStyle=it.stroke;x.lineWidth=it.sw*scale;x.stroke();
+        }else{
+          x.arc(px+it.cx*scale,py+it.cy*scale,it.r*scale,0,2*Math.PI);
+          if(it.fill&&it.fill!=="none"){x.fillStyle=it.fill;x.fill()}
+          x.strokeStyle=it.stroke;x.lineWidth=Math.max(1,it.sw*scale);x.stroke();
+        }
+      }
+      else if(it.tag==="text"){
+        x.fillStyle=it.fill;x.font=Math.max(20,it.size*scale)+"px Arial";
+        x.textAlign=it.anchor==="middle"?"center":it.anchor==="end"?"right":"left";
+        x.fillText(it.text,px+it.x*scale,py+it.y*scale);x.textAlign="left";
+      }
+    });
+  }
+  function paintBlock(x,pb,px,y,avail){
+    var b=pb.b;
+    if(b.type==="note"){
+      x.fillStyle="#475467";x.font="29px Arial";
+      pb.lines.forEach(function(line){y+=38;x.fillText(line,px,y)});return y+16;
+    }
+    if(b.type==="heading"){
+      x.fillStyle="#123a7a";x.font="bold 34px Arial";
+      x.fillText(trunc(x,b.text,avail),px,y+40);return y+58;
+    }
+    if(b.type==="band"){
+      x.fillStyle=b.bg;rr(x,px,y,avail,pb.h-8,10);x.fill();
+      x.fillStyle="#ffffff";x.font="bold 27px Arial";
+      var by=y+8;pb.lines.forEach(function(line){by+=36;x.fillText(line,px+18,by)});
+      return y+pb.h;
+    }
+    if(b.type==="kpis"){
+      var gap=14,kw=(avail-(pb.perRow-1)*gap)/pb.perRow;
+      b.kpis.forEach(function(k,i){
+        var kx=px+(i%pb.perRow)*(kw+gap),ky=y+Math.floor(i/pb.perRow)*128;
+        x.fillStyle=k.bg||"#f5f8fc";rr(x,kx,ky,kw,116,12);x.fill();
+        x.strokeStyle="#d9e1ea";x.lineWidth=1.5;rr(x,kx,ky,kw,116,12);x.stroke();
+        x.textAlign="center";x.fillStyle=k.color||"#123a7a";x.font="bold 38px Arial";
+        x.fillText(trunc(x,k.value,kw-20),kx+kw/2,ky+52);
+        x.fillStyle="#5d6d7e";x.font="bold 20px Arial";
+        wrap(x,k.label.toUpperCase(),kw-18).slice(0,2).forEach(function(line,li){
+          x.fillText(line,kx+kw/2,ky+84+li*24)});
+        x.textAlign="left";
+      });
+      return y+pb.h;
+    }
+    if(b.type==="barrow"){
+      if(b.bg){x.fillStyle=b.bg;rr(x,px-10,y+2,avail+20,pb.h-8,10);x.fill()}
+      x.fillStyle="#1c2733";x.font="bold 30px Arial";
+      var ly=y+8;pb.labelLines.forEach(function(line){ly+=38;
+        x.fillText(trunc(x,line,430),px,ly)});
+      if(b.chips.length){
+        var cx2=px,cy2=ly+10;x.font="bold 22px Arial";
+        b.chips.forEach(function(chip){
+          var cw=x.measureText(chip.text).width+26;
+          if(cx2+cw>px+440){cx2=px;cy2+=38}
+          x.fillStyle=chip.bg||"#eef1f4";rr(x,cx2,cy2,cw,34,8);x.fill();
+          x.fillStyle=chip.color||"#344054";x.fillText(chip.text,cx2+13,cy2+25);
+          cx2+=cw+8});
+      }
+      var bx=px+470,starW=b.stars?b.stars.total*37+18:0;
+      var valW=b.value?330:0;
+      var bw=Math.max(180,avail-470-starW-valW-24);
+      if(b.bar)drawBar(x,bx,y+24,bw,b.bar);
+      var vx=bx+bw+22;
+      if(b.stars)vx+=drawStars(x,vx,y+14,b.stars)+14;
+      if(b.value){x.fillStyle="#1c2733";x.font="29px Arial";
+        wrap(x,b.value,330).slice(0,2).forEach(function(line,li){
+          x.fillText(line,vx,y+42+li*36)})}
+      return y+pb.h;
+    }
+    if(b.type==="svg"){
+      var sw=b.vw*pb.scale;
+      paintSvg(x,b,px+Math.max(0,(avail-sw)/2),y+6,pb.scale);
+      return y+pb.h;
+    }
+    if(b.type==="donut"){
+      if(b.svg)paintSvg(x,b.svg,px+30,y+18,2.1);
+      var lx=px+470,ly2=y+44;
+      b.legend.forEach(function(item){
+        x.fillStyle=item.color;x.beginPath();
+        x.arc(lx+13,ly2-10,13,0,2*Math.PI);x.fill();
+        x.fillStyle="#1c2733";x.font="29px Arial";
+        wrap(x,item.text,avail-540).slice(0,2).forEach(function(line,li){
+          x.fillText(line,lx+42,ly2+li*36)});
+        ly2+=58;
+      });
+      return y+pb.h;
+    }
+    if(b.type==="table"){
+      b.rows.forEach(function(row,ri){
+        var rh=pb.rowHs[ri],cx=px;
+        if(row.head){x.fillStyle="#123a7a";x.fillRect(px,y,avail,rh);
+          x.fillStyle="#f2b705";x.fillRect(px,y+rh-5,avail,5)}
+        else if(row.rowBg){x.fillStyle=row.rowBg;x.fillRect(px,y,avail,rh)}
+        else if(ri%2===0){x.fillStyle="#f7f9fb";x.fillRect(px,y,avail,rh)}
+        x.strokeStyle="#e6ecf2";x.lineWidth=1;x.strokeRect(px,y,avail,rh);
+        row.cells.forEach(function(cell,ci){
+          var cw=pb.widths[ci]||180,cy=y+10;
+          if(cell.cellBg&&!row.head){x.fillStyle=cell.cellBg;
+            x.fillRect(cx,y,cw,rh)}
+          if(cell.stars&&!row.head){drawStars(x,cx+14,cy,cell.stars);cy+=40}
+          cell.lines.forEach(function(line,li){
+            x.font=row.head?"bold 28px Arial":
+              (li===0&&cell.bold?"bold 30px Arial":"29px Arial");
+            var wrapped=wrap(x,line,cw-28);
+            if(cell.pillBg&&!row.head&&li===0){
+              var pw=Math.min(cw-24,Math.max.apply(null,wrapped.map(function(wl){
+                return x.measureText(wl).width}))+30);
+              x.fillStyle=cell.pillBg;
+              rr(x,cx+12,cy+4,pw,wrapped.length*37+14,10);x.fill();
+              x.fillStyle=cell.pillColor||"#1c2733";
+            }else x.fillStyle=row.head?"#ffffff":(li===0?"#1c2733":"#475467");
+            wrapped.forEach(function(wl){cy+=37;x.fillText(wl,cx+14,cy-7)});
+          });
+          if(cell.bar&&!row.head)
+            drawBar(x,cx+14,(!cell.lines.length&&!cell.stars)?y+(rh-20)/2:
+              Math.min(y+rh-34,cy+8),Math.max(70,cw-28),cell.bar);
+          cx+=cw;
+        });
+        y+=rh;
+      });
+      return y+12;
+    }
+    if(b.type==="subcard"){
+      x.fillStyle="#ffffff";rr(x,px,y,avail,pb.h-12,12);x.fill();
+      x.strokeStyle="#dadce0";x.lineWidth=1.5;rr(x,px,y,avail,pb.h-12,12);x.stroke();
+      paintCard(x,pb.inner,px+22,y+8);
+      return y+pb.h;
+    }
+    return y+pb.h;
+  }
+  function paintCard(x,plan,px,y){
+    x.fillStyle="#101828";x.font="bold 37px Arial";
+    x.fillText(trunc(x,plan.model.title,plan.avail),px,y+42);
+    var cy=y+82;
+    plan.blocks.forEach(function(pb){cy=paintBlock(x,pb,px,cy,plan.avail)});
+    return cy;
+  }
+  function paintModels(models,title,subtitle){
+    var scratch=document.createElement("canvas").getContext("2d");
+    var avail=W-M*2,plans=models.map(function(m){return planCard(scratch,m,avail)});
+    var totalH=196+plans.reduce(function(a,p){return a+p.h+34},0)+76;
+    var scale=totalH>24000?24000/totalH:1;
+    var cv=document.createElement("canvas");
+    cv.width=Math.round(W*scale);cv.height=Math.round(totalH*scale);
+    var x=cv.getContext("2d");x.scale(scale,scale);
+    x.fillStyle="#f4f6f8";x.fillRect(0,0,W,totalH);
+    x.fillStyle="#123a7a";x.fillRect(0,0,W,150);
+    x.fillStyle="#c9a227";x.fillRect(0,150,W,7);
+    x.fillStyle="#ffffff";x.font="bold 46px Arial";x.textBaseline="alphabetic";
+    x.fillText(trunc(x,"Staff Hub — "+title,W-M*2),M,72);
+    x.font="31px Arial";x.fillStyle="#c3d4ea";
+    x.fillText(trunc(x,subtitle||"",W-M*2),M,120);
+    var y=196;
+    plans.forEach(function(plan){
+      x.fillStyle="#ffffff";rr(x,M-20,y-16,W-(M-20)*2,plan.h+24,14);x.fill();
+      x.strokeStyle="#d9e1ea";x.lineWidth=1.5;
+      rr(x,M-20,y-16,W-(M-20)*2,plan.h+24,14);x.stroke();
+      paintCard(x,plan,M,y);y+=plan.h+34;
+    });
+    x.fillStyle="#6b7885";x.font="25px Arial";
+    x.fillText("Staff Hub • Retail & Wholesale",M,totalH-30);
+    return cv;
+  }
+  function canvasBlob(cv,type,q){
+    return new Promise(function(res){cv.toBlob(res,type,q)})}
+  function pdfFromCanvas(cv){
+    var sliceH=Math.floor(cv.width*842/595),slices=[];
+    for(var yy=0;yy<cv.height;yy+=sliceH)slices.push(yy);
+    if(!slices.length)slices=[0];
+    var jobs=slices.map(function(top){
+      var h=Math.min(sliceH,cv.height-top);
+      var page=document.createElement("canvas");
+      page.width=cv.width;page.height=sliceH;
+      var x=page.getContext("2d");
+      x.fillStyle="#ffffff";x.fillRect(0,0,page.width,page.height);
+      x.drawImage(cv,0,top,cv.width,h,0,0,cv.width,h);
+      return canvasBlob(page,"image/jpeg",0.94).then(function(blob){
+        return blob.arrayBuffer().then(function(buf){
+          return{bytes:new Uint8Array(buf),w:page.width,h:page.height}})});
+    });
+    return Promise.all(jobs).then(function(imgs){
+      var enc=new TextEncoder(),parts=[],offsets=[],len=0;
+      function add(c){var b=typeof c==="string"?enc.encode(c):c;parts.push(b);len+=b.length}
+      function obj(n,chunks){offsets[n]=len;add(n+" 0 obj\n");chunks.forEach(add);add("\nendobj\n")}
+      add("%PDF-1.4\n");
+      var pageNums=imgs.map(function(_,i){return 3+i*3});
+      obj(1,["<< /Type /Catalog /Pages 2 0 R >>"]);
+      obj(2,["<< /Type /Pages /Kids ["+pageNums.map(function(n){return n+" 0 R"}).join(" ")+
+        "] /Count "+imgs.length+" >>"]);
+      imgs.forEach(function(img,i){
+        var pn=3+i*3,cn=pn+1,im=pn+2;
+        var content="q 595 0 0 842 0 0 cm /Im"+i+" Do Q";
+        obj(pn,["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "+
+          "/Resources << /XObject << /Im"+i+" "+im+" 0 R >> >> /Contents "+cn+" 0 R >>"]);
+        obj(cn,["<< /Length "+content.length+" >>\nstream\n"+content+"\nendstream"]);
+        offsets[im]=len;
+        add(im+" 0 obj\n<< /Type /XObject /Subtype /Image /Width "+img.w+
+          " /Height "+img.h+" /ColorSpace /DeviceRGB /BitsPerComponent 8 "+
+          "/Filter /DCTDecode /Length "+img.bytes.length+" >>\nstream\n");
+        add(img.bytes);add("\nendstream\nendobj\n");
+      });
+      var xref=len,count=3+imgs.length*3;
+      add("xref\n0 "+count+"\n0000000000 65535 f \n");
+      for(var n=1;n<count;n++)add(String(offsets[n]||0).padStart(10,"0")+" 00000 n \n");
+      add("trailer\n<< /Size "+count+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF");
+      return new Blob(parts,{type:"application/pdf"});
+    });
+  }
+  async function shareCanvasFile(cv,format,base,title,downloadOnly){
+    var blob,filename,mime;
+    if(format==="jpg"){blob=await canvasBlob(cv,"image/jpeg",0.95);
+      filename=base+".jpg";mime="image/jpeg"}
+    else{blob=await pdfFromCanvas(cv);filename=base+".pdf";mime="application/pdf"}
+    if(!blob)throw new Error("file failed");
+    if(!downloadOnly){
+      var file=null;
+      try{file=new File([blob],filename,{type:mime})}catch(e){}
+      if(file&&navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
+        try{await navigator.share({files:[file]});return}
+        catch(e){if(e&&e.name==="AbortError")return}
+      }
+    }
+    downloadBlob(blob,mime,filename);
+    if(typeof showToast==="function")showToast("✅ "+filename+" download cheythu");
+  }
+  function printCanvas(cv,title){
+    var url=cv.toDataURL("image/jpeg",0.95);
+    var w=window.open("","_blank");
+    if(!w){shareCanvasFile(cv,"pdf","staff-hub-print",title,true);return}
+    w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>"+
+      escH(title)+"</title><style>@page{size:A4;margin:10mm}body{margin:0}"+
+      "img{display:block;width:100%;height:auto}</style></head><body>"+
+      "<img src='"+url+"'><scr"+"ipt>window.onload=function(){"+
+      "setTimeout(function(){window.print()},300)}<\/scr"+"ipt></body></html>");
+    w.document.close();
+  }
+  function modelsFrom(cards){
+    return cards.filter(Boolean).map(cardModel)
+      .filter(function(m){return m.blocks.length||m.title});
+  }
+  function branchSub(period){
+    var b="";try{b=branchName()}catch(e){}
+    return [b,period].filter(Boolean).join("  •  ");
+  }
+
+  /* ---------- Performance share: exact dashboard ---------- */
+  var prevSharePerfFile=window.sharePerfFile;
+  function perfTitle(key){
+    if(key==="loyalty")return "Loyalty";
+    if(key==="behaviour")return "Behaviour";
+    if(key==="data")return "Performance Data";
+    if(key==="summary")return "Performance Summary";
+    try{var b=perfBoards().find(function(x){return "board:"+x.id===key});
+      if(b)return b.name}catch(e){}
+    return "Staff Performance";
+  }
+  function perfHeadingKey(text){
+    var t=clean(text);
+    if(!t||/^(Filter|Staff Performance|My Performance|Pending Approval|From date)/.test(t))return null;
+    if(/Performance Data/.test(t))return "data";
+    if(/Performance Summary/.test(t))return "summary";
+    if(/(^|\s)Loyalty(\s|\(|$)/.test(t))return "loyalty";
+    if(/(^|\s)Behaviour(\s|\(|$)/.test(t))return "behaviour";
+    var found=null;
+    try{perfBoards().slice().sort(function(a,b){
+      return String(b.name).length-String(a.name).length})
+      .forEach(function(b){if(!found&&b.name&&t.indexOf(b.name)>=0)found="board:"+b.id})}catch(e){}
+    return found;
+  }
+  function perfCards(key){
+    var view=el("view-performance");if(!view)return[];
+    var cards=[];
+    view.querySelectorAll(".card").forEach(function(card){
+      if(isHiddenNode(card))return;
+      var h=card.querySelector("h2,h3");
+      var k=h?perfHeadingKey(h.textContent):null;
+      if(k)cards.push({key:k,card:card});
+    });
+    if(key&&key!=="overall"){
+      var hit=cards.filter(function(c){return c.key===key});
+      if(hit.length)return[hit[0].card];
+      return[];
+    }
+    return cards.map(function(c){return c.card});
+  }
+  function perfPeriod(){
+    var ids=[["pubPerfFrom","pubPerfTo"],["perfFrom","perfTo"],["fromDate","toDate"]];
+    for(var i=0;i<ids.length;i++){
+      var f=el(ids[i][0]),t=el(ids[i][1]);
+      if(f&&t&&f.value&&t.value)return{from:f.value,to:t.value};
+    }
+    try{if(typeof perfF!=="undefined"&&perfF.from&&perfF.to)
+      return{from:perfF.from,to:perfF.to}}catch(e){}
+    try{var r=perfRange();if(r&&r.from&&r.to)return{from:r.from,to:r.to}}catch(e){}
+    var today="";try{today=dutyTodayKey()}catch(e){}
+    return{from:today,to:today};
+  }
+  window.sharePerfFile=async function(key,format){
+    try{if(typeof perfShareEnabled==="function"&&!perfShareEnabled()){
+      alert("Share button Admin Panel-il off aanu.");return}}catch(e){}
+    key=key||"overall";
+    if(format==="excel"&&prevSharePerfFile)return prevSharePerfFile(key,format);
+    closeModal();
+    try{
+      var cards=perfCards(key);
+      if(!cards.length)throw new Error("section not found");
+      var models=modelsFrom(cards);
+      var p=perfPeriod();
+      var period=p.from&&p.to?fmtDutyDateKey(p.from)+" – "+fmtDutyDateKey(p.to):"";
+      var cv=paintModels(models,perfTitle(key),branchSub(period));
+      var base="staff-hub-performance-"+
+        perfTitle(key).replace(/[^A-Za-z0-9]+/g,"-").replace(/^-+|-+$/g,"")+
+        "-"+p.from+"_to_"+p.to;
+      await shareCanvasFile(cv,format,base,"Staff Hub — "+perfTitle(key),false);
+    }catch(e){
+      if(prevSharePerfFile)return prevSharePerfFile(key,format);
+      alert("File undakkan pattiyilla.");
+    }
+  };
+
+  /* ---------- Reports share/print: exact dashboard ---------- */
+  function reportCards(){
+    var cards=[];
+    var chart=el("reportChart");
+    if(chart){
+      var rep=chart.querySelector(".repchart");
+      if(rep){
+        var clone=rep.cloneNode(true);
+        clone.querySelectorAll(".gf-wrap,.gf-card").forEach(function(n){n.remove()});
+        var holder=document.createElement("div");holder.appendChild(clone);
+        cards.push(clone);
+        rep.querySelectorAll(":scope > .gf-wrap > .gf-card, :scope > .gf-card")
+          .forEach(function(c){if(!isHiddenNode(c))cards.push(c)});
+      }
+    }
+    ["reportTimeTables","reportCashTables","reportScheduleTables","reportPerfTables"]
+      .forEach(function(id){
+        var wrap=el(id);
+        if(!wrap||isHiddenNode(wrap))return;
+        var heads=wrap.querySelectorAll("h3");
+        var tables=wrap.querySelectorAll("table");
+        tables.forEach(function(table,i){
+          if(!clean(table.textContent))return;
+          var card=document.createElement("div");card.className="card";
+          var h=document.createElement("h3");
+          h.textContent=heads[i]?clean(heads[i].textContent):"Report";
+          card.appendChild(h);card.appendChild(table.cloneNode(true));
+          cards.push(card);
+        });
+      });
+    return cards;
+  }
+  function reportPeriod(){
+    try{var r=reportRange();return{from:r.fromKey,to:r.toKey}}catch(e){}
+    var f=el("rFrom"),t=el("rTo");
+    return{from:f?f.value:"",to:t?t.value:""};
+  }
+  function reportCanvas(){
+    if(typeof renderReport==="function")renderReport();
+    var cards=reportCards();
+    if(!cards.length)throw new Error("report not ready");
+    var p=reportPeriod();
+    var period=p.from&&p.to?fmtDutyDateKey(p.from)+" – "+fmtDutyDateKey(p.to):"";
+    var title="Reports";
+    try{title=reportCategoryLabel()+" Report"}catch(e){}
+    return{cv:paintModels(modelsFrom(cards),title,branchSub(period)),
+      title:title,period:p};
+  }
+  function reportBase(){
+    var p=reportPeriod(),cat="report";
+    try{cat=reportCategoryLabel()}catch(e){}
+    return "staff-hub-report-"+cat.replace(/[^A-Za-z0-9]+/g,"-")+
+      "-"+p.from+"_to_"+p.to;
+  }
+  window.shareReportExact=async function(format){
+    if(!requireReports())return;
+    try{var r=reportCanvas();
+      await shareCanvasFile(r.cv,format,reportBase(),"Staff Hub — "+r.title,false)}
+    catch(e){alert("Report file undakkan pattiyilla.")}
+  };
+  window.printReport=function(){
+    if(!requireReports())return;
+    try{var r=reportCanvas();printCanvas(r.cv,"Staff Hub — "+r.title)}
+    catch(e){alert("Report print ready aayilla.")}
+  };
+  window.downloadPDF=async function(){
+    if(!requireReports())return;
+    try{var r=reportCanvas();
+      await shareCanvasFile(r.cv,"pdf",reportBase(),"Staff Hub — "+r.title,true)}
+    catch(e){alert("PDF undakkan pattiyilla.")}
+  };
+  window.downloadReportChartJPG=async function(){
+    if(!requireReports())return;
+    try{var r=reportCanvas();
+      await shareCanvasFile(r.cv,"jpg",reportBase(),"Staff Hub — "+r.title,true)}
+    catch(e){alert("JPG undakkan pattiyilla.")}
+  };
+  window.shareReportChart=function(){return window.shareReportExact("jpg")};
+
+  /* ---------- Attendance / Live Chart share ---------- */
+  window.shareAttendanceExact=async function(format){
+    var card=el("csLiveChartCard")||el("homeSummary");
+    if(!card){alert("Attendance chart ready aayilla.");return}
+    try{
+      var dk=dutyTodayKey();
+      var models=modelsFrom([card]);
+      var cv=paintModels(models,"Attendance — Live Chart",
+        branchSub(fmtDutyDateKey(dk)));
+      var base="staff-hub-attendance-live-"+dk;
+      if(format==="print")printCanvas(cv,"Staff Hub — Attendance Live Chart");
+      else await shareCanvasFile(cv,format,base,
+        "Staff Hub — Attendance Live Chart",false);
+    }catch(e){alert("Attendance file undakkan pattiyilla.")}
+  };
+  window.attendanceShareMenu=function(){
+    openModal('<h2>Share — Attendance Live Chart</h2>'+
+      '<p class="note" style="margin-top:6px">Dashboard-il kaanunna athe chart file aayi share cheyyum:</p>'+
+      '<div class="perf-share-formats">'+
+      '<button type="button" onclick="closeModal();shareAttendanceExact(\'pdf\')">PDF<small>file</small></button>'+
+      '<button type="button" onclick="closeModal();shareAttendanceExact(\'jpg\')">JPG<small>image</small></button>'+
+      '<button type="button" onclick="closeModal();shareAttendanceExact(\'print\')">Print<small>same chart</small></button>'+
+      '</div><div class="row" style="margin-top:14px;justify-content:flex-end">'+
+      '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+  };
+
+  /* ================= Customer Service: 3 options only ================= */
+  function liveData(){
+    var dk=dutyTodayKey(),dateObj=new Date(dk+"T12:00:00");
+    var col=((dateObj.getDay()+6)%7)+2,grid=null;
+    try{var disp=scheduleDisplayGridForDate(dateObj);grid=disp?disp.grid:null}catch(e){}
+    var dutyIds={};
+    try{dutyStaffList(dk).forEach(function(s){dutyIds[s.id]=true})}catch(e){}
+    var staff=[];
+    try{staff=activeStaff().filter(function(s){return inCurrentBranch(s)})}catch(e){}
+    var rows=staff.map(function(st){
+      var cell="",status=null;
+      if(grid){try{var row=scheduleRowForStaff(grid,st);
+        if(row)cell=String(row[col]==null?"":row[col])}catch(e){}}
+      var mark=null;try{mark=dutyStatusMarkFor(st.id,dk)}catch(e){}
+      if(mark&&mark.status){
+        var label=dutyStatusLabel(mark.status);
+        status={key:label==="Duty"?"duty":label==="Week Off"?"off":
+          label==="Pending Off"?"pending":label==="Sick Leave"?"sick":
+          label==="Absent"?"absent":"extra",label:label,
+          note:mark.note||mark.reason||""};
+      }else if(cell){
+        var sk="duty";try{sk=schedStatus(cell)}catch(e){}
+        status={key:sk==="annual"||sk==="vacation"?"extra":sk,
+          label:sk==="duty"?"Duty":sk==="off"?"Week Off":
+            sk==="pending"?"Pending Off":sk==="vacation"?"Vacation":
+            sk==="annual"?"Annual Leave":/absent/i.test(cell)?"Absent":"Sick Leave",
+          note:""};
+      }else status=dutyIds[st.id]?{key:"duty",label:"Duty",note:""}:
+        {key:"off",label:"Week Off",note:""};
+      var acts={};
+      activityTypes().forEach(function(a){
+        var sessions=[];
+        try{sessions=movementSessionsFor(st.id,a.id,dk,dk)}catch(e){}
+        var total=sessions.reduce(function(sum,m){
+          var end=m.inAt?new Date(m.inAt):new Date();
+          return sum+Math.max(0,(end-new Date(m.outAt))/60000)},0);
+        var allow=0;try{allow=allowanceForType(st.id,a.id,dk)}catch(e){}
+        acts[a.id]={sessions:sessions,
+          open:sessions.filter(function(m){return !m.inAt})[0]||null,
+          done:sessions.filter(function(m){return m.inAt}),
+          total:total,allow:allow,over:total>allow,
+          extra:Math.max(0,total-allow)};
+      });
+      return{staff:st,section:sectionOf(st).name,status:status,acts:acts};
+    });
+    rows.sort(function(a,b){
+      return String(a.section).localeCompare(String(b.section))||
+        String(a.staff.name).localeCompare(String(b.staff.name))});
+    return{dk:dk,dateObj:dateObj,rows:rows};
+  }
+  function backBy(row,actId,open){
+    var x=row.acts[actId];if(!x)return"—";
+    var usedBefore=x.total-Math.max(0,(new Date()-new Date(open.outAt))/60000);
+    var remain=Math.max(0,x.allow-usedBefore);
+    return fmtTime(new Date(new Date(open.outAt).getTime()+remain*60000).toISOString());
+  }
+  function liveChartHtml(){
+    var d=liveData(),rows=d.rows;
+    var sc={duty:0,off:0,pending:0,sick:0,absent:0,extra:0};
+    rows.forEach(function(r){sc[r.status.key]=(sc[r.status.key]||0)+1});
+    var acts=activityTypes();
+    var kpis='<div class="cs-live-kpi good"><b>'+sc.duty+'</b><span>On Duty</span></div>'+
+      '<div class="cs-live-kpi"><b>'+rows.length+'</b><span>Total Staff</span></div>'+
+      '<div class="cs-live-kpi'+(sc.sick?" bad":"")+'"><b>'+sc.sick+'</b><span>Sick Leave</span></div>'+
+      '<div class="cs-live-kpi'+(sc.absent?" bad":"")+'"><b>'+sc.absent+'</b><span>Absent</span></div>'+
+      '<div class="cs-live-kpi"><b>'+sc.off+'</b><span>Week Off</span></div>'+
+      '<div class="cs-live-kpi"><b>'+sc.pending+'</b><span>Pending Off</span></div>'+
+      '<div class="cs-live-kpi"><b>'+sc.extra+'</b><span>Annual / Vacation</span></div>';
+    acts.forEach(function(a){
+      var on=rows.filter(function(r){return r.acts[a.id]&&r.acts[a.id].open}).length;
+      var done=rows.filter(function(r){return r.acts[a.id]&&r.acts[a.id].done.length}).length;
+      kpis+='<div class="cs-live-kpi"><b>'+on+'</b><span>On '+esc(a.name)+'</span></div>'+
+        '<div class="cs-live-kpi good"><b>'+done+'</b><span>'+esc(a.name)+' Complete</span></div>';
+    });
+    var overRows=[];
+    rows.forEach(function(r){acts.forEach(function(a){
+      var x=r.acts[a.id];
+      if(x&&x.over)overRows.push({r:r,a:a,x:x})})});
+    kpis+='<div class="cs-live-kpi'+(overRows.length?" bad":" good")+'"><b>'+
+      overRows.length+'</b><span>Over Limit</span></div>';
+
+    var sections={},order=[];
+    rows.forEach(function(r){
+      if(!sections[r.section]){sections[r.section]=[];order.push(r.section)}
+      sections[r.section].push(r)});
+    var sectionHtml=order.map(function(sec){
+      var list=sections[sec];
+      var duty=list.filter(function(r){return r.status.key==="duty"}).length;
+      return '<h3>'+esc(sec)+' — '+duty+' on duty ('+list.length+' staff)</h3>'+
+        '<div class="tblwrap"><table><tr><th>Name</th><th>Status</th>'+
+        acts.map(function(a){return '<th>'+esc(a.name)+'</th>'}).join("")+'</tr>'+
+        list.map(function(r){
+          return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td>'+
+            esc(r.status.label)+(r.status.note?" — "+esc(r.status.note):"")+'</td>'+
+            acts.map(function(a){
+              var x=r.acts[a.id];
+              if(!x||!x.sessions.length)return '<td>—</td>';
+              if(x.open)return '<td>Out '+esc(fmtTime(x.open.outAt))+
+                ' • Back by '+esc(backBy(r,a.id,x.open))+
+                (x.over?' • 🔴 Over +'+esc(fmtDur(x.extra)):"")+'</td>';
+              return '<td>✅ Complete • '+esc(fmtDur(x.total))+
+                (x.over?' • 🔴 Over +'+esc(fmtDur(x.extra)):"")+'</td>';
+            }).join("")+'</tr>';
+        }).join("")+'</table></div>';
+    }).join("");
+
+    var todayActions=[];
+    rows.forEach(function(r){acts.forEach(function(a){
+      (r.acts[a.id]?r.acts[a.id].sessions:[]).forEach(function(m){
+        todayActions.push({r:r,a:a,m:m})})})});
+    todayActions.sort(function(x,y){
+      return new Date(y.m.outAt)-new Date(x.m.outAt)});
+    var actionsHtml=todayActions.length?
+      '<div class="tblwrap"><table><tr><th>Staff</th><th>Section</th><th>Action</th><th>Out</th><th>In (Came Back)</th><th>Total</th></tr>'+
+      todayActions.map(function(x){
+        var end=x.m.inAt?new Date(x.m.inAt):new Date();
+        var dur=Math.max(0,(end-new Date(x.m.outAt))/60000);
+        return '<tr><td><b>'+esc(x.r.staff.name)+'</b></td><td>'+esc(x.r.section)+
+          '</td><td>'+esc(x.a.name)+'</td><td>'+esc(fmtTime(x.m.outAt))+'</td><td>'+
+          (x.m.inAt?esc(fmtTime(x.m.inAt)):"Still out")+'</td><td>'+esc(fmtDur(dur))+
+          '</td></tr>'}).join("")+'</table></div>'
+      :'<p class="note">No Break / Prayer / Other / Washroom action noted today yet.</p>';
+    var overHtml=overRows.length?
+      '<div class="tblwrap"><table><tr><th>Staff</th><th>Activity</th><th>Total</th><th>Limit</th><th>Extra</th></tr>'+
+      overRows.map(function(x){
+        return '<tr><td><b>'+esc(x.r.staff.name)+'</b></td><td>'+esc(x.a.name)+
+          '</td><td>'+esc(fmtDur(x.x.total))+'</td><td>'+esc(fmtDur(x.x.allow))+
+          '</td><td>🔴 +'+esc(fmtDur(x.x.extra))+'</td></tr>'}).join("")+
+      '</table></div>'
+      :'<p class="note">✅ Nobody over limit today.</p>';
+
+    return '<div class="card homecard" id="csLiveChartCard">'+
+      '<div class="exact-share-row">'+
+      '<button type="button" class="btn ghost sm" onclick="attendanceShareMenu()">Share / Print</button></div>'+
+      '<h2>📊 Live Chart — Today</h2>'+
+      '<p class="note"><b>'+esc(fmtDutyDateKey(d.dk))+'</b> • '+esc(branchName())+
+      ' • Live update: duty, break, prayer, washroom, sick, absent ellaam ivide kaanam.</p>'+
+      '<div class="cs-live-kpis">'+kpis+'</div>'+
+      '<h3>🔴 Over Limit</h3>'+overHtml+
+      '<h3>⏰ Today Actions — Break / Prayer / Other / Washroom</h3>'+actionsHtml+
+      sectionHtml+'</div>';
+  }
+  function csHomeHtml(){
+    return '<div class="card homecard"><h2>🏠 Home</h2>'+
+      '<p class="note">Customer Service — 3 options mathram:</p>'+
+      '<div class="cs-home-grid">'+
+      '<button type="button" class="cs-home-opt" onclick="csGoLive()">'+
+      '<b>1. 📊 Live Chart</b><span>Today duty, break, prayer, washroom, '+
+      'sick, absent, total duty staff — live chart.</span></button>'+
+      '<button type="button" class="cs-home-opt" onclick="showSection(\'time\')">'+
+      '<b>2. ⏰ Time Management</b><span>Break / Prayer / Other / Washroom '+
+      'note cheyyanulla duty interface.</span></button>'+
+      '<button type="button" class="cs-home-opt" onclick="showTab(\'reports\')">'+
+      '<b>3. 📊 Reports</b><span>Performance / attendance report print, '+
+      'PDF, JPG share cheyyan.</span></button>'+
+      '</div></div>'+liveChartHtml();
+  }
+  window.csGoLive=function(){
+    showSection("home");
+    setTimeout(function(){
+      var c=el("csLiveChartCard");
+      if(c)c.scrollIntoView({behavior:"smooth",block:"start"});
+    },80);
+  };
+  var prevRenderHome=renderHome;
+  renderHome=function(){
+    if(isCS()&&state){
+      var home=el("homeSummary");
+      if(home)home.innerHTML=csHomeHtml();
+      return;
+    }
+    prevRenderHome();
+  };
+  window.renderHome=renderHome;
+
+  function setBtn(btn,html,onclick){
+    if(!btn)return;
+    if(btn.innerHTML!==html)btn.innerHTML=html;
+    if(btn.getAttribute("onclick")!==onclick)btn.setAttribute("onclick",onclick);
+    if(btn.style.display!=="")btn.style.display="";
+    btn.classList.remove("hidden");
+  }
+  function syncCS(){
+    var cs=isCS();
+    document.body.classList.toggle("csmode2",cs);
+    if(!cs)return;
+    /* Bottom bar: Home | Live Chart | Time | Reports */
+    document.querySelectorAll(".v2bottom [data-v2nav]").forEach(function(b){
+      var n=b.getAttribute("data-v2nav");
+      if(n==="home")setBtn(b,'<svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v10H3z"/></svg>Home',"v2Go('home')");
+      else if(n==="time")setBtn(b,'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Time',"v2Go('time')");
+      else if(n==="schedule")setBtn(b,'<svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Live Chart',"csGoLive()");
+      else if(n==="performance")setBtn(b,'<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>Reports',"v2Tab('reports')");
+      else if(n==="more")b.style.display="none";
+    });
+    /* Desktop side menu: Home | Live Chart | Time | Reports | Install */
+    document.querySelectorAll(".v2side [data-v2nav]").forEach(function(b){
+      var n=b.getAttribute("data-v2nav");
+      if(n==="home")setBtn(b,"Home","v2Go('home')");
+      else if(n==="time")setBtn(b,"Time Management","v2Go('time')");
+    });
+    var side=document.querySelector(".v2side");
+    if(side&&!el("csSideLive")){
+      var live=document.createElement("button");live.id="csSideLive";
+      live.textContent="Live Chart";live.setAttribute("onclick","csGoLive()");
+      var rep=document.createElement("button");rep.id="csSideReports";
+      rep.textContent="Reports";rep.setAttribute("onclick","v2Tab('reports')");
+      var timeBtn=side.querySelector('[data-v2nav="time"]');
+      if(timeBtn){side.insertBefore(live,timeBtn);
+        timeBtn.parentNode.insertBefore(rep,timeBtn.nextSibling)}
+      else{side.appendChild(live);side.appendChild(rep)}
+    }
+    ["csSideLive","csSideReports"].forEach(function(id){
+      var b=el(id);if(b)b.style.display=""});
+    /* Old section/menu/bottom navs */
+    setBtn(el("sec-home"),"🏠 Home","showSection('home')");
+    setBtn(el("sec-time"),"⏰ Time Management","showSection('time')");
+    setBtn(el("bnav-home"),'<span class="bic">🏠</span>Home',"bnavGo('home')");
+    setBtn(el("bnav-time"),'<span class="bic">⏰</span>Time',"bnavGo('time')");
+    setBtn(el("bnav-schedule"),'<span class="bic">📊</span>Live Chart',"csGoLive()");
+    setBtn(el("bnav-performance"),'<span class="bic">📄</span>Reports',"showTab('reports')");
+    setBtn(el("menu-home"),'Home <span class="dot"></span><span class="arrow">↗</span>',"menuGo('home')");
+    setBtn(el("menu-time"),'Time Management <span class="dot"></span><span class="arrow">↗</span>',"menuGo('time')");
+    var mr=el("menusub-reports");
+    if(mr){mr.classList.remove("hidden");mr.style.display=""}
+    var tr=el("tab-reports");
+    if(tr){tr.classList.remove("hidden");tr.style.display=""}
+    /* More sheet: Install mathram */
+    var sheet=document.querySelector("#v2more .v2sheet");
+    if(sheet)sheet.querySelectorAll("button.item").forEach(function(b){
+      var oc=b.getAttribute("onclick")||"";
+      b.style.display=oc.indexOf("installApp")>=0?"":"none";
+    });
+    /* Reports actions: Print / PDF / JPG / Share mathram */
+    var ra=el("reportActions");
+    if(ra){
+      ra.classList.remove("hidden");
+      if(!el("reportSharePdfBtn")){
+        var sp=document.createElement("button");
+        sp.className="btn sm";sp.id="reportSharePdfBtn";sp.textContent="📤 Share PDF";
+        sp.setAttribute("onclick","shareReportExact('pdf')");
+        ra.appendChild(sp);
+        var sj=document.createElement("button");
+        sj.className="btn amber sm";sj.id="reportShareJpgBtn";sj.textContent="📤 Share JPG";
+        sj.setAttribute("onclick","shareReportExact('jpg')");
+        ra.appendChild(sj);
+      }
+      ra.querySelectorAll("button,select").forEach(function(b){
+        var t=b.textContent||"",oc=b.getAttribute("onclick")||"";
+        var keep=/printReport|shareReportExact|downloadPDF|downloadReportChartJPG|shareReportChart/.test(oc);
+        b.style.display=keep?"":"none";
+      });
+    }
+    var title=el("v2title");
+    if(title&&typeof currentSection!=="undefined"&&currentSection==="home")
+      title.textContent="Home";
+  }
+  function syncReportShareButtons(){
+    var ra=el("reportActions");
+    if(!ra||!canReports())return;
+    if(!el("reportSharePdfBtn")){
+      var sp=document.createElement("button");
+      sp.className="btn sm";sp.id="reportSharePdfBtn";sp.textContent="📤 Share PDF";
+      sp.setAttribute("onclick","shareReportExact('pdf')");ra.appendChild(sp);
+      var sj=document.createElement("button");
+      sj.className="btn amber sm";sj.id="reportShareJpgBtn";sj.textContent="📤 Share JPG";
+      sj.setAttribute("onclick","shareReportExact('jpg')");ra.appendChild(sj);
+    }
+  }
+  function syncAll(){syncCS();if(!isCS())syncReportShareButtons()}
+
+  /* Guards: CS cash/schedule/performance/admin open cheyyilla. */
+  var prevShowSection=showSection;
+  showSection=function(sec){
+    if(isCS()&&["cash","schedule","performance"].indexOf(sec)>=0)sec="home";
+    prevShowSection(sec);syncAll();
+  };
+  window.showSection=showSection;
+  var prevShowTab=showTab;
+  showTab=function(t){
+    if(isCS()&&t==="admin")t="dashboard";
+    prevShowTab(t);syncAll();
+  };
+  window.showTab=showTab;
+  var prevV2Go=window.v2Go;
+  if(prevV2Go)window.v2Go=function(sec){
+    if(isCS()&&["cash","schedule","performance"].indexOf(sec)>=0)sec="home";
+    prevV2Go(sec);syncAll();
+  };
+  var prevV2Tab=window.v2Tab;
+  if(prevV2Tab)window.v2Tab=function(t){
+    if(isCS()&&t==="admin")t="dashboard";
+    prevV2Tab(t);syncAll();
+  };
+  ["downloadExcel","downloadWord","downloadCSV","shareWhatsApp",
+   "downloadPerformanceReport"].forEach(function(name){
+    var prev=window[name];
+    if(typeof prev!=="function")return;
+    window[name]=function(){
+      if(isCS()){alert("Customer Service login-il Reports print / PDF / JPG share mathram aanu.");return}
+      return prev.apply(this,arguments);
+    };
+  });
+
+  var prevRenderAll=renderAll;
+  renderAll=function(){prevRenderAll();syncAll()};
+  window.renderAll=renderAll;
+  var prevUpdateAuthUI=updateAuthUI;
+  updateAuthUI=function(){prevUpdateAuthUI();syncAll()};
+  window.updateAuthUI=updateAuthUI;
+  var prevRenderMenu=renderMenu;
+  renderMenu=function(){prevRenderMenu();syncAll()};
+  window.renderMenu=renderMenu;
+  var prevRenderReport=renderReport;
+  renderReport=function(){prevRenderReport();syncAll()};
+  window.renderReport=renderReport;
+  if(typeof window.applyPublicNav==="function"){
+    var prevApplyPublicNav=window.applyPublicNav;
+    window.applyPublicNav=function(){prevApplyPublicNav();syncAll()};
+  }
+  /* CS login kazhinjal Home (3 options) thanne first screen. */
+  var prevDoLogin=doLogin;
+  doLogin=async function(){
+    var r=await prevDoLogin();
+    if(isCS())showSection("home");
+    syncAll();
+    return r;
+  };
+  window.doLogin=doLogin;
+
+  syncAll();
+  setInterval(function(){
+    syncAll();
+    /* Live Chart auto-refresh (home visible aanel mathram). */
+    if(isCS()&&typeof currentSection!=="undefined"&&currentSection==="home"){
+      var card=el("csLiveChartCard");
+      if(card&&state){
+        var tmp=document.createElement("div");tmp.innerHTML=liveChartHtml();
+        var fresh=tmp.firstChild;
+        if(fresh&&card.innerHTML!==fresh.innerHTML)card.innerHTML=fresh.innerHTML;
+      }
+    }
+  },15000);
+  setInterval(syncAll,700);
+})();
+</script>
 </body>
 </html>
