@@ -8359,7 +8359,7 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
        Details thazhe Morning / Evening chip card-il clear aayi
        kanikkum — duplicate buttons confusion venda. */
     var countCards=order.map(function(k,i){var g=groups[k];
-      return '<div class="spec-count home-sec-card"><div class="home-sec-title"><button type="button" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+i+')">'+esc(g.label)+' — '+g.onDuty+"/"+g.total+' on duty • Total '+g.total+'</button></div></div>';
+      return '<button type="button" class="spec-count home-sec-card" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+i+')"><span class="dash-kpi-label">'+esc(g.label)+'</span><b>'+g.onDuty+'<small> / '+g.total+'</small></b><span>available today</span></button>';
     }).join("");
 
     var sc={duty:0,off:0,pending:0,sick:0,absent:0,extra:0};
@@ -8478,9 +8478,9 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       var segDutyTotal=inSeg.length;
       var pendingDuty=seg==="M"?inSeg.filter(function(r){
         return !shiftMarkOf(r)}).length:0;
-      var head=(seg==="M"?"🌅 Morning (M)":"🌙 Evening (E)")+" — "+
-        segDutyTotal+" on duty"+
-        (pendingDuty?' <small>• M/E set cheyyathavar '+pendingDuty+"</small>":"");
+      var head='<span>'+(seg==="M"?"Morning Shift":"Evening Shift")+"</span>"+
+        '<span class="dash-seg-count"><b>'+segDutyTotal+"</b> on duty"+
+        (pendingDuty?' <small>• shift not set: '+pendingDuty+"</small>":"")+"</span>";
       var body="";
       order.forEach(function(k){
         var g=groups[k],dutyRows=inSeg.filter(function(r){return r.canon.key===k});
@@ -8498,16 +8498,17 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
               return staffDisplayName(a.staff).localeCompare(staffDisplayName(b.staff))});
           return {label:bg.label,list:list};
         }).filter(function(bg){return bg.list.length});
-        body+='<div class="dash-sec">'+
-          '<div class="dash-sec-head"><button type="button" class="home-who-btn" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+secIdx+')">'+esc(g.label)+"</button>"+
-          '<span>'+dutyRows.length+"/"+g.total+" on duty • Total "+g.total+"</span></div>"+
-          breakGroups.map(function(bg){
+        var secBody=breakGroups.map(function(bg){
             var gl=bg.label+" — "+bg.list.length;
             return '<div class="dash-break-group">'+esc(gl)+"</div>"+
               '<div class="home-chips">'+
               bg.list.map(function(r){return staffChip(r,gl)}).join("")+"</div>";
-          }).join("")+
-          "</div>";
+          }).join("");
+        var secHead='<span class="dash-sec-name">'+esc(g.label)+"</span>"+
+          '<span>'+dutyRows.length+" of "+g.total+" available</span>";
+        body+=dutyRows.length>10?
+          '<details class="dash-sec dash-sec-collapsible" open><summary class="dash-sec-head">'+secHead+"</summary>"+secBody+"</details>":
+          '<div class="dash-sec"><div class="dash-sec-head">'+secHead+"</div>"+secBody+"</div>";
       });
       if(!body)body='<p class="empty dash-empty">'+
         (seg==="M"?"Morning (M) duty staff illa.":"Evening (E) duty staff illa.")+"</p>";
@@ -8534,16 +8535,33 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
         return '<tr data-name="'+esc(staffDisplayName(r.staff))+
           '" data-badge="'+esc(sh)+'" data-kind="'+esc(n.kind)+
           '" data-group="" data-notes="'+esc(n.texts.join("  •  "))+'">'+
-          "<td><b>"+esc(staffDisplayName(r.staff))+"</b> "+badge+"</td>"+
+          "<td><b>"+esc(staffDisplayName(r.staff))+"</b></td>"+
           "<td>"+esc(r.canon.label)+"</td>"+
-          "<td>"+n.html+"</td></tr>";
+          '<td><span class="not-duty-badge '+esc(r.status.key)+'">'+esc(r.status.label)+"</span></td></tr>";
       }).join("");
       return '<div class="shift-segment off-overall">'+
-        '<div class="shift-seg-head">🚫 Today — Not on duty — '+off.length+" staff</div>"+
+        '<div class="shift-seg-head"><span>TODAY – NOT ON DUTY</span>'+
+        '<span class="dash-seg-count"><b>'+off.length+"</b> staff</span></div>"+
         '<div class="dash-sec"><div class="tblwrap"><table class="not-duty-table">'+
-        "<thead><tr><th>Staff</th><th>Section</th><th>Status</th></tr></thead>"+
+        "<thead><tr><th>Staff Name</th><th>Department</th><th>Status</th></tr></thead>"+
         "<tbody>"+trs+"</tbody></table></div></div></div>";
     }
+    /* DASH_PRO_V4 summary: manager answers at a glance, actual data only */
+    var dutyRowsAll=rows.filter(function(r){return r.status.key==="duty"});
+    var dashSummary='<div class="dash-summary" aria-label="Today summary">'+
+      [["Working today",dutyRowsAll.length+" / "+rows.length],
+       ["Morning shift",dutyRowsAll.filter(function(r){return inSegment(r,"M")}).length],
+       ["Evening shift",dutyRowsAll.filter(function(r){return inSegment(r,"E")}).length],
+       ["Not on duty",rows.length-dutyRowsAll.length]
+      ].map(function(x){return '<div class="dash-summary-item"><span>'+x[0]+'</span><b>'+x[1]+"</b></div>"}).join("")+
+      '<div class="dash-summary-note">Break pending <b>'+
+        dutyRowsAll.filter(function(r){return breakGroupOf(r)===0}).length+
+        '</b> &nbsp;•&nbsp; On break now <b>'+
+        dutyRowsAll.filter(function(r){return breakGroupOf(r)===1}).length+
+        '</b> &nbsp;•&nbsp; Break completed <b>'+
+        dutyRowsAll.filter(function(r){return breakGroupOf(r)===2}).length+
+        '</b> &nbsp;•&nbsp; Over break <b class="dash-over-num">'+
+        dutyRowsAll.filter(function(r){return r.over}).length+"</b></div></div>";
     var schedHtml=rows.length?
       '<div class="shift-segments">'+segmentCard("M")+segmentCard("E")+
         notOnDutyCard()+"</div>"
@@ -8559,8 +8577,8 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
         '<div class="home-clock" data-home-clock aria-label="Current time">'+esc(c.time)+
           "<small>"+esc(c.date)+"</small></div>"+
       "</div>"+
-      '<div class="spec-counts">'+countCards+"</div>"+
-      (statusLine?'<div class="home-statusline">'+statusLine+"</div>":"")+
+      dashSummary+
+      '<div class="spec-counts dash-dept-counts">'+countCards+"</div>"+
       (disp&&disp.fallback?'<p class="note">⚠️ Latest saved schedule pattern — this week not updated yet.</p>':"")+
       '<div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'+
         "<h3 style=\"margin:14px 0 8px\">📅 Today's Schedule</h3>"+
@@ -15857,5 +15875,55 @@ html{scrollbar-gutter:stable}
   setInterval(function(){try{sync()}catch(e){}},800);
 })();
 </script>
+<style id="dash-pro-v4">
+/* DASH_PRO_V4 — clarity, simplicity, professional retail dashboard.
+   Visual only: no data, calculation, login or action changes. */
+.homecard{padding:20px}
+.dash-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 10px}
+.dash-summary-item{background:#f8fafc;border:1px solid #e4e7ec;border-radius:12px;padding:12px 14px}
+.dash-summary-item span{display:block;font-size:12px;font-weight:650;letter-spacing:.03em;text-transform:uppercase;color:#667085}
+.dash-summary-item b{display:block;margin-top:2px;font-size:28px;line-height:1.1;color:#123a7a}
+.dash-summary-note{grid-column:1/-1;font-size:13.5px;color:#475467;padding:2px 2px 0}
+.dash-summary-note b{color:#101828}.dash-over-num{color:#b42318!important}
+.dash-dept-counts{margin:8px 0 4px}
+button.home-sec-card{font:inherit;cursor:pointer;text-align:left;background:#fff}
+button.home-sec-card:hover{border-color:#b9cbe4}
+button.home-sec-card:focus-visible,.dash-sec-collapsible>summary:focus-visible{outline:3px solid #b2ccff;outline-offset:2px}
+.home-sec-card .dash-kpi-label{display:block;font-size:13px;font-weight:700;color:#344054}
+.home-sec-card b{font-size:30px;line-height:1.15}
+.home-sec-card b small{font-size:17px;color:#667085}
+.shift-segments{gap:18px;margin-top:6px}
+.shift-segment{border-color:#e4e7ec;border-radius:14px}
+.shift-segment.m,.shift-segment.e{border-color:#e4e7ec}
+.shift-seg-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;background:#f8fafc!important;color:#123a7a!important;font-size:16px;padding:12px 14px;border-bottom:1px solid #e4e7ec}
+.dash-seg-count{font-size:13px;font-weight:600;color:#475467;white-space:nowrap}
+.dash-seg-count b{font-size:22px;color:#123a7a}
+.shift-segment.off-overall{margin-top:10px;border-color:#d0d5dd}
+.shift-segment.off-overall .shift-seg-head{background:#eef2f7!important;letter-spacing:.02em}
+.dash-sec{padding:12px 14px 14px}
+.dash-sec-head{align-items:center}
+.dash-sec-name{font-size:15px;font-weight:750;color:#123a7a}
+.dash-sec-collapsible>summary{cursor:pointer;list-style-position:outside}
+.dash-break-group{color:#667085;font-size:11px;margin-top:12px}
+.home-chips{gap:8px}
+.dash-chip{min-height:38px;align-content:center;border-color:#e4e7ec;background:#fff;padding:7px 10px}
+.act-pill{border-width:1px;font-weight:700}
+.not-duty-table{font-size:14px}
+.not-duty-table th{background:#f2f4f7;color:#475467;border-bottom:1px solid #d0d5dd}
+.not-duty-table td{padding:9px 10px}
+.not-duty-badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#f2f4f7;color:#475467;white-space:nowrap}
+.not-duty-badge.off{background:#fffaeb;color:#b54708}
+.not-duty-badge.pending{background:#fff4ed;color:#c4320a}
+.not-duty-badge.extra{background:#eef4ff;color:#3538cd}
+.not-duty-badge.sick,.not-duty-badge.absent{background:#fef3f2;color:#b42318}
+.v2side button.on{background:#fff!important;color:#123a7a!important;font-weight:750;box-shadow:inset 4px 0 0 #f2b705}
+@media(max-width:760px){
+  .homecard{padding:14px}
+  .dash-summary{grid-template-columns:repeat(2,1fr)}
+  .dash-summary-item b{font-size:24px}
+  .shift-seg-head{font-size:15px}
+  .not-duty-table th,.not-duty-table td{padding:8px 7px}
+}
+</style>
 </body>
 </html>
