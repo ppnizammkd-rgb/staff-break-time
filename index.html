@@ -12147,7 +12147,16 @@ body.csmode2 #sec-cash,body.csmode2 #sec-schedule,body.csmode2 #sec-performance,
 body.csmode2 #menu-cash,body.csmode2 #menu-schedule,body.csmode2 #menu-performance,
 body.csmode2 #menusub-schedule,body.csmode2 #menusub-performance,body.csmode2 #menusub-admin,
 body.csmode2 #bnav-cash,body.csmode2 #tab-admin{display:none!important}
-body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
+body.csmode2 .v2bottom{grid-template-columns:repeat(3,1fr)}
+/* CS: Live Chart + Time Management mathram — Reports oridathum illa */
+body.csmode2 .v2side [data-v2nav="reports"],body.csmode2 #csSideReports,
+body.csmode2 #tab-reports,body.csmode2 #menusub-reports,
+body.csmode2 [data-v2tool="reports"],body.csmode2 [data-v2tool="admin"],
+body.csmode2 #bnav-performance{display:none!important}
+body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!important}
+#csSideReports{display:none!important}
+/* Logout .on = visible mathram, selected highlight alla */
+#v2sideLogout.on{background:none!important;box-shadow:none!important;color:#ffb4ab!important}
 @media print{#reportActions,.exact-share-row,.v2bottom,.v2top,.v2side,nav.sections,.bottomnav{display:none!important}}
 </style>
 <script>
@@ -12159,20 +12168,21 @@ body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
       varaykkunnu — phone aayalum system aayalum athe format/beauty.
       PDF = athe image A4 pages; Print = athe image print.
       Link alla, file mathram. Filename-il select cheytha date range.
-   2) Customer Service login: Home-il 3 options mathram —
-      Live Chart, Time Management, Reports (print/share PDF/JPG).
-      Cash/Schedule/Performance/Admin options illa, guard-um undu. */
+   2) Customer Service login: Live Chart + Time Management mathram.
+      Reports/Cash/Schedule/Performance/Admin options illa, guard-um undu.
+      Live Chart 5 second koodumbol auto-update aavum. */
 (function(){
   function el(id){return document.getElementById(id)}
   function isCS(){try{return typeof isCustomerService==="function"&&isCustomerService()}catch(e){return false}}
   function clean(t){return String(t||"").replace(/[★☆]/g,"").replace(/\s+/g," ").trim()}
   function escH(t){return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
 
-  /* Reports: Customer Service-inum Reports open/print cheyyam. */
-  canReports=function(){return isMain()||isSupervisor()||isCS()};
+  /* Reports: Admin + Supervisor/Manager mathram. Customer Service-inu
+     Reports illa — Live Chart + Time Management mathram. */
+  canReports=function(){return isMain()||isSupervisor()};
   requireReports=function(){
     if(canReports())return true;
-    alert("Reports are for Admin, Supervisor / Manager and Customer Service login only.");
+    alert("Reports are for Admin and Supervisor / Manager login only.");
     return false;
   };
   window.canReports=canReports;window.requireReports=requireReports;
@@ -12899,7 +12909,7 @@ body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
       '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
   };
 
-  /* ================= Customer Service: 3 options only ================= */
+  /* ============ Customer Service: Live Chart + Time Management only ============ */
   function liveData(){
     var dk=dutyTodayKey(),dateObj=new Date(dk+"T12:00:00");
     var col=((dateObj.getDay()+6)%7)+2,grid=null;
@@ -13035,7 +13045,8 @@ body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
       '<button type="button" class="btn ghost sm" onclick="attendanceShareMenu()">Share / Print</button></div>'+
       '<h2>📊 Live Chart — Today</h2>'+
       '<p class="note"><b>'+esc(fmtDutyDateKey(d.dk))+'</b> • '+esc(branchName())+
-      ' • Live update: duty, break, prayer, washroom, sick, absent ellaam ivide kaanam.</p>'+
+      ' • 🔴 Live — updated '+esc(new Date().toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",second:"2-digit"}))+
+      ' • Duty, break, prayer, washroom, sick, absent ellaam live aayi update aavum.</p>'+
       '<div class="cs-live-kpis">'+kpis+'</div>'+
       '<h3>🔴 Over Limit</h3>'+overHtml+
       '<h3>⏰ Today Actions — Break / Prayer / Other / Washroom</h3>'+actionsHtml+
@@ -13043,7 +13054,7 @@ body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
   }
   function csHomeHtml(){
     return '<div class="card homecard"><h2>🏠 Home</h2>'+
-      '<p class="note">Customer Service — 3 options mathram:</p>'+
+      '<p class="note">Customer Service — Live Chart + Time Management mathram:</p>'+
       '<div class="cs-home-grid">'+
       '<button type="button" class="cs-home-opt" onclick="csGoLive()">'+
       '<b>1. 📊 Live Chart</b><span>Today duty, break, prayer, washroom, '+
@@ -13051,9 +13062,6 @@ body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
       '<button type="button" class="cs-home-opt" onclick="showSection(\'time\')">'+
       '<b>2. ⏰ Time Management</b><span>Break / Prayer / Other / Washroom '+
       'note cheyyanulla duty interface.</span></button>'+
-      '<button type="button" class="cs-home-opt" onclick="showTab(\'reports\')">'+
-      '<b>3. 📊 Reports</b><span>Performance / attendance report print, '+
-      'PDF, JPG share cheyyan.</span></button>'+
       '</div></div>'+liveChartHtml();
   }
   window.csGoLive=function(){
@@ -13085,16 +13093,16 @@ body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
     var cs=isCS();
     document.body.classList.toggle("csmode2",cs);
     if(!cs)return;
-    /* Bottom bar: Home | Live Chart | Time | Reports */
+    /* Bottom bar: Home | Live Chart | Time (Reports illa) */
     document.querySelectorAll(".v2bottom [data-v2nav]").forEach(function(b){
       var n=b.getAttribute("data-v2nav");
       if(n==="home")setBtn(b,'<svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v10H3z"/></svg>Home',"v2Go('home')");
       else if(n==="time")setBtn(b,'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Time',"v2Go('time')");
       else if(n==="schedule")setBtn(b,'<svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Live Chart',"csGoLive()");
-      else if(n==="performance")setBtn(b,'<svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>Reports',"v2Tab('reports')");
+      else if(n==="performance")b.style.display="none";
       else if(n==="more")b.style.display="none";
     });
-    /* Desktop side menu: Home | Live Chart | Time | Reports | Install */
+    /* Desktop side menu single: Home | Live Chart | Time Management | Install | Logout */
     document.querySelectorAll(".v2side [data-v2nav]").forEach(function(b){
       var n=b.getAttribute("data-v2nav");
       if(n==="home")setBtn(b,"Home","v2Go('home')");
@@ -13104,54 +13112,40 @@ body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
     if(side&&!el("csSideLive")){
       var live=document.createElement("button");live.id="csSideLive";
       live.textContent="Live Chart";live.setAttribute("onclick","csGoLive()");
-      var rep=document.createElement("button");rep.id="csSideReports";
-      rep.textContent="Reports";rep.setAttribute("onclick","v2Tab('reports')");
       var timeBtn=side.querySelector('[data-v2nav="time"]');
-      if(timeBtn){side.insertBefore(live,timeBtn);
-        timeBtn.parentNode.insertBefore(rep,timeBtn.nextSibling)}
-      else{side.appendChild(live);side.appendChild(rep)}
+      if(timeBtn)side.insertBefore(live,timeBtn);
+      else side.appendChild(live);
     }
-    ["csSideLive","csSideReports"].forEach(function(id){
-      var b=el(id);if(b)b.style.display=""});
+    var oldRep=el("csSideReports");if(oldRep)oldRep.remove();
+    var liveBtn=el("csSideLive");if(liveBtn)liveBtn.style.display="";
     /* Old section/menu/bottom navs */
     setBtn(el("sec-home"),"🏠 Home","showSection('home')");
     setBtn(el("sec-time"),"⏰ Time Management","showSection('time')");
     setBtn(el("bnav-home"),'<span class="bic">🏠</span>Home',"bnavGo('home')");
     setBtn(el("bnav-time"),'<span class="bic">⏰</span>Time',"bnavGo('time')");
     setBtn(el("bnav-schedule"),'<span class="bic">📊</span>Live Chart',"csGoLive()");
-    setBtn(el("bnav-performance"),'<span class="bic">📄</span>Reports',"showTab('reports')");
+    var bp=el("bnav-performance");if(bp)bp.style.display="none";
     setBtn(el("menu-home"),'Home <span class="dot"></span><span class="arrow">↗</span>',"menuGo('home')");
     setBtn(el("menu-time"),'Time Management <span class="dot"></span><span class="arrow">↗</span>',"menuGo('time')");
     var mr=el("menusub-reports");
-    if(mr){mr.classList.remove("hidden");mr.style.display=""}
+    if(mr){mr.classList.add("hidden");mr.style.display="none"}
     var tr=el("tab-reports");
-    if(tr){tr.classList.remove("hidden");tr.style.display=""}
+    if(tr){tr.classList.add("hidden");tr.style.display="none"}
     /* More sheet: Install mathram */
     var sheet=document.querySelector("#v2more .v2sheet");
     if(sheet)sheet.querySelectorAll("button.item").forEach(function(b){
       var oc=b.getAttribute("onclick")||"";
       b.style.display=oc.indexOf("installApp")>=0?"":"none";
     });
-    /* Reports actions: Print / PDF / JPG / Share mathram */
-    var ra=el("reportActions");
-    if(ra){
-      ra.classList.remove("hidden");
-      if(!el("reportSharePdfBtn")){
-        var sp=document.createElement("button");
-        sp.className="btn sm";sp.id="reportSharePdfBtn";sp.textContent="📤 Share PDF";
-        sp.setAttribute("onclick","shareReportExact('pdf')");
-        ra.appendChild(sp);
-        var sj=document.createElement("button");
-        sj.className="btn amber sm";sj.id="reportShareJpgBtn";sj.textContent="📤 Share JPG";
-        sj.setAttribute("onclick","shareReportExact('jpg')");
-        ra.appendChild(sj);
+    /* CS Reports/Admin screen-il aanenkil Time Board-ilekku maattunnu. */
+    ["view-reports","view-admin"].forEach(function(id){
+      var v=el(id);
+      if(v&&!v.classList.contains("hidden")){
+        v.classList.add("hidden");
+        var d=el("view-dashboard");if(d)d.classList.remove("hidden");
+        try{currentSection="time";currentTimeTab="dashboard"}catch(e){}
       }
-      ra.querySelectorAll("button,select").forEach(function(b){
-        var t=b.textContent||"",oc=b.getAttribute("onclick")||"";
-        var keep=/printReport|shareReportExact|downloadPDF|downloadReportChartJPG|shareReportChart/.test(oc);
-        b.style.display=keep?"":"none";
-      });
-    }
+    });
     var title=el("v2title");
     if(title&&typeof currentSection!=="undefined"&&currentSection==="home")
       title.textContent="Home";
@@ -13168,7 +13162,45 @@ body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
       sj.setAttribute("onclick","shareReportExact('jpg')");ra.appendChild(sj);
     }
   }
-  function syncAll(){syncCS();if(!isCS())syncReportShareButtons()}
+  /* Desktop side menu single: duplicate label (Time Management /
+     Reports / Logout etc.) orennam mathram, highlight-um onnu mathram. */
+  function singleSideMenu(){
+    var side=document.querySelector(".v2side");if(!side)return;
+    var btns=Array.prototype.slice.call(side.querySelectorAll("button"));
+    btns.forEach(function(b){
+      if(b.getAttribute("data-dup-hidden")){b.style.display="";b.removeAttribute("data-dup-hidden")}
+    });
+    var seen={};
+    btns.forEach(function(b){
+      if(window.getComputedStyle(b).display==="none")return;
+      var label=(b.textContent||"").replace(/\s+/g," ").trim().toLowerCase();
+      if(!label)return;
+      if(seen[label]){b.style.display="none";b.setAttribute("data-dup-hidden","1")}
+      else seen[label]=b;
+    });
+    var sec=(typeof currentSection!=="undefined"&&currentSection)||"home";
+    var tab=(typeof currentTimeTab!=="undefined"&&currentTimeTab)||"dashboard";
+    var want=tab==="reports"&&sec==="time"?"reports":
+      tab==="admin"&&sec==="time"?"admin panel":
+      sec==="time"?"time":sec;
+    var picked=null;
+    btns.forEach(function(b){
+      if(b.id==="v2sideLogout")return; /* .on = visible, highlight alla */
+      if(window.getComputedStyle(b).display==="none"){b.classList.remove("on");return}
+      var label=(b.textContent||"").replace(/\s+/g," ").trim().toLowerCase();
+      var match=want==="time"?(label==="time"||label==="time management"):label===want;
+      if(match&&!picked){picked=b;b.classList.add("on")}
+      else b.classList.remove("on");
+    });
+  }
+  function syncAll(){syncCS();if(!isCS())syncReportShareButtons();singleSideMenu()}
+  /* v2SyncUI oro second-um Time+Reports randum highlight cheyyum;
+     athinu shesham single highlight aakki maattunnu (flicker illa). */
+  if(typeof window.v2SyncUI==="function"&&!window.__singleSideWrapped){
+    window.__singleSideWrapped=true;
+    var prevV2SyncUI=window.v2SyncUI;
+    window.v2SyncUI=function(){prevV2SyncUI();singleSideMenu()};
+  }
 
   /* Guards: CS cash/schedule/performance/admin open cheyyilla. */
   var prevShowSection=showSection;
@@ -13179,7 +13211,7 @@ body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
   window.showSection=showSection;
   var prevShowTab=showTab;
   showTab=function(t){
-    if(isCS()&&t==="admin")t="dashboard";
+    if(isCS()&&(t==="admin"||t==="reports"))t="dashboard";
     prevShowTab(t);syncAll();
   };
   window.showTab=showTab;
@@ -13190,7 +13222,7 @@ body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
   };
   var prevV2Tab=window.v2Tab;
   if(prevV2Tab)window.v2Tab=function(t){
-    if(isCS()&&t==="admin")t="dashboard";
+    if(isCS()&&(t==="admin"||t==="reports"))t="dashboard";
     prevV2Tab(t);syncAll();
   };
   ["downloadExcel","downloadWord","downloadCSV","shareWhatsApp",
@@ -13198,7 +13230,7 @@ body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
     var prev=window[name];
     if(typeof prev!=="function")return;
     window[name]=function(){
-      if(isCS()){alert("Customer Service login-il Reports print / PDF / JPG share mathram aanu.");return}
+      if(isCS()){alert("Customer Service login-il Live Chart + Time Management mathram aanu.");return}
       return prev.apply(this,arguments);
     };
   });
@@ -13219,7 +13251,7 @@ body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
     var prevApplyPublicNav=window.applyPublicNav;
     window.applyPublicNav=function(){prevApplyPublicNav();syncAll()};
   }
-  /* CS login kazhinjal Home (3 options) thanne first screen. */
+  /* CS login kazhinjal Home (Live Chart + Time Management) first screen. */
   var prevDoLogin=doLogin;
   doLogin=async function(){
     var r=await prevDoLogin();
@@ -13241,7 +13273,7 @@ body.csmode2 .v2bottom{grid-template-columns:repeat(4,1fr)}
         if(fresh&&card.innerHTML!==fresh.innerHTML)card.innerHTML=fresh.innerHTML;
       }
     }
-  },15000);
+  },5000);
   setInterval(syncAll,700);
 })();
 </script>
