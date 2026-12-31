@@ -9954,7 +9954,7 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
 .ai-heat-scale{flex:1;height:10px;border-radius:3px;background:linear-gradient(90deg,#f6c6c0,#ea4335,#8e1414)}
 .ai-sec-heat{margin-top:16px;border-top:1px solid #e8eaed;padding-top:12px}
 .ai-sec-heat h4{margin:0 0 6px;font-size:14px;font-weight:600;color:#202124}
-.gf-card h3 .ai-ico,.ai-basis h3 .ai-ico{width:20px;height:20px;vertical-align:-4px;margin-right:7px;fill:none;stroke:#123a7a;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ai-ico{width:20px;height:20px;max-width:20px;max-height:20px;flex:none;vertical-align:-4px;margin-right:7px;fill:none;stroke:#123a7a;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .gf-card.ai-over-card h3 .ai-ico{stroke:#b42318}
 @media(max-width:560px){.ai-heat-row{grid-template-columns:96px 1fr auto;gap:8px;font-size:13px}}
 @media print{.ai-basis,.ai-over-card{break-inside:avoid}}
@@ -9987,7 +9987,7 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
       download:'<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 21h16"/>',
       spark:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.9 2.6L22.5 18.5l-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9z"/>'
     };
-    return '<svg class="ai-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+(p[name]||p.chart)+'</svg>';
+    return '<svg class="ai-ico" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+(p[name]||p.chart)+'</svg>';
   }
   function iconFor(title){
     var t=String(title||"").toLowerCase();
@@ -14242,5 +14242,13 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
   setInterval(function(){try{syncPanel()}catch(e){}},700);
 })();
 </script>
+<style id="icon-size-guard-v1">
+/* ICON_SIZE_GUARD_V1 — outline icons must never expand to card width
+   (huge black spark/star on Reports phone). Base .ai-ico rule fixed
+   above; this caps every icon class wherever it is used: heading,
+   insight box, h4, button. Chart SVGs have no icon class, untouched. */
+svg.ai-ico{width:20px!important;height:20px!important;flex:none}
+svg.ai-ico,svg.std-ico,svg.pub-ico{max-width:24px!important;max-height:24px!important}
+</style>
 </body>
 </html>
