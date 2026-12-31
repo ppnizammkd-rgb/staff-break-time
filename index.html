@@ -11286,5 +11286,331 @@ td .perf-section-share-btn{width:30px;height:30px;min-height:30px;margin-left:6p
   sync();
 })();
 </script>
+<script>
+/* PERF_SHARE_V4 — share cheyyumbol SCREEN-il kaanunna athe data,
+   athe graph, athe design thanne file-il varanam. Data veendum
+   undakki puthiya table design cheyyilla: section card DOM clone
+   cheythu computed styles inline cheythu capture cheyyunnu.
+   PDF/JPG = aa card-inte exact snapshot (graph bars, stars,
+   colours, table ellaam screen pole). Excel = athe card HTML
+   inline styles-ode. Share/Add buttons mathram file-il illa. */
+(function(){
+  var prevSharePerfFile=window.sharePerfFile;
+  function el(id){return document.getElementById(id)}
+  function enabled(){try{return perfShareEnabled()}catch(e){return true}}
+  function boards(){
+    var list=[];try{list=perfBoards()||[]}catch(e){}
+    return list.slice().sort(function(a,b){
+      return String(b.name||"").length-String(a.name||"").length});
+  }
+  function titleOf(key){
+    if(key==="loyalty")return "Loyalty";
+    if(key==="behaviour")return "Behaviour";
+    if(key==="data")return "Performance Data";
+    if(key==="summary")return "Performance Summary";
+    var b=boards().find(function(x){return "board:"+x.id===key});
+    return b?b.name:"Staff Performance";
+  }
+  function headingKey(text){
+    var t=String(text||"").replace(/\s+/g," ").trim();
+    if(!t||/^(Filter|Staff Performance|My Performance|Pending Approval|From date)/.test(t))return null;
+    if(/Performance Data/.test(t))return "data";
+    if(/Performance Summary/.test(t))return "summary";
+    if(/(^|\s)Loyalty(\s|\(|$)/.test(t))return "loyalty";
+    if(/(^|\s)Behaviour(\s|\(|$)/.test(t))return "behaviour";
+    var found=null;
+    boards().forEach(function(b){
+      if(!found&&b.name&&t.indexOf(b.name)>=0)found="board:"+b.id});
+    return found;
+  }
+  /* Screen-il ulla section card(s) thanne edukunnu. */
+  function sectionNodes(key){
+    var view=el("view-performance");if(!view)return [];
+    var cards=[];
+    view.querySelectorAll(".card").forEach(function(card){
+      var h=card.querySelector("h2,h3");
+      var k=h?headingKey(h.textContent):null;
+      if(k)cards.push({key:k,card:card});
+    });
+    if(key&&key!=="overall"){
+      var hit=cards.filter(function(c){return c.key===key});
+      if(hit.length)return [hit[0].card];
+      /* Staff Login: section oru table row aanu — aa row mathram,
+         athe table design-il (header + row) capture cheyyunnu. */
+      if(typeof isStaff==="function"&&isStaff()){
+        var rows=view.querySelectorAll("table tr"),found=null;
+        rows.forEach(function(tr){
+          if(found)return;
+          var cell=tr.querySelector("td");
+          if(cell&&headingKey(cell.textContent)===key)found=tr;
+        });
+        if(found){
+          var card=found.closest(".card"),table=found.closest("table");
+          if(card&&table){
+            var wrap=document.createElement("div");
+            wrap.className="card";
+            var h2=card.querySelector("h2");
+            if(h2)wrap.appendChild(h2.cloneNode(true));
+            var t2=table.cloneNode(true);
+            t2.querySelectorAll("tr").forEach(function(tr){
+              if(tr.querySelector("td")&&tr!==found&&
+                 tr.textContent!==found.textContent)tr.remove();
+            });
+            var tw=document.createElement("div");tw.className="tblwrap";
+            tw.appendChild(t2);wrap.appendChild(tw);
+            wrap._captureWidth=Math.ceil(card.getBoundingClientRect().width);
+            return [wrap];
+          }
+        }
+      }
+      return [];
+    }
+    /* Overall: screen-ile ella Performance section card-um
+       (filter/pending action card alla), athe order-il. */
+    if(cards.length)return cards.map(function(c){return c.card});
+    var any=view.querySelector(".card");
+    return any?[any]:[];
+  }
+
+  var STYLE_PROPS=["display","position","top","right","bottom","left",
+    "width","height","min-width","min-height","max-width","max-height",
+    "margin-top","margin-right","margin-bottom","margin-left",
+    "padding-top","padding-right","padding-bottom","padding-left",
+    "border-top-width","border-right-width","border-bottom-width","border-left-width",
+    "border-top-style","border-right-style","border-bottom-style","border-left-style",
+    "border-top-color","border-right-color","border-bottom-color","border-left-color",
+    "border-top-left-radius","border-top-right-radius",
+    "border-bottom-left-radius","border-bottom-right-radius",
+    "background-color","background-image","background-size","background-position",
+    "color","font-family","font-size","font-weight","font-style",
+    "line-height","letter-spacing","text-align","text-decoration-line",
+    "vertical-align","white-space","word-break","overflow-wrap",
+    "flex-direction","flex-wrap","flex-grow","flex-shrink","flex-basis",
+    "align-items","align-content","justify-content","gap","row-gap","column-gap",
+    "grid-template-columns","grid-template-rows",
+    "overflow-x","overflow-y","box-sizing","box-shadow","opacity","visibility",
+    "object-fit","list-style-type","table-layout","border-collapse","border-spacing",
+    "float","clear","z-index","transform","text-transform"];
+  function inlineComputed(root){
+    var all=[root].concat(Array.prototype.slice.call(root.querySelectorAll("*")));
+    all.forEach(function(node){
+      if(!node.style)return;
+      var cs=window.getComputedStyle(node),css="";
+      STYLE_PROPS.forEach(function(p){
+        var v=cs.getPropertyValue(p);
+        if(v)css+=p+":"+v+";";
+      });
+      node.setAttribute("style",css);
+    });
+  }
+  function stripForFile(root){
+    /* Screen-il closed aaya Entries details-inte ullile data
+       file-il extra aayi vararuthu; summary line mathram nilkkum. */
+    root.querySelectorAll("details:not([open])").forEach(function(d){
+      Array.prototype.slice.call(d.children).forEach(function(ch){
+        if(ch.tagName!=="SUMMARY")ch.remove();
+      });
+    });
+    root.querySelectorAll("script,button,input,select,textarea,iframe,video,audio,link").forEach(function(n){n.remove()});
+    root.querySelectorAll("[data-perf-section-share],[data-perf-share-key],#perfShareBar").forEach(function(n){n.remove()});
+    /* Canvas graph -> athe image aayi maattunnu. */
+    root.querySelectorAll("canvas").forEach(function(cv,i){
+      var orig=root._canvases&&root._canvases[i];
+      var img=document.createElement("img");
+      try{img.src=orig?orig.toDataURL("image/png"):""}catch(e){img.src=""}
+      img.setAttribute("style",cv.getAttribute("style")||"");
+      cv.replaceWith(img);
+    });
+    var all=[root].concat(Array.prototype.slice.call(root.querySelectorAll("*")));
+    all.forEach(function(node){
+      if(!node.attributes)return;
+      Array.prototype.slice.call(node.attributes).forEach(function(a){
+        var n=a.name.toLowerCase();
+        /* Staff ID data-* attributes file-il pokaruthu. */
+        if(n.indexOf("data-")===0||n.indexOf("on")===0||n==="id"||n==="class")node.removeAttribute(a.name);
+      });
+      if(node.tagName==="IMG"){
+        var src=node.getAttribute("src")||"";
+        if(src.indexOf("data:")!==0)node.removeAttribute("src");
+      }
+      if(node.tagName==="A")node.removeAttribute("href");
+    });
+  }
+  /* Screen card clone -> inline styles -> capture-ready node.
+     Table horizontal scroll aanenkilum ella column/graph-um
+     file-il kaanan full width edukunnu; design maatilla. */
+  function prepareCapture(key){
+    var nodes=sectionNodes(key);
+    if(!nodes.length)return null;
+    var width=0;
+    nodes.forEach(function(n){
+      var w=n._captureWidth||Math.ceil(n.getBoundingClientRect().width)||360;
+      n.querySelectorAll(".tblwrap,table").forEach(function(t){
+        w=Math.max(w,Math.ceil(t.scrollWidth)+32);
+      });
+      width=Math.max(width,w);
+    });
+    width=Math.max(320,Math.min(width,1400));
+    var host=document.createElement("div");
+    host.setAttribute("style","position:fixed;left:-10000px;top:0;width:"+width+
+      "px;background:"+(window.getComputedStyle(document.body).backgroundColor||"#f4f6f8")+
+      ";padding:12px;box-sizing:border-box;z-index:-1");
+    var clones=nodes.map(function(n){
+      var c=n.cloneNode(true);
+      c._canvases=Array.prototype.slice.call(n.querySelectorAll("canvas"));
+      host.appendChild(c);return c;
+    });
+    document.body.appendChild(host);
+    try{
+      clones.forEach(function(c){
+        c.style.width="100%";c.style.maxWidth="none";c.style.margin="0 0 12px";
+        c.querySelectorAll(".tblwrap").forEach(function(t){
+          t.style.overflow="visible";t.style.maxWidth="none";
+        });
+        inlineComputed(c);
+        stripForFile(c);
+      });
+      var height=Math.ceil(host.scrollHeight);
+      return {host:host,width:width,height:height};
+    }catch(e){
+      host.remove();throw e;
+    }
+  }
+  function captureCanvas(cap){
+    return new Promise(function(resolve,reject){
+      var clone=cap.host.cloneNode(true);
+      clone.removeAttribute("style");
+      clone.setAttribute("style","width:"+cap.width+"px;height:"+cap.height+
+        "px;background:"+(window.getComputedStyle(document.body).backgroundColor||"#f4f6f8")+
+        ";padding:12px;box-sizing:border-box;margin:0");
+      clone.setAttribute("xmlns","http://www.w3.org/1999/xhtml");
+      var xhtml=new XMLSerializer().serializeToString(clone);
+      var svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+cap.width+
+        '" height="'+cap.height+'"><foreignObject width="100%" height="100%">'+
+        xhtml+"</foreignObject></svg>";
+      var url=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml;charset=utf-8"}));
+      var img=new Image();
+      img.onload=function(){
+        try{
+          var scale=Math.min(2,1600/cap.width);
+          var cv=document.createElement("canvas");
+          cv.width=Math.round(cap.width*scale);
+          cv.height=Math.min(24000,Math.round(cap.height*scale));
+          var x=cv.getContext("2d");
+          x.fillStyle=window.getComputedStyle(document.body).backgroundColor||"#f4f6f8";
+          x.fillRect(0,0,cv.width,cv.height);
+          x.drawImage(img,0,0,cv.width,cv.height);
+          URL.revokeObjectURL(url);
+          resolve(cv);
+        }catch(e){URL.revokeObjectURL(url);reject(e)}
+      };
+      img.onerror=function(){URL.revokeObjectURL(url);reject(new Error("capture failed"))};
+      img.src=url;
+    });
+  }
+  function canvasBlob(cv,type,q){
+    return new Promise(function(res){cv.toBlob(res,type,q)});
+  }
+  /* Athe snapshot thanne A4 pages aayi slice cheythu PDF. */
+  function pdfFromCanvas(cv){
+    var pageRatio=842/595,sliceH=Math.floor(cv.width*pageRatio),slices=[];
+    for(var y=0;y<cv.height;y+=sliceH)slices.push(y);
+    if(!slices.length)slices=[0];
+    var jobs=slices.map(function(top){
+      var h=Math.min(sliceH,cv.height-top);
+      var page=document.createElement("canvas");
+      page.width=cv.width;page.height=sliceH;
+      var x=page.getContext("2d");
+      x.fillStyle="#ffffff";x.fillRect(0,0,page.width,page.height);
+      x.drawImage(cv,0,top,cv.width,h,0,0,cv.width,h);
+      return canvasBlob(page,"image/jpeg",0.92).then(function(blob){
+        return blob.arrayBuffer().then(function(buf){
+          return {bytes:new Uint8Array(buf),w:page.width,h:page.height};
+        });
+      });
+    });
+    return Promise.all(jobs).then(function(imgs){
+      var enc=new TextEncoder(),parts=[],offsets=[],len=0;
+      function add(chunk){
+        var b=(typeof chunk==="string")?enc.encode(chunk):chunk;
+        parts.push(b);len+=b.length;
+      }
+      function obj(num,chunks){
+        offsets[num]=len;add(num+" 0 obj\n");
+        chunks.forEach(add);add("\nendobj\n");
+      }
+      add("%PDF-1.4\n");
+      var pageNums=imgs.map(function(_,i){return 3+i*3});
+      obj(1,["<< /Type /Catalog /Pages 2 0 R >>"]);
+      obj(2,["<< /Type /Pages /Kids ["+pageNums.map(function(n){return n+" 0 R"}).join(" ")+
+        "] /Count "+imgs.length+" >>"]);
+      imgs.forEach(function(img,i){
+        var pageNum=3+i*3,contentNum=pageNum+1,imageNum=pageNum+2;
+        var content="q 595 0 0 842 0 0 cm /Im"+i+" Do Q";
+        obj(pageNum,["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "+
+          "/Resources << /XObject << /Im"+i+" "+imageNum+" 0 R >> >> /Contents "+contentNum+" 0 R >>"]);
+        obj(contentNum,["<< /Length "+content.length+" >>\nstream\n"+content+"\nendstream"]);
+        offsets[imageNum]=len;
+        add(imageNum+" 0 obj\n<< /Type /XObject /Subtype /Image /Width "+img.w+
+          " /Height "+img.h+" /ColorSpace /DeviceRGB /BitsPerComponent 8 "+
+          "/Filter /DCTDecode /Length "+img.bytes.length+" >>\nstream\n");
+        add(img.bytes);add("\nendstream\nendobj\n");
+      });
+      var xrefPos=len,count=3+imgs.length*3;
+      add("xref\n0 "+count+"\n0000000000 65535 f \n");
+      for(var n=1;n<count;n++)add(String(offsets[n]||0).padStart(10,"0")+" 00000 n \n");
+      add("trailer\n<< /Size "+count+" /Root 1 0 R >>\nstartxref\n"+xrefPos+"\n%%EOF");
+      return new Blob(parts,{type:"application/pdf"});
+    });
+  }
+  function fileBase(key){
+    var stamp="";
+    try{stamp=fileStamp()}catch(e){stamp=todayInputVal()}
+    return "staff-hub-performance-"+titleOf(key).replace(/[^A-Za-z0-9]+/g,"-").replace(/^-+|-+$/g,"")+"-"+stamp;
+  }
+
+  window.sharePerfFile=async function(key,format){
+    if(!enabled()){alert("Share button Admin Panel-il off aanu.");return}
+    key=key||"overall";
+    closeModal();
+    var cap=null,blob=null,filename="",mime="";
+    try{
+      cap=prepareCapture(key);
+      if(!cap)throw new Error("section not found");
+      if(format==="excel"){
+        /* Athe card HTML, athe inline design/graph bars-ode. */
+        var html="<html><head><meta charset='UTF-8'></head><body style='margin:0'>"+
+          cap.host.innerHTML+"</body></html>";
+        blob=new Blob([html],{type:"application/vnd.ms-excel"});
+        filename=fileBase(key)+".xls";mime="application/vnd.ms-excel";
+      }else{
+        var cv=await captureCanvas(cap);
+        if(format==="jpg"){
+          blob=await canvasBlob(cv,"image/jpeg",0.94);
+          filename=fileBase(key)+".jpg";mime="image/jpeg";
+        }else{
+          blob=await pdfFromCanvas(cv);
+          filename=fileBase(key)+".pdf";mime="application/pdf";
+        }
+      }
+    }catch(e){
+      if(cap&&cap.host)cap.host.remove();
+      /* Capture pattiyillenkil mathram pazhaya file route. */
+      if(prevSharePerfFile)return prevSharePerfFile(key,format);
+      alert("File undakkan pattiyilla.");return;
+    }
+    if(cap&&cap.host)cap.host.remove();
+    if(!blob){alert("File undakkan pattiyilla.");return}
+    var file=null;
+    try{file=new File([blob],filename,{type:mime})}catch(e){}
+    if(file&&navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
+      try{await navigator.share({files:[file],title:"Staff Hub — "+titleOf(key)});return}
+      catch(e){if(e&&e.name==="AbortError")return}
+    }
+    downloadBlob(blob,mime,filename);
+    if(typeof showToast==="function")showToast("✅ "+filename+" download cheythu");
+  };
+})();
+</script>
 </body>
 </html>
