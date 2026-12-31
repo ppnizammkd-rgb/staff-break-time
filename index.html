@@ -10574,8 +10574,8 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
 </script>
 
 <style id="perf-share-v1">
-/* PERF_SHARE_V1 — Share button in Performance for every login,
-   switched on/off from Admin Panel > Rewards. */
+/* PERF_SHARE_V1 — Share button in Performance for Public view and
+   every login, switched on/off from Admin Panel > Rewards. */
 #perfShareBar{display:flex;justify-content:flex-end;margin:0 0 12px}
 #perfShareBtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:9px 16px;border:1px solid #123a7a;border-radius:8px;background:#123a7a;color:#fff;font:600 14px Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;cursor:pointer}
 #perfShareBtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -10585,10 +10585,13 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
 </style>
 <script>
 /* PERF_SHARE_V1 — one Share button in the Performance area for
-   every login (Staff, Customer Service, Supervisor/Manager, Admin).
-   Admin Panel > Rewards decides whether it is added or not.
+   Public (logged out) and every login (Staff, Customer Service,
+   Supervisor/Manager, Admin). Admin Panel > Rewards decides
+   whether it is added or not.
    Setting: state.performance.settings.shareButtonEnabled
-   (missing on old data = ON). Public (logged out) gets no button. */
+   (missing on old data = ON). Public share text carries only
+   updated staff with stars/downloads — no Staff IDs, no
+   Behaviour/Overall points. */
 (function(){
   function el(id){return document.getElementById(id)}
   function perfShareEnabled(){
@@ -10602,6 +10605,39 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
   function shareText(){
     var lines=["Staff Hub — Staff Performance"];
     try{lines.push(branchName())}catch(e){}
+    if(!me){
+      /* Public: only staff updated in the selected From-To dates,
+         stars/downloads only (same as the public summary). */
+      var fEl=el("pubPerfFrom"),tEl=el("pubPerfTo");
+      var from=(fEl&&fEl.value)||"",to=(tEl&&tEl.value)||"";
+      if(!from){var n=new Date();from=calDateKey(new Date(n.getFullYear(),n.getMonth(),1))}
+      if(!to)to=dutyTodayKey();
+      lines.push(fmtDutyDateKey(from)+" – "+fmtDutyDateKey(to));
+      var pf=perfData(),map={};
+      function addPub(e,downloads){
+        if(!e||e.status==="rejected")return;
+        var d=String(e.date||"");if(d<from||d>to)return;
+        var st=staffById(e.staffId);
+        if(!st||!inCurrentBranch(st))return;
+        if(!map[st.id])map[st.id]={staff:st,downloads:0,updates:0};
+        map[st.id].downloads+=Number(downloads)||0;map[st.id].updates++;
+      }
+      (pf.loyalty||[]).forEach(function(e){addPub(e,Number(e.count)||0)});
+      (pf.behaviour||[]).forEach(function(e){addPub(e,0)});
+      (pf.boardEntries||[]).forEach(function(e){addPub(e,0)});
+      var pubRows=Object.keys(map).map(function(id){return map[id]})
+        .sort(function(a,b){return b.downloads-a.downloads||b.updates-a.updates||
+          String(a.staff.name).localeCompare(String(b.staff.name))});
+      var pubTarget=perfLoyaltyTarget();
+      pubRows.forEach(function(x){
+        lines.push(x.staff.name+" ("+sectionOf(x.staff).name+") — "+
+          perfLoyaltyStars(x.downloads)+"/10 stars • "+x.downloads+"/"+pubTarget+
+          " downloads • "+Math.round(perfLoyaltyPct(x.downloads))+"% • "+
+          x.updates+" update(s)");
+      });
+      if(!pubRows.length)lines.push("No performance activity in the selected dates.");
+      return lines.join("\n");
+    }
     if(typeof isStaff==="function"&&isStaff()){
       var d=myPerformanceData();
       if(d&&d.my){
@@ -10620,7 +10656,6 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
   }
 
   window.sharePerformance=async function(){
-    if(!me){alert("Login cheythal Share button use cheyyam.");return}
     if(!perfShareEnabled()){alert("Share button Admin Panel-il off aanu.");return}
     var text;
     try{text=shareText()}catch(e){text="Staff Hub — Staff Performance"}
@@ -10639,7 +10674,7 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
 
   function syncShareButton(){
     var view=el("view-performance");if(!view)return;
-    var want=!!me&&perfShareEnabled();
+    var want=perfShareEnabled(); /* Public + every login */
     var bar=el("perfShareBar");
     if(!want){if(bar)bar.remove();return}
     if(bar&&bar.parentElement===view)return; /* already correct: no flicker */
@@ -10671,7 +10706,7 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
     box.id="perfShareAdminSetting";
     box.innerHTML='<label><input id="perfShareToggle" type="checkbox" '+(on?"checked":"")+
       ' onchange="setPerfShareEnabled(this.checked)"> Share button in Performance area — '+(on?"ON":"OFF")+'</label>'+
-      '<p class="note" style="margin-top:6px">ON aanel ella login-ilum (Staff, Customer Service, Supervisor/Manager, Admin) Performance area-yil Share button kaanikkum. OFF aanel aarkkum kaanikkilla.</p>';
+      '<p class="note" style="margin-top:6px">ON aanel Public view-ilum ella login-ilum (Staff, Customer Service, Supervisor/Manager, Admin) Performance area-yil Share button kaanikkum. OFF aanel aarkkum kaanikkilla.</p>';
     var cards=host.querySelectorAll(".card"),target=null;
     cards.forEach(function(c){if(!target&&c.textContent.indexOf("Loyalty Account (download target)")>=0)target=c});
     if(target)target.appendChild(box);
@@ -10692,7 +10727,7 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
   };
   window.renderAdmin=renderAdmin;
 
-  /* Login/logout without a Performance re-render still adds/removes it. */
+  /* Login/logout without a Performance re-render still syncs it. */
   var prevUpdateAuthUI=updateAuthUI;
   updateAuthUI=function(){
     prevUpdateAuthUI();
