@@ -13748,5 +13748,499 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
   setInterval(syncShiftME,900);
 })();
 </script>
+<style>
+/* REPORT_EACH_EXTRACT_V7 — oro data-yum separate share/extract */
+.rep-each{margin:14px 0;border:1px solid #d9e1ea;border-top:4px solid #123a7a;border-radius:12px;background:#fff;padding:14px}
+.rep-each h3{margin:0 0 4px;color:#123a7a}
+.rep-each .note{margin:0 0 10px}
+.rep-each-grid{display:flex;flex-wrap:wrap;gap:8px}
+.rep-each-btn{display:inline-flex;align-items:center;gap:7px;border:1px solid #123a7a;background:#fff;color:#123a7a;border-radius:999px;padding:8px 13px;font:700 13px Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;cursor:pointer;min-height:38px}
+.rep-each-btn:active{transform:scale(.96);background:#eef4fb}
+.rep-each-btn .cnt{background:#123a7a;color:#fff;border-radius:999px;padding:1px 8px;font-size:12px}
+.rep-each-btn.all{background:#123a7a;color:#fff}
+.rep-each-btn.all .cnt{background:#c9a227;color:#101828}
+.rep-viewonly{margin:10px 0;border:1px solid #f3c2c2;background:#fdecec;color:#7a271a;border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:600}
+@media print{.rep-each,.rep-viewonly{display:none!important}}
+</style>
+<script>
+/* REPORT_EACH_EXTRACT_V7
+   User spec (2026-12-31): Report share cheyyumbol ella data-yum —
+   Absent, Week Off, Sick Leave, Pending Off, Annual/Vacation, Duty,
+   Break/Prayer/Other/Washroom, Over, Performance, Cash — oro onnum
+   separate aayi share cheyyan pattanam. Reports area-yil ninnu
+   extract/share/print/download cheyyan pattunnathu Supervisor /
+   Manager (Action Login) + Admin mathram. Customer Service-inu
+   Reports view mathram, extract illa. File mathram, link illa,
+   Staff ID illa. Selected From-To / Section / Staff filter thanne
+   oro separate report-inum apply aavum. */
+(function(){
+  function el(id){return document.getElementById(id)}
+  function escH(t){return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+  function clean(t){return String(t==null?"":t).replace(/\s+/g," ").trim()}
+
+  /* Extract permission: Supervisor/Manager Action Login + Admin mathram */
+  function canExtractReport(){
+    try{return !!(isMain()||isSupervisor())}catch(e){return false}
+  }
+  window.canExtractReport=canExtractReport;
+  function requireExtract(){
+    if(canExtractReport())return true;
+    alert("Report extract / share / print Supervisor / Manager (Action Login) / Admin mathram aanu.");
+    return false;
+  }
+  window.requireExtractReport=requireExtract;
+
+  /* ---------- oro data-yudeyum dataset ---------- */
+  var STATUS_DEFS=[
+    ["duty","🟢 Duty"],["off","🟡 Week Off"],["pending","🟠 Pending Off"],
+    ["sick","🔴 Sick Leave"],["absent","🔴 Absent"],
+    ["annual","🟢 Annual Leave"],["vacation","🔵 Vacation"]
+  ];
+  function classifyCell(cell){
+    var t=String(cell==null?"":cell).trim();
+    if(!t)return "";
+    if(/pending/i.test(t))return "pending";
+    if(/vacation/i.test(t))return "vacation";
+    if(/annual/i.test(t))return "annual";
+    if(/absent/i.test(t))return "absent";
+    if(/sick/i.test(t))return "sick";
+    if(/leave/i.test(t))return "sick";
+    if(/week\s*off|day\s*off|\boff\b|\bwo\b|holiday|rest/i.test(t))return "off";
+    return "duty";
+  }
+  function labelOf(key){
+    var f=STATUS_DEFS.filter(function(s){return s[0]===key})[0];
+    return f?f[1].replace(/^\S+\s+/,""):key;
+  }
+  function statusRows(d,wantKey){
+    var rows=[],sch=d.schedule||{dates:[],staff:[]};
+    var cellMap={};
+    (sch.staff||[]).forEach(function(row){
+      var nk=clean(row.name).toLowerCase(),sk=clean(row.sec).toLowerCase();
+      cellMap[nk+"|"+sk]=row.cells||[];
+      if(!cellMap[nk])cellMap[nk]=row.cells||[];
+    });
+    var dateKeys=(sch.dates||[]).map(function(dt){return calDateKey(dt)});
+    /* Range-ile ella divasavum (schedule dates illenkilum marks varanam) */
+    var allKeys=[];
+    for(var dt=new Date(d.range.from);dt<=d.range.to;dt.setDate(dt.getDate()+1))
+      allKeys.push(calDateKey(dt));
+    var dutyByDate={};
+    allKeys.forEach(function(dk){
+      var set={};
+      try{dutyStaffList(dk).forEach(function(s){set[s.id]=true})}catch(e){}
+      dutyByDate[dk]=set;
+    });
+    (d.staffList||[]).forEach(function(st){
+      var sec=sectionOf(st).name;
+      var cells=cellMap[clean(st.name).toLowerCase()+"|"+clean(sec).toLowerCase()]||
+                cellMap[clean(st.name).toLowerCase()]||null;
+      allKeys.forEach(function(dk){
+        var key="",detail="";
+        var mark=null;
+        try{mark=dutyStatusMarkFor(st.id,dk)}catch(e){}
+        if(mark&&mark.status){
+          var lab=dutyStatusLabel(mark.status);
+          key=lab==="Duty"?"duty":lab==="Week Off"?"off":
+            lab==="Pending Off"?"pending":lab==="Sick Leave"?"sick":
+            lab==="Absent"?"absent":lab==="Annual Leave"?"annual":"";
+          detail=mark.note||mark.reason||lab;
+        }else{
+          var ci=dateKeys.indexOf(dk);
+          var cell=(cells&&ci>=0)?String(cells[ci]==null?"":cells[ci]).trim():"";
+          if(cell){key=classifyCell(cell);
+            try{detail=schedDisplayLabel(cell)}catch(e){detail=cell}}
+          else if(dutyByDate[dk]&&dutyByDate[dk][st.id]){key="duty";detail="Duty"}
+        }
+        if(key&&key===wantKey)
+          rows.push([fmtDutyDateKey(dk),st.name,sec,labelOf(key),detail||labelOf(key)]);
+      });
+    });
+    rows.sort(function(a,b){return String(a[0]+a[2]+a[1]).localeCompare(String(b[0]+b[2]+b[1]))});
+    return rows;
+  }
+  function dataset(key){
+    var d=reportData();
+    var period=fmtDutyDateKey(d.range.fromKey)+
+      (d.range.fromKey===d.range.toKey?"":" – "+fmtDutyDateKey(d.range.toKey));
+    var base={key:key,period:period,from:d.range.fromKey,to:d.range.toKey,rows:[],cols:[]};
+    if(STATUS_DEFS.some(function(s){return s[0]===key})){
+      base.title=labelOf(key)+" Report";
+      base.cols=["Date","Staff","Section","Status","Detail"];
+      base.rows=statusRows(d,key);
+      return base;
+    }
+    if(key.indexOf("act:")===0){
+      var actId=key.slice(4),act=null;
+      activityTypes().forEach(function(a){if(a.id===actId)act=a});
+      base.title=(act?act.name:actId)+" Report";
+      base.cols=["Date","Staff","Section","Out","In (Came Back)","Total","Note"];
+      base.rows=(d.entries||[]).filter(function(m){return m.type===actId})
+        .map(function(m){
+          var s=staffById(m.staffId)||{name:"(deleted)"};
+          var dur=m.inAt?fmtDur(durMins(m.outAt,m.inAt)):
+            fmtDur((Date.now()-new Date(m.outAt))/60000)+" (still out)";
+          return[fmtDutyDateKey(movementDutyDate(m)),s.name,
+            s.sectionId?sectionOf(s).name:"",fmtTime(m.outAt),
+            m.inAt?fmtTime(m.inAt):"Still out",dur,m.note||""];
+        });
+      return base;
+    }
+    if(key==="over"){
+      base.title="Over Limit Report";
+      base.cols=["Staff","Section","Activity","Total","Status"];
+      (d.totals||[]).forEach(function(t){
+        activityTypes().forEach(function(a){
+          if(t.overs&&t.overs[a.id])
+            base.rows.push([t.staff.name,t.section,a.name,fmtDur(t.mins[a.id]||0),"🔴 Over"]);
+        });
+      });
+      return base;
+    }
+    if(key.indexOf("perf:")===0){
+      var boardId=key.slice(5);
+      var name=boardId==="loyalty"?"Loyalty":boardId==="behaviour"?"Behaviour":boardId;
+      ((d.perf&&d.perf.boards)||[]).forEach(function(b){if(b.id===boardId)name=b.name});
+      base.title=name+" — Performance Report";
+      base.cols=["Date","Staff","Section","Details","Value","Status"];
+      base.rows=((d.perf&&d.perf.entries)||[])
+        .filter(function(e){return e.boardId===boardId})
+        .map(function(e){
+          var s=staffById(e.staffId)||{name:"(deleted)"};
+          return[e.date?fmtDutyDateKey(e.date):"—",s.name,
+            s.sectionId?sectionOf(s).name:"",e.details||"",e.valueLabel||"",e.status||""];
+        });
+      return base;
+    }
+    if(key==="cash"){
+      base.title="Cash Card Difference Report";
+      base.cols=["Date","Staff","Section","Cash","Visa/Card","Net Difference"];
+      base.rows=((d.cash&&d.cash.rows)||[]).map(function(x){
+        return[fmtDutyDateKey(x.date),x.staff.name,x.section,
+          fmtCashComp(x.cash),fmtCashComp(x.visa),fmtMoney(x.net)];
+      });
+      if(d.cash)base.extra="Grand Net: "+fmtMoney(d.cash.grandNet||0);
+      return base;
+    }
+    base.title="Report";return base;
+  }
+  function items(){
+    var list=[{key:"all",label:"📊 All Report",all:true}];
+    STATUS_DEFS.forEach(function(s){list.push({key:s[0],label:s[1]})});
+    try{activityTypes().forEach(function(a){
+      list.push({key:"act:"+a.id,label:(a.icon?a.icon+" ":"⏰ ")+a.name})})}catch(e){}
+    list.push({key:"over",label:"🔴 Over Limit"});
+    list.push({key:"perf:loyalty",label:"📱 Loyalty"});
+    list.push({key:"perf:behaviour",label:"🤝 Behaviour"});
+    try{perfBoards().forEach(function(b){
+      list.push({key:"perf:"+b.id,label:(b.icon?b.icon+" ":"🏆 ")+b.name})})}catch(e){}
+    list.push({key:"cash",label:"💳 Cash Card Difference"});
+    return list;
+  }
+
+  /* ---------- file share (PDF / JPG / Excel / Print) ---------- */
+  function rr(x,px,py,w,h,r){r=Math.min(r,h/2,w/2);x.beginPath();x.moveTo(px+r,py);
+    x.arcTo(px+w,py,px+w,py+h,r);x.arcTo(px+w,py+h,px,py+h,r);
+    x.arcTo(px,py+h,px,py,r);x.arcTo(px,py,px+w,py,r);x.closePath()}
+  function trunc(x,t,maxW){t=String(t==null?"":t);
+    if(x.measureText(t).width<=maxW)return t;
+    while(t.length>1&&x.measureText(t+"…").width>maxW)t=t.slice(0,-1);return t+"…"}
+  function wrapLines(x,text,maxW){
+    var words=String(text==null?"":text).split(/\s+/).filter(Boolean),lines=[],cur="";
+    words.forEach(function(wd){var t=cur?cur+" "+wd:wd;
+      if(x.measureText(t).width>maxW&&cur){lines.push(cur);cur=wd}else cur=t});
+    if(cur)lines.push(cur);
+    return (lines.length?lines:[""]).slice(0,3);
+  }
+  function canvasOf(data){
+    var W=1600,M=56,avail=W-M*2;
+    var scratch=document.createElement("canvas").getContext("2d");
+    var weights=data.cols.map(function(c,i){
+      var mx=String(c).length;
+      data.rows.forEach(function(r){mx=Math.max(mx,Math.min(42,String(r[i]==null?"":r[i]).length))});
+      return Math.max(9,mx);
+    });
+    var tot=weights.reduce(function(a,b){return a+b},0);
+    var widths=weights.map(function(w){return avail*w/tot});
+    scratch.font="29px Arial";
+    var rowHs=data.rows.map(function(r){
+      var lines=1;
+      r.forEach(function(c,i){lines=Math.max(lines,wrapLines(scratch,c,widths[i]-28).length)});
+      return Math.max(62,lines*37+24);
+    });
+    var headH=190,colH=64;
+    var totalH=headH+colH+rowHs.reduce(function(a,b){return a+b},0)+
+      (data.rows.length?0:90)+92;
+    var cv=document.createElement("canvas");cv.width=W;cv.height=Math.round(totalH);
+    var x=cv.getContext("2d");
+    x.fillStyle="#f4f6f8";x.fillRect(0,0,W,totalH);
+    x.fillStyle="#123a7a";x.fillRect(0,0,W,150);
+    x.fillStyle="#c9a227";x.fillRect(0,150,W,7);
+    x.fillStyle="#ffffff";x.font="bold 46px Arial";
+    x.fillText(trunc(x,"Staff Hub — "+data.title,W-M*2-260),M,72);
+    var sub="";try{sub=branchName()}catch(e){}
+    sub=[sub,data.period,data.rows.length+" record(s)",data.extra||""]
+      .filter(Boolean).join("  •  ");
+    x.font="31px Arial";x.fillStyle="#c3d4ea";
+    x.fillText(trunc(x,sub,W-M*2),M,122);
+    var y=headH;
+    x.fillStyle="#ffffff";rr(x,M,y,avail,totalH-headH-56,14);x.fill();
+    x.save();rr(x,M,y,avail,totalH-headH-56,14);x.clip();
+    x.fillStyle="#123a7a";x.fillRect(M,y,avail,colH);
+    x.fillStyle="#f2b705";x.fillRect(M,y+colH-5,avail,5);
+    x.fillStyle="#ffffff";x.font="bold 27px Arial";
+    var cx=M;
+    data.cols.forEach(function(c,i){
+      x.fillText(trunc(x,String(c).toUpperCase(),widths[i]-24),cx+14,y+42);cx+=widths[i]});
+    y+=colH;
+    if(!data.rows.length){
+      x.fillStyle="#667085";x.font="30px Arial";
+      x.fillText("No "+data.title.replace(/ Report$/,"")+" data in this period.",M+20,y+56);
+      y+=90;
+    }
+    data.rows.forEach(function(r,ri){
+      var h=rowHs[ri];
+      if(ri%2===0){x.fillStyle="#f7f9fb";x.fillRect(M,y,avail,h)}
+      x.strokeStyle="#eaecf0";x.lineWidth=1.5;
+      x.beginPath();x.moveTo(M,y);x.lineTo(M+avail,y);x.stroke();
+      cx=M;
+      r.forEach(function(c,i){
+        x.fillStyle=i===1?"#101828":"#344054";
+        x.font=(i===1?"bold 29px Arial":"29px Arial");
+        var ls=wrapLines(x,c,widths[i]-28),ly=y+14;
+        ls.forEach(function(line){ly+=37;x.fillText(line,cx+14,ly-6)});
+        cx+=widths[i];
+        x.strokeStyle="#eaecf0";x.beginPath();
+        x.moveTo(cx,y);x.lineTo(cx,y+h);x.stroke();
+      });
+      y+=h;
+    });
+    x.restore();
+    x.fillStyle="#6b7885";x.font="26px Arial";
+    x.fillText("Staff Hub • Retail & Wholesale",M,totalH-28);
+    return cv;
+  }
+  function canvasBlob(cv,type,q){
+    return new Promise(function(res){cv.toBlob(res,type,q)})}
+  function pdfFromCanvas(cv){
+    var sliceH=Math.floor(cv.width*842/595),slices=[];
+    for(var yy=0;yy<cv.height;yy+=sliceH)slices.push(yy);
+    if(!slices.length)slices=[0];
+    var jobs=slices.map(function(top){
+      var h=Math.min(sliceH,cv.height-top);
+      var page=document.createElement("canvas");
+      page.width=cv.width;page.height=sliceH;
+      var x=page.getContext("2d");
+      x.fillStyle="#ffffff";x.fillRect(0,0,page.width,page.height);
+      x.drawImage(cv,0,top,cv.width,h,0,0,cv.width,h);
+      return canvasBlob(page,"image/jpeg",0.97).then(function(blob){
+        return blob.arrayBuffer().then(function(buf){
+          return{bytes:new Uint8Array(buf),w:page.width,h:page.height}})});
+    });
+    return Promise.all(jobs).then(function(imgs){
+      var enc=new TextEncoder(),parts=[],offsets=[],len=0;
+      function add(c){var b=typeof c==="string"?enc.encode(c):c;parts.push(b);len+=b.length}
+      function obj(n,chunks){offsets[n]=len;add(n+" 0 obj\n");chunks.forEach(add);add("\nendobj\n")}
+      add("%PDF-1.4\n");
+      var pageNums=imgs.map(function(_,i){return 3+i*3});
+      obj(1,["<< /Type /Catalog /Pages 2 0 R >>"]);
+      obj(2,["<< /Type /Pages /Kids ["+pageNums.map(function(n){return n+" 0 R"}).join(" ")+
+        "] /Count "+imgs.length+" >>"]);
+      imgs.forEach(function(img,i){
+        var pn=3+i*3,cn=pn+1,im=pn+2;
+        var content="q 595 0 0 842 0 0 cm /Im"+i+" Do Q";
+        obj(pn,["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "+
+          "/Resources << /XObject << /Im"+i+" "+im+" 0 R >> >> /Contents "+cn+" 0 R >>"]);
+        obj(cn,["<< /Length "+content.length+" >>\nstream\n"+content+"\nendstream"]);
+        offsets[im]=len;
+        add(im+" 0 obj\n<< /Type /XObject /Subtype /Image /Width "+img.w+
+          " /Height "+img.h+" /ColorSpace /DeviceRGB /BitsPerComponent 8 "+
+          "/Filter /DCTDecode /Length "+img.bytes.length+" >>\nstream\n");
+        add(img.bytes);add("\nendstream\nendobj\n");
+      });
+      var xref=len,count=3+imgs.length*3;
+      add("xref\n0 "+count+"\n0000000000 65535 f \n");
+      for(var n=1;n<count;n++)add(String(offsets[n]||0).padStart(10,"0")+" 00000 n \n");
+      add("trailer\n<< /Size "+count+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF");
+      return new Blob(parts,{type:"application/pdf"});
+    });
+  }
+  function excelBlob(data){
+    var sub="";try{sub=branchName()}catch(e){}
+    var html="<html><head><meta charset='utf-8'></head><body>"+
+      "<h2 style='color:#123a7a'>Staff Hub — "+escH(data.title)+"</h2>"+
+      "<p>"+escH([sub,data.period,data.rows.length+" record(s)",data.extra||""]
+        .filter(Boolean).join(" • "))+"</p>"+
+      "<table border='1' cellspacing='0' cellpadding='6'><tr>"+
+      data.cols.map(function(c){
+        return "<th style='background:#123a7a;color:#fff'>"+escH(c)+"</th>"}).join("")+"</tr>"+
+      (data.rows.length?data.rows.map(function(r,ri){
+        return "<tr"+(ri%2?" style='background:#f7f9fb'":"")+">"+
+          r.map(function(c){return "<td>"+escH(c)+"</td>"}).join("")+"</tr>"}).join("")
+        :"<tr><td colspan='"+data.cols.length+"'>No data in this period.</td></tr>")+
+      "</table></body></html>";
+    return new Blob(["\ufeff"+html],{type:"application/vnd.ms-excel"});
+  }
+  async function shareFile(blob,filename,mime){
+    var file=null;
+    try{file=new File([blob],filename,{type:mime})}catch(e){}
+    if(file&&navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
+      try{await navigator.share({files:[file]});return}
+      catch(e){if(e&&e.name==="AbortError")return}
+    }
+    if(typeof downloadBlob==="function")downloadBlob(blob,mime,filename);
+    else{
+      var a=document.createElement("a");
+      a.href=URL.createObjectURL(blob);a.download=filename;
+      document.body.appendChild(a);a.click();a.remove();
+    }
+    if(typeof showToast==="function")showToast("✅ "+filename+" download cheythu");
+  }
+  window.shareReportEach=async function(key,format){
+    if(!requireExtract())return;
+    closeModal();
+    try{
+      if(key==="all"){
+        if(format==="excel"){if(typeof downloadExcel==="function")downloadExcel();return}
+        if(format==="print"){if(typeof printReport==="function")printReport();return}
+        if(typeof shareReportExact==="function")return shareReportExact(format);
+        return;
+      }
+      var data=dataset(key);
+      var base="staff-hub-report-"+
+        data.title.replace(/[^A-Za-z0-9]+/g,"-").replace(/^-+|-+$/g,"")+
+        "-"+data.from+"_to_"+data.to;
+      if(format==="excel"){
+        await shareFile(excelBlob(data),base+".xls","application/vnd.ms-excel");
+      }else if(format==="print"){
+        var cvp=canvasOf(data),url=cvp.toDataURL("image/jpeg",0.95);
+        var w=window.open("","_blank");
+        if(!w){await shareFile(await pdfFromCanvas(cvp),base+".pdf","application/pdf");return}
+        w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>"+
+          escH(data.title)+"</title><style>@page{size:A4;margin:10mm}body{margin:0}"+
+          "img{display:block;width:100%;height:auto}</style></head><body>"+
+          "<img src='"+url+"'><scr"+"ipt>window.onload=function(){"+
+          "setTimeout(function(){window.print()},300)}<\/scr"+"ipt></body></html>");
+        w.document.close();
+      }else if(format==="jpg"){
+        await shareFile(await canvasBlob(canvasOf(data),"image/jpeg",0.97),
+          base+".jpg","image/jpeg");
+      }else{
+        await shareFile(await pdfFromCanvas(canvasOf(data)),base+".pdf","application/pdf");
+      }
+    }catch(e){alert("Report file undakkan pattiyilla. Veendum try cheyyu.")}
+  };
+  window.reportEachMenu=function(key,label){
+    if(!requireExtract())return;
+    var count="";
+    try{if(key!=="all")count=" • "+dataset(key).rows.length+" record(s)"}catch(e){}
+    openModal("<h2>Share — "+escH(label)+"</h2>"+
+      "<p class='note' style='margin-top:6px'>Ee data mathram separate file aayi share cheyyum"+
+      escH(count)+". Link alla, file mathram:</p>"+
+      "<div class='perf-share-formats' style='grid-template-columns:repeat(2,1fr)'>"+
+      "<button type='button' onclick=\"shareReportEach('"+key+"','pdf')\">PDF<small>file</small></button>"+
+      "<button type='button' onclick=\"shareReportEach('"+key+"','jpg')\">JPG<small>image</small></button>"+
+      "<button type='button' onclick=\"shareReportEach('"+key+"','excel')\">Excel<small>file</small></button>"+
+      "<button type='button' onclick=\"shareReportEach('"+key+"','print')\">Print<small>same report</small></button>"+
+      "</div><div class='row' style='margin-top:14px;justify-content:flex-end'>"+
+      "<button class='btn ghost' onclick='closeModal()'>Cancel</button></div>");
+  };
+
+  /* ---------- panel + extract buttons visibility ---------- */
+  var lastSig="";
+  function signature(){
+    var f=function(id){var n=el(id);return n?n.value:""};
+    var role="";try{role=(me?me.role+"|"+accountType(me):"public")}catch(e){}
+    var counts="";
+    try{counts=[state.movements.length,
+      JSON.stringify(state.dutyStatusMarks||{}).length,
+      JSON.stringify(state.performance||{}).length,
+      JSON.stringify(state.cashDiff||state.cash||{}).length].join("|")}catch(e){}
+    return [role,f("rType"),f("rPeriod"),f("rDate"),f("rFrom"),f("rTo"),
+      f("rSection"),f("rStaff"),counts].join("~");
+  }
+  function syncPanel(){
+    var view=el("view-reports");if(!view)return;
+    var ra=el("reportActions");
+    var can=canExtractReport();
+    /* Extract/share/print/download buttons: Supervisor/Manager/Admin mathram.
+       CS / Staff / Public-inu Reports view mathram. */
+    if(ra)ra.style.display=can?"":"none";
+    var note=el("reportExtractNote");
+    if(!can){
+      var old=el("reportEachPanel");if(old)old.remove();
+      lastSig="";
+      if(!note&&ra){
+        note=document.createElement("div");
+        note.id="reportExtractNote";note.className="rep-viewonly";
+        note.textContent="🔒 Reports view mathram — extract / share / print Supervisor / Manager (Action Login) / Admin mathram aanu.";
+        ra.insertAdjacentElement("afterend",note);
+      }
+      if(note)note.style.display="";
+      return;
+    }
+    if(note)note.style.display="none";
+    var sig=signature();
+    var panel=el("reportEachPanel");
+    if(panel&&sig===lastSig)return;
+    lastSig=sig;
+    var counts={};
+    items().forEach(function(it){
+      if(it.key==="all")return;
+      try{counts[it.key]=dataset(it.key).rows.length}catch(e){counts[it.key]=0}
+    });
+    var html="<h3>📤 Share each report separately</h3>"+
+      "<p class='note'>Oro data-yum separate aayi share cheyyam — Absent, Week Off, "+
+      "Sick, Break, Performance ellaam. Mukalil select cheytha date / section / staff "+
+      "filter thanne apply aavum. PDF / JPG / Excel / Print — file mathram, link illa.</p>"+
+      "<div class='rep-each-grid'>"+
+      items().map(function(it){
+        return "<button type='button' class='rep-each-btn"+(it.all?" all":"")+
+          "' onclick=\"reportEachMenu('"+it.key+"','"+
+          escH(it.label).replace(/'/g,"\\'")+"')\">"+escH(it.label)+
+          (it.key==="all"?"":"<span class='cnt'>"+(counts[it.key]||0)+"</span>")+
+          "</button>";
+      }).join("")+"</div>";
+    if(!panel){
+      panel=document.createElement("div");
+      panel.id="reportEachPanel";panel.className="rep-each";
+      if(ra)ra.insertAdjacentElement("afterend",panel);
+      else view.appendChild(panel);
+    }
+    panel.innerHTML=html;
+  }
+  window.syncReportEachPanel=syncPanel;
+
+  /* Ella pazhaya extract/share/print/download route-um guard */
+  ["downloadExcel","downloadWord","downloadCSV","downloadPDF",
+   "downloadReportChartJPG","shareReportChart","shareReportExact",
+   "printReport","shareWhatsApp","downloadPerformanceReport"]
+  .forEach(function(name){
+    var prev=window[name];
+    if(typeof prev!=="function"||prev.__extractGuarded)return;
+    var wrapped=function(){
+      if(!requireExtract())return;
+      return prev.apply(this,arguments);
+    };
+    wrapped.__extractGuarded=true;
+    window[name]=wrapped;
+    try{eval(name+"=window[name]")}catch(e){}
+  });
+
+  var prevRenderReport=window.renderReport;
+  if(typeof prevRenderReport==="function"&&!prevRenderReport.__eachWrapped){
+    var wrappedRender=function(){
+      var r=prevRenderReport.apply(this,arguments);
+      try{syncPanel()}catch(e){}
+      return r;
+    };
+    wrappedRender.__eachWrapped=true;
+    window.renderReport=wrappedRender;
+    try{eval("renderReport=window.renderReport")}catch(e){}
+  }
+  try{syncPanel()}catch(e){}
+  setInterval(function(){try{syncPanel()}catch(e){}},700);
+})();
+</script>
 </body>
 </html>
