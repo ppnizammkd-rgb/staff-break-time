@@ -1127,7 +1127,8 @@ function actualFromDuty(dutyKey,timeVal){
   return d;
 }
 function tickClock(){
-  var d=new Date();var el=document.getElementById("clock");if(el)el.textContent=fmtTime(d.toISOString());
+  var d=new Date();var el=document.getElementById("clock");
+  if(el){var t=fmtTime(d.toISOString());if(el.textContent!==t)el.textContent=t}
 }
 setInterval(tickClock,1000);tickClock();
 /* ============ Auth ============ */
@@ -2927,10 +2928,11 @@ function renderHighlightPanels(active){
 function updateTimers(){
   document.querySelectorAll("[data-timer]").forEach(function(el){
     var mins=(Date.now()-new Date(el.getAttribute("data-timer")))/60000;
-    el.textContent=fmtDur(mins);
+    var t=fmtDur(mins);if(el.textContent!==t)el.textContent=t;
   });
   if(state)document.querySelectorAll("[data-break-progress]").forEach(function(el){
-    el.textContent=breakProgressText(el.getAttribute("data-break-progress"),dutyTodayKey());
+    var t=breakProgressText(el.getAttribute("data-break-progress"),dutyTodayKey());
+    if(el.textContent!==t)el.textContent=t;
   });
 }
 setInterval(function(){updateTimers()},1000);
@@ -7595,7 +7597,7 @@ function installApp(){
     var sec=(typeof currentSection!=="undefined"&&currentSection)||"home";
     var tab=(typeof currentTimeTab!=="undefined"&&currentTimeTab)||"dashboard";
     var key=sec==="time"?tab:sec;
-    var t=document.getElementById("v2title");if(t)t.textContent=titles[key]||titles[sec]||"Staff Hub";
+    var t=document.getElementById("v2title");if(t){var _tt=titles[key]||titles[sec]||"Staff Hub";if(t.textContent!==_tt)t.textContent=_tt}
     /* SIDE_MENU_SINGLE: oru highlight mathram. Time section-il
        Reports/Admin tab aanenkil aa button mathram on, Time alla
        (randum on aayirunnu — overlap/flicker). */
@@ -7612,15 +7614,16 @@ function installApp(){
         (inBottom&&!_cs&&n==="more"&&["cash","reports","admin","manual"].indexOf(wantNav)>=0);
       if(b.classList.contains("on")!==on)b.classList.toggle("on",on);
     });
-    document.querySelectorAll("[data-v2tool]").forEach(function(b){b.classList.toggle("on",b.getAttribute("data-v2tool")===tab)});
+    document.querySelectorAll("[data-v2tool]").forEach(function(b){var _on=b.getAttribute("data-v2tool")===tab;if(b.classList.contains("on")!==_on)b.classList.toggle("on",_on)});
     var p=document.getElementById("v2profile");
     if(p){var my=(typeof myStaff==="function")?myStaff():null;
-      p.textContent=me?((typeof isStaff==="function"&&isStaff()&&my)?my.name:me.username):"Login";
-      p.setAttribute("aria-label",me?"Profile":"Login");}
+      var _pn=me?((typeof isStaff==="function"&&isStaff()&&my)?my.name:me.username):"Login";
+      if(p.textContent!==_pn)p.textContent=_pn;
+      var _pa=me?"Profile":"Login";if(p.getAttribute("aria-label")!==_pa)p.setAttribute("aria-label",_pa);}
     var ss=document.getElementById("syncStatus"),vs=document.getElementById("v2sync");
-    if(ss&&vs)vs.textContent=ss.textContent.replace(/^[^\w]+/,"");
+    if(ss&&vs){var _sv=ss.textContent.replace(/^[^\w]+/,"");if(vs.textContent!==_sv)vs.textContent=_sv}
     var clock=document.getElementById("clock"),sub=document.getElementById("v2subtitle");
-    if(clock&&sub&&clock.textContent.indexOf("--")<0)sub.textContent=clock.textContent;
+    if(clock&&sub&&clock.textContent.indexOf("--")<0&&sub.textContent!==clock.textContent)sub.textContent=clock.textContent;
   }
   window.v2SyncUI=v2SyncUI;
   var _showSection=showSection,_showTab=showTab;
@@ -8171,7 +8174,8 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
   function tickClock(){
     var c=clockText();
     document.querySelectorAll("[data-home-clock]").forEach(function(el){
-      el.innerHTML=esc(c.time)+"<small>"+esc(c.date)+"</small>";
+      var h=esc(c.time)+"<small>"+esc(c.date)+"</small>";
+      if(el.dataset.clockSig!==h){el.dataset.clockSig=h;el.innerHTML=h}
     });
   }
   setInterval(tickClock,1000);
@@ -8942,16 +8946,21 @@ input,select{font-size:14.5px}
       el.dataset.pubOrigHtml=el.innerHTML;
       el.dataset.pubOrigOnclick=el.getAttribute("onclick")||"";
     }
-    if(isPublic()){
-      if(el.innerHTML!==html)el.innerHTML=html;
-      if(el.getAttribute("onclick")!==onclick)el.setAttribute("onclick",onclick);
-      if(el.style.display!=="")el.style.display="";
-    }else{
-      if(el.innerHTML!==el.dataset.pubOrigHtml)el.innerHTML=el.dataset.pubOrigHtml;
-      if(el.dataset.pubOrigOnclick&&el.getAttribute("onclick")!==el.dataset.pubOrigOnclick)
-        el.setAttribute("onclick",el.dataset.pubOrigOnclick);
-      if(el.style.display!=="")el.style.display="";
+    /* NAV_STABLE_V12: signature vechu mathram write. innerHTML compare
+       SVG serialization karanam eppozhum mismatch aayi oro second-um
+       icon veendum varachu jerking undakki. Duplicate/public-hidden
+       button-ine unhide cheyyilla (vere timer hide cheyyum -> shiver). */
+    var pub=isPublic();
+    var wantHtml=pub?html:el.dataset.pubOrigHtml;
+    var wantOc=pub?onclick:el.dataset.pubOrigOnclick;
+    var sig=(pub?"pub|":"in|")+wantHtml+"|"+wantOc;
+    if(el.dataset.pubNavSig!==sig){
+      el.dataset.pubNavSig=sig;
+      el.innerHTML=wantHtml;
+      if(wantOc)el.setAttribute("onclick",wantOc);
     }
+    if(!el.dataset.dupHidden&&!el.dataset.pubOnly4Hidden&&
+       el.style.display==="none"&&pub)el.style.display="";
   }
   function hidePublic(el){
     if(!el)return;
@@ -9026,14 +9035,16 @@ input,select{font-size:14.5px}
       sheet.appendChild(ab);
     }
     var pma=document.getElementById("pubMoreAdmin");
-    if(pma)pma.style.display=pub?"":"none";
+    if(pma){var _d=pub?"":"none";if(pma.style.display!==_d)pma.style.display=_d}
     var pmt=document.getElementById("pubMoreTotals");
-    if(pmt)pmt.style.display="none";
+    if(pmt&&pmt.style.display!=="none")pmt.style.display="none";
     if(sheet)sheet.querySelectorAll("button.item").forEach(function(b){
       var oc=b.getAttribute("onclick")||"";
       if(oc.indexOf("v2Go('cash')")>=0){
-        var cashHtml=pubIcon("card")+" Cash Card — My Difference";
-        if(b.innerHTML!==cashHtml)b.innerHTML=cashHtml;
+        if(b.dataset.cashNavSig!=="cashcard"){
+          b.dataset.cashNavSig="cashcard";
+          b.innerHTML=pubIcon("card")+" Cash Card — My Difference";
+        }
       }
     });
     /* Side menu (desktop): Admin Login separate, Install stays. */
@@ -9045,7 +9056,7 @@ input,select{font-size:14.5px}
       side.appendChild(sb);
     }
     var psa=document.getElementById("pubSideAdmin");
-    if(psa)psa.style.display=pub?"":"none";
+    if(psa){var _d2=pub?"":"none";if(psa.style.display!==_d2)psa.style.display=_d2}
     /* Install always available to Public. */
     var ib=document.getElementById("installBtn");
     if(ib&&pub&&!(typeof isStandalone==="function"&&isStandalone()))ib.classList.remove("hidden");
@@ -9059,7 +9070,7 @@ input,select{font-size:14.5px}
       if(loginBox)drawer.insertBefore(mb,loginBox);else drawer.appendChild(mb);
     }
     var pmi=document.getElementById("pubMenuInstall");
-    if(pmi)pmi.style.display=pub?"":"none";
+    if(pmi){var _d3=pub?"":"none";if(pmi.style.display!==_d3)pmi.style.display=_d3}
     /* Titles for the Public views. */
     if(pub&&typeof currentSection!=="undefined"){
       var t=document.getElementById("v2title");
@@ -10534,7 +10545,7 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
     ensureButtons();
     var on=!!(typeof me!=="undefined"&&me);
     ["v2logoutBtn","v2moreLogout","v2sideLogout"].forEach(function(id){
-      var b=el(id);if(b)b.classList.toggle("on",on);
+      var b=el(id);if(b&&b.classList.contains("on")!==on)b.classList.toggle("on",on);
     });
     var p=el("v2profile");
     if(p&&!on&&p.textContent!=="Login")p.textContent="Login";
@@ -13351,14 +13362,20 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
 
   function setBtn(btn,html,onclick){
     if(!btn)return;
-    if(btn.innerHTML!==html)btn.innerHTML=html;
-    if(btn.getAttribute("onclick")!==onclick)btn.setAttribute("onclick",onclick);
-    if(btn.style.display!=="")btn.style.display="";
-    btn.classList.remove("hidden");
+    /* NAV_STABLE_V12 signature: SVG innerHTML compare eppozhum
+       mismatch aayirunnu, oro 700ms-um icon rewrite = jerking. */
+    var sig=html+"|"+onclick;
+    if(btn.dataset.csNavSig!==sig){
+      btn.dataset.csNavSig=sig;btn.innerHTML=html;
+      btn.setAttribute("onclick",onclick);
+    }
+    if(!btn.dataset.dupHidden&&!btn.dataset.pubOnly4Hidden&&
+       btn.style.display==="none")btn.style.display="";
+    if(btn.classList.contains("hidden"))btn.classList.remove("hidden");
   }
   function syncCS(){
     var cs=isCS();
-    document.body.classList.toggle("csmode2",cs);
+    if(document.body.classList.contains("csmode2")!==cs)document.body.classList.toggle("csmode2",cs);
     if(!cs){
       /* CS vittu Public/Admin/Supervisor/Staff aayal CS mutations
          restore cheyyunnu (Performance button Reports aayi nilkkaruthu).
@@ -13366,7 +13383,10 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
          thanne set cheyyum, ivide thodilla. */
       document.querySelectorAll(".v2bottom [data-v2nav]").forEach(function(b){
         var n=b.getAttribute("data-v2nav");
-        if(b.style.display==="none")b.style.display="";
+        /* Public aanenkil unhide cheyyilla: PUBLIC_ONLY4 hide cheyyunnathum
+           ivide unhide cheyyunnathum thammil fight cheythu shiver aayi. */
+        if(typeof me!=="undefined"&&me&&!b.dataset.dupHidden&&
+           b.style.display==="none")b.style.display="";
         if(n==="performance")setBtn(b,'<svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Performance',"v2Go('performance')");
         else if(n==="time"&&typeof me!=="undefined"&&me)
           setBtn(b,'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Time',"v2Go('time')");
@@ -13389,10 +13409,10 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     /* Bottom bar: Timeline | Reports mathram (2 options). */
     document.querySelectorAll(".v2bottom [data-v2nav]").forEach(function(b){
       var n=b.getAttribute("data-v2nav");
-      if(n==="home"){b.style.order="1";setBtn(b,'<svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v10H3z"/></svg>Dashboard',"v2Go('home')")}
-      else if(n==="time"){b.style.order="2";setBtn(b,'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Timeline',"v2Go('time')")}
-      else if(n==="performance"){b.style.order="3";setBtn(b,'<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports',"v2Tab('reports')")}
-      else b.style.display="none"; /* Schedule / More illa */
+      if(n==="home"){if(b.style.order!=="1")b.style.order="1";setBtn(b,'<svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v10H3z"/></svg>Dashboard',"v2Go('home')")}
+      else if(n==="time"){if(b.style.order!=="2")b.style.order="2";setBtn(b,'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Timeline',"v2Go('time')")}
+      else if(n==="performance"){if(b.style.order!=="3")b.style.order="3";setBtn(b,'<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports',"v2Tab('reports')")}
+      else if(b.style.display!=="none")b.style.display="none"; /* Schedule / More illa */
     });
     /* Desktop side menu: Time Management | Reports mathram.
        Install + side Logout CSS vazhi hidden (Logout mukalil mathram). */
@@ -13469,7 +13489,7 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     var picked=null;
     btns.forEach(function(b){
       if(b.id==="v2sideLogout")return; /* .on = visible, highlight alla */
-      if(window.getComputedStyle(b).display==="none"){b.classList.remove("on");return}
+      if(window.getComputedStyle(b).display==="none"){if(b.classList.contains("on"))b.classList.remove("on");return}
       var label=(b.textContent||"").replace(/\s+/g," ").trim().toLowerCase();
       var nav=b.getAttribute("data-v2nav")||"";
       var match=nav?nav===want:
@@ -13484,8 +13504,8 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
       var csWant=sec==="home"?"home":
         (sec==="time"&&tab==="reports")?"performance":"time";
       document.querySelectorAll(".v2bottom [data-v2nav]").forEach(function(b){
-        var n=b.getAttribute("data-v2nav");
-        b.classList.toggle("on",n===csWant);
+        var n=b.getAttribute("data-v2nav"),on=n===csWant;
+        if(b.classList.contains("on")!==on)b.classList.toggle("on",on);
       });
     }
   }
@@ -14258,7 +14278,7 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     /* Extract/share/print/download buttons: Supervisor/Manager/Admin mathram.
        CS / Staff / Public-inu Reports view mathram. */
     var isCSrep=typeof isCustomerService==="function"&&isCustomerService();
-    if(ra)ra.style.display=(can||isCSrep)?"":"none";
+    if(ra){var _rd=(can||isCSrep)?"":"none";if(ra.style.display!==_rd)ra.style.display=_rd}
     var note=el("reportExtractNote");
     if(!can&&isCSrep){
       var oldP=el("reportEachPanel");if(oldP)oldP.remove();lastSig="";
@@ -14271,12 +14291,14 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
           ra.appendChild(sb);
         }
         Array.prototype.slice.call(ra.children).forEach(function(ch){
-          ch.style.display=ch.id==="csReportShareBtn"?"":"none";});
+          var _cd=ch.id==="csReportShareBtn"?"":"none";
+          if(ch.style.display!==_cd)ch.style.display=_cd;});
       }
       if(!note&&ra){note=document.createElement("div");note.id="reportExtractNote";
         note.className="rep-viewonly";ra.insertAdjacentElement("afterend",note);}
-      if(note){note.style.display="";
-        note.textContent="📊 Reports view + Share mathram. Date / category / section select cheythu report sort cheyyam, pinne Share.";}
+      if(note){if(note.style.display!=="")note.style.display="";
+        var _nt="📊 Reports view + Share mathram. Date / category / section select cheythu report sort cheyyam, pinne Share.";
+        if(note.textContent!==_nt)note.textContent=_nt;}
       return;
     }
     if(!can){
@@ -14288,10 +14310,10 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
         note.textContent="🔒 Reports view mathram — extract / share / print Supervisor / Manager (Action Login) / Admin mathram aanu.";
         ra.insertAdjacentElement("afterend",note);
       }
-      if(note)note.style.display="";
+      if(note&&note.style.display!=="")note.style.display="";
       return;
     }
-    if(note)note.style.display="none";
+    if(note&&note.style.display!=="none")note.style.display="none";
     var sig=signature();
     var panel=el("reportEachPanel");
     if(panel&&sig===lastSig)return;
@@ -14394,7 +14416,7 @@ body.csmode2 #reportActions{display:flex!important}
   function sync(){
     var cs=isCS(),btn=el("csReportShareBtn");
     if(!cs){
-      if(btn)btn.style.display="none";
+      if(btn&&btn.style.display!=="none")btn.style.display="none";
       if(wasCS){var ra0=el("reportActions");
         if(ra0)Array.prototype.slice.call(ra0.children).forEach(function(ch){
           if(ch.id!=="csReportShareBtn")ch.style.display="";});}
@@ -14405,16 +14427,18 @@ body.csmode2 #reportActions{display:flex!important}
      ["bnav-home",'<span class="bic">🏠</span>Dashboard',"bnavGo('home')"],
      ["menu-home",'Dashboard <span class="dot"></span><span class="arrow">↗</span>',"menuGo('home')"]
     ].forEach(function(x){var b=el(x[0]);if(!b)return;
-      b.classList.remove("hidden");b.style.display="";
-      if(b.innerHTML!==x[1])b.innerHTML=x[1];
-      if(b.getAttribute("onclick")!==x[2])b.setAttribute("onclick",x[2]);});
+      if(b.classList.contains("hidden"))b.classList.remove("hidden");
+      if(!b.dataset.dupHidden&&b.style.display==="none")b.style.display="";
+      var sig=x[1]+"|"+x[2];
+      if(b.dataset.dashNavSig!==sig){b.dataset.dashNavSig=sig;b.innerHTML=x[1];
+        b.setAttribute("onclick",x[2]);}});
     /* Reports: oru Share button mathram, date/category filters mukalil */
     var ra=el("reportActions");
     if(ra){
       if(!btn){btn=document.createElement("button");btn.className="btn sm";
         btn.id="csReportShareBtn";btn.textContent="📤 Share";
         btn.setAttribute("onclick","csReportShareMenu()");ra.appendChild(btn);}
-      ra.style.display="";
+      if(ra.style.display!=="")ra.style.display="";
       Array.prototype.slice.call(ra.children).forEach(function(ch){
         var want=ch.id==="csReportShareBtn"?"":"none";
         if(ch.style.display!==want)ch.style.display=want;});
@@ -14424,7 +14448,8 @@ body.csmode2 #reportActions{display:flex!important}
     var tab=(typeof currentTimeTab!=="undefined"&&currentTimeTab)||"dashboard";
     var wantNav=sec==="home"?"home":(sec==="time"&&tab==="reports")?"performance":"time";
     document.querySelectorAll(".v2bottom [data-v2nav]").forEach(function(b){
-      b.classList.toggle("on",b.getAttribute("data-v2nav")===wantNav);});
+      var on=b.getAttribute("data-v2nav")===wantNav;
+      if(b.classList.contains("on")!==on)b.classList.toggle("on",on);});
   }
   window.syncCSDashReport=sync;
   sync();setInterval(sync,300);
@@ -14614,16 +14639,20 @@ body.pub-no-daily .v2bottom [data-v2nav="more"]{order:4}
   window.showSection=showSection;
   window.publicUpdatesGo=function(){showSection("performance")};
   function sync(){
-    document.body.classList.toggle("pub-no-daily",isPub());
-    if(isPub()){
+    var pub=isPub();
+    if(document.body.classList.contains("pub-no-daily")!==pub)
+      document.body.classList.toggle("pub-no-daily",pub);
+    if(pub){
       document.querySelectorAll("button").forEach(function(b){
         var t=(b.textContent||"").trim();
-        if(/^Daily Activity/.test(t)&&b.id!=="sec-time"){
+        if(/^Daily Activity/.test(t)&&b.id!=="sec-time"&&
+           b.style.display!=="none"){
           b.dataset.pubDailyHidden="1";b.style.display="none";}
       });
     }else{
       document.querySelectorAll("button[data-pub-daily-hidden]").forEach(function(b){
-        delete b.dataset.pubDailyHidden;b.style.display="";});
+        delete b.dataset.pubDailyHidden;
+        if(b.style.display==="none")b.style.display="";});
     }
     if(isPub()){
       var title=document.getElementById("v2title");
@@ -14990,13 +15019,13 @@ body.pub-no-daily .v2bottom [data-v2nav="more"]{order:4}
     /* Duplicate / long notes out; Selected bar replaces them */
     view.querySelectorAll("p.note").forEach(function(p){
       var t=p.textContent||"";
-      if(/Select From date|Choose Daily|only that category is shown/.test(t))
-        p.style.display="none";
+      if(/Select From date|Choose Daily|only that category is shown/.test(t)&&
+         p.style.display!=="none")p.style.display="none";
     });
-    var rangeNote=el("rRangeNote");if(rangeNote)rangeNote.style.display="none";
+    var rangeNote=el("rRangeNote");if(rangeNote&&rangeNote.style.display!=="none")rangeNote.style.display="none";
     var roster=el("reportRosterNote");
-    if(roster&&!/Duty roster/.test(roster.textContent))roster.style.display="none";
-    else if(roster)roster.style.display="";
+    if(roster){var _rod=/Duty roster/.test(roster.textContent)?"":"none";
+      if(roster.style.display!==_rod)roster.style.display=_rod}
     var ra=el("reportActions");
     var summary=el("repSelected");
     if(ra&&!summary){
@@ -15014,10 +15043,10 @@ body.pub-no-daily .v2bottom [data-v2nav="more"]{order:4}
       var escH=function(x){return String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;")};
       var html="<b>Selected:</b> "+escH(cat)+(dates?" • "+escH(dates):"")+" • "+escH(sec)+" • "+escH(staff)+
         "<br>Below graph + tables, and every Share / Download, use only this selection.";
-      if(summary.innerHTML!==html)summary.innerHTML=html;
+      if(summary.dataset.selSig!==html){summary.dataset.selSig=html;summary.innerHTML=html}
       var locked=false;
       try{locked=typeof canReports==="function"&&!canReports()}catch(e){}
-      summary.style.display=locked?"none":"";
+      var _sd=locked?"none":"";if(summary.style.display!==_sd)summary.style.display=_sd;
     }
     /* Quick chip active state */
     if(from&&to){
@@ -15036,7 +15065,7 @@ body.pub-no-daily .v2bottom [data-v2nav="more"]{order:4}
         else if(kind==="month"){
           on=from.value===key(new Date(d.getFullYear(),d.getMonth(),1))&&
              to.value===key(new Date(d.getFullYear(),d.getMonth()+1,0))}
-        b.classList.toggle("on",!!on);
+        if(b.classList.contains("on")!==!!on)b.classList.toggle("on",!!on);
       });
     }
     /* Grouped actions, clear names, one order every time */
@@ -15070,13 +15099,14 @@ body.pub-no-daily .v2bottom [data-v2nav="more"]{order:4}
     /* Separate-share panel: collapsed, clear heading */
     var panel=el("reportEachPanel");
     if(panel){
-      if(!panel.dataset.repOpen)panel.classList.add("rep-collapsed");
+      if(!panel.dataset.repOpen&&!panel.classList.contains("rep-collapsed"))
+        panel.classList.add("rep-collapsed");
       var ph=panel.querySelector("h3");
       if(ph){
         var open=!panel.classList.contains("rep-collapsed");
         var want='<span>Share one data separately — Absent / Week Off / Sick / Break…</span>'+
           '<span class="rep-toggle">'+(open?"Hide ▲":"Show ▼")+"</span>";
-        if(ph.innerHTML!==want)ph.innerHTML=want;
+        if(ph.dataset.repSig!==want){ph.dataset.repSig=want;ph.innerHTML=want}
         if(ph.getAttribute("onclick")!=="repToggleEach()")
           ph.setAttribute("onclick","repToggleEach()");
       }
@@ -15091,7 +15121,8 @@ body.pub-no-daily .v2bottom [data-v2nav="more"]{order:4}
       var empties=cards.filter(function(c){return c.querySelector(".gf-empty")&&
         c.id!=="reportAiBasis"&&c.id!=="reportOverHeat"&&c.id!=="reportStarCard"});
       empties.forEach(function(c,i){
-        c.style.display=(real.length||i>0)?"none":"";
+        var d=(real.length||i>0)?"none":"";
+        if(c.style.display!==d)c.style.display=d;
       });
     }
     /* Empty entry tables: hide heading + table (totals stay) */
@@ -15100,8 +15131,9 @@ body.pub-no-daily .v2bottom [data-v2nav="more"]{order:4}
       var wrap=t.closest?t.closest(".tblwrap"):t.parentElement;
       var head=wrap?wrap.previousElementSibling:null;
       var empty=!!t.querySelector("td.empty");
-      if(wrap)wrap.style.display=empty?"none":"";
-      if(head&&head.tagName==="H3")head.style.display=empty?"none":"";
+      var _d=empty?"none":"";
+      if(wrap&&wrap.style.display!==_d)wrap.style.display=_d;
+      if(head&&head.tagName==="H3"&&head.style.display!==_d)head.style.display=_d;
     });
   }
   window.syncReportsClear=sync;
@@ -15161,7 +15193,8 @@ body.pub-no-daily .v2bottom [data-v2nav="more"]{order:4}
         var dupKey=nav?("nav:"+nav):("label:"+label);
         if(label&&seen[dupKey]){
           if(b.style.display!=="none")b.style.display="none";
-          b.classList.remove("on");return;
+          b.dataset.dupHidden="1";
+          if(b.classList.contains("on"))b.classList.remove("on");return;
         }
         if(label)seen[dupKey]=true;
         var match=nav===want||
@@ -15369,13 +15402,13 @@ body.pub-only4 .menudrawer .menulogin{order:9}
         b.dataset.pubOnly4Onclick=b.getAttribute("onclick")||"";
         b.dataset.pubOnly4Nav=b.getAttribute("data-v2nav")||"more";
       }
-      if(b.innerHTML!==CASH_SVG)b.innerHTML=CASH_SVG;
+      if(b.dataset.only4Sig!=="pubcash"){b.dataset.only4Sig="pubcash";b.innerHTML=CASH_SVG}
       if(b.getAttribute("onclick")!=="v2Go('cash')")b.setAttribute("onclick","v2Go('cash')");
       if(b.getAttribute("data-v2nav")!=="cash")b.setAttribute("data-v2nav","cash");
       if(b.style.display==="none")b.style.display="";
     }else if(b.dataset.pubOnly4Orig&&wasPub){
       /* Login aayal More restore — oru pravashyam mathram */
-      b.innerHTML=b.dataset.pubOnly4Orig;
+      b.dataset.only4Sig="";b.innerHTML=b.dataset.pubOnly4Orig;
       b.setAttribute("onclick",b.dataset.pubOnly4Onclick);
       b.setAttribute("data-v2nav",b.dataset.pubOnly4Nav);
       delete b.dataset.pubOnly4Orig;
@@ -15445,5 +15478,20 @@ body.pub-only4 .menudrawer .menulogin{order:9}
 })();
 </script>
 
+<style id="nav-stable-v12">
+/* NAV_STABLE_V12 — icons jerking/shivering final guard: fixed icon
+   box, no transition/animation/transform on nav+feature buttons,
+   stable scrollbar (width jump illa), tabular timer numbers. */
+html{scrollbar-gutter:stable}
+.v2side button,.v2bottom button,nav.sections button,.bottomnav button,
+.menudrawer button,.v2tools button,nav.tabs button{
+  transition:none!important;animation:none!important;transform:none!important}
+.v2side button svg,.v2bottom button svg,nav.sections button svg,
+.bottomnav button svg,.menudrawer button svg,.v2tools button svg{
+  flex:none!important;width:20px;height:20px}
+.v2bottom button svg{width:22px;height:22px}
+.v2side button{min-height:44px}
+.v2bottom{min-height:60px}
+</style>
 </body>
 </html>
