@@ -2820,10 +2820,13 @@ function renderDashboard(){
     var mark=dutyStatusMarkFor(s.id),onDuty=active.some(function(x){return x.id===s.id});
     var status=mark&&!onDuty?dutyStatusBadgeClass(mark.status):om?om.type:"duty";
     var statusLabel=mark&&!onDuty?dutyStatusLabel(mark.status):om?("On "+activityLabel(om.type)):"On Duty";
+    /* Common edit mathram: Break/Prayer/Other/Washroom oro onninum
+       separate pencil/edit illa. Limits plain text aayi kanikkum;
+       change cheyyan common ✏️ Edit button mathram (ella activity
+       minutes-um ore modal-il). */
     var limits='<div class="limitrow">'+activityTypes().map(function(a){
       var lim=fmtDur(allowanceForType(s.id,a.id));
-      return canAct()?'<button title="Edit '+esc(a.name)+' minutes for '+esc(s.name)+'" onclick="editActivityAllowance(\''+s.id+'\',\''+a.id+'\')">'+esc(a.icon||"")+" "+esc(a.name)+" "+lim+' ✏️</button>'
-        :'<span>'+esc(a.icon||"")+" "+esc(a.name)+" "+lim+"</span>";
+      return '<span>'+esc(a.icon||"")+" "+esc(a.name)+" "+lim+"</span>";
     }).join('<span class="dot">·</span>')+(canAct()?'<button class="btn ghost sm" style="margin-left:6px;padding:2px 8px" title="Edit Break / Prayer / Other / Washroom minutes for '+esc(s.name)+'" onclick="editStaffActivityMinutes(\''+s.id+'\')">✏️ Edit</button>':"")+"</div>";
     var head='<div class="row" style="justify-content:space-between;align-items:flex-start"><div class="row" style="align-items:flex-start"><div class="avatar">'+esc(initials(s.name))+'</div>'+
       '<div><div class="name">'+esc(s.name)+overTypes.map(function(a){return ' <span class="badge over">🔴 OVER '+esc(a.name.toUpperCase())+"</span>"}).join("")+'</div>'+
@@ -4355,7 +4358,7 @@ function renderAdmin(){
   branchStaffAll.forEach(function(s){
     var sec=sectionOf(s);
     html+='<tr data-staff-search="'+esc(staffSearchData(s))+'"><td>'+esc(s.name)+"</td><td>"+esc(dispId(s))+"</td><td>"+esc(branchName(s.branchId))+"</td><td>"+esc(sec.name)+"</td><td>"+
-      (s.dutyOverride?Number(s.dutyOverride):sec.dutyHours)+'h</td><td>'+activityTypes().map(function(a){return esc(a.icon||"")+" "+esc(a.name)+" "+fmtDur(allowanceForType(s.id,a.id))+(a.id==="break"&&allowanceMetaFor(s.id).split?" (Split)":"")+' <button class="btn ghost sm" onclick="editActivityAllowance(\''+s.id+'\',\''+a.id+'\')">Edit</button>'}).join("<br>")+'</td><td>'+esc(s.phone||"")+"</td><td>"+esc(s.joiningDate||"")+
+      (s.dutyOverride?Number(s.dutyOverride):sec.dutyHours)+'h</td><td>'+activityTypes().map(function(a){return esc(a.icon||"")+" "+esc(a.name)+" "+fmtDur(allowanceForType(s.id,a.id))+(a.id==="break"&&allowanceMetaFor(s.id).split?" (Split)":"")}).join("<br>")+'<br><button class="btn ghost sm" style="margin-top:4px" title="Edit Break / Prayer / Other / Washroom minutes for '+esc(s.name)+'" onclick="editStaffActivityMinutes(\''+s.id+'\')">✏️ Edit minutes</button></td><td>'+esc(s.phone||"")+"</td><td>"+esc(s.joiningDate||"")+
       "</td><td>"+(s.active===false?"Inactive":"Active")+"</td>"+
       '<td><button class="btn ghost sm" onclick="staffForm(\''+s.id+'\')">Edit</button> '+
       '<button class="btn amber sm" onclick="toggleStaff(\''+s.id+'\')">'+(s.active===false?"Activate":"Deactivate")+"</button> "+
