@@ -11159,5 +11159,134 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
   syncAdminNote();
 })();
 </script>
+<style id="perf-share-v3">
+/* PERF_SHARE_V3 — visible Share bar under EVERY Performance
+   section heading (public + every login), PDF/JPG/Excel file. */
+.perf-section-share-bar{display:flex;justify-content:flex-end;margin:8px 0 12px}
+.perf-section-share-btn{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:9px 15px;border:1px solid #123a7a;border-radius:8px;background:#123a7a;color:#fff;font:600 13px Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;cursor:pointer}
+.perf-section-share-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+.perf-section-share-btn:active{background:#0d2f66}
+td .perf-section-share-btn{min-height:38px;padding:6px 11px;margin-left:8px}
+</style>
+<script>
+/* PERF_SHARE_V3 — user correction: top button mathram alla,
+   ORO Performance section-num Share button venam, PDF/JPG/Excel.
+   V2 buttons float cheythirunnu / chilappol kaanathirunnu; V3
+   heading-inu thazhe clear aaya share bar idunnu, render wipe
+   cheythalum MutationObserver + interval veendum idunnu.
+   Public: Performance Data + Performance Summary sections.
+   Login: Loyalty, Behaviour, Automation Closing, ella custom
+   board-um (puthiyathu add cheyyumbolum), Performance Data.
+   Staff Login: own Loyalty/Behaviour/board rows.
+   Admin Panel > Rewards toggle OFF aanel ellaam pokum. */
+(function(){
+  function el(id){return document.getElementById(id)}
+  function enabled(){try{return perfShareEnabled()}catch(e){return true}}
+  var SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>';
+  var syncing=false;
+
+  function boards(){
+    var list=[];try{list=perfBoards()||[]}catch(e){}
+    return list.slice().sort(function(a,b){
+      return String(b.name||"").length-String(a.name||"").length});
+  }
+  function titleOf(key){
+    if(key==="loyalty")return "Loyalty";
+    if(key==="behaviour")return "Behaviour";
+    if(key==="data")return "Performance Data";
+    if(key==="summary")return "Performance Summary";
+    var b=boards().find(function(x){return "board:"+x.id===key});
+    return b?b.name:"Performance";
+  }
+  function headingKey(text){
+    var t=String(text||"").replace(/\s+/g," ").trim();
+    if(!t||/^(Filter|Staff Performance|My Performance|Pending Approval|From date)/.test(t))return null;
+    if(/Performance Data/.test(t))return "data";
+    if(/Performance Summary/.test(t))return "summary";
+    if(/(^|\s)Loyalty(\s|\(|$)/.test(t))return "loyalty";
+    if(/(^|\s)Behaviour(\s|\(|$)/.test(t))return "behaviour";
+    var found=null;
+    boards().forEach(function(b){
+      if(!found&&b.name&&t.indexOf(b.name)>=0)found="board:"+b.id});
+    return found;
+  }
+  function makeBtn(key){
+    var btn=document.createElement("button");
+    btn.type="button";btn.className="perf-section-share-btn";
+    btn.setAttribute("data-perf-section-share",key);
+    btn.setAttribute("aria-label","Share "+titleOf(key)+" as PDF, JPG or Excel");
+    btn.innerHTML=SVG+"<span>Share "+titleOf(key).replace(/</g,"&lt;")+
+      " — PDF / JPG / Excel</span>";
+    btn.addEventListener("click",function(){window.sharePerformance(key)});
+    return btn;
+  }
+  function sync(){
+    if(syncing)return;
+    var view=el("view-performance");if(!view)return;
+    syncing=true;
+    try{
+      /* Remove V2 float buttons; V3 bars replace them 1-for-1. */
+      view.querySelectorAll("[data-perf-share-key]").forEach(function(b){b.remove()});
+      if(!enabled()){
+        view.querySelectorAll("[data-perf-section-share]").forEach(function(b){
+          var bar=b.closest(".perf-section-share-bar");(bar||b).remove()});
+        var topBar=el("perfShareBar");if(topBar)topBar.remove();
+        return;
+      }
+      var seen={};
+      view.querySelectorAll(".card h2, .card h3").forEach(function(h){
+        var key=headingKey(h.textContent);
+        if(!key||seen[key])return;
+        seen[key]=true;
+        /* Already has its bar right after the heading / heading row? */
+        var anchor=(h.parentElement&&h.parentElement.classList&&
+          h.parentElement.classList.contains("row"))?h.parentElement:h;
+        var next=anchor.nextElementSibling;
+        if(next&&next.classList&&next.classList.contains("perf-section-share-bar")&&
+           next.querySelector('[data-perf-section-share="'+key+'"]'))return;
+        var bar=document.createElement("div");
+        bar.className="perf-section-share-bar";
+        bar.appendChild(makeBtn(key));
+        anchor.parentNode.insertBefore(bar,anchor.nextSibling);
+      });
+      /* Staff Login rows: Loyalty / Behaviour / each board. */
+      if(typeof isStaff==="function"&&isStaff()){
+        view.querySelectorAll("table tr").forEach(function(tr){
+          var cell=tr.querySelector("td");if(!cell)return;
+          var key=headingKey(cell.textContent);
+          if(!key||seen[key])return;
+          seen[key]=true;
+          if(cell.querySelector('[data-perf-section-share="'+key+'"]'))return;
+          cell.appendChild(makeBtn(key));
+        });
+      }
+      /* Drop bars whose section no longer exists (board removed). */
+      view.querySelectorAll("[data-perf-section-share]").forEach(function(b){
+        if(!seen[b.getAttribute("data-perf-section-share")]){
+          var bar=b.closest(".perf-section-share-bar");(bar||b).remove()}
+      });
+    }finally{syncing=false}
+  }
+  window.syncPerfSectionShareButtonsV3=sync;
+
+  var prevRender=renderPerformance;
+  renderPerformance=function(){prevRender();sync()};
+  window.renderPerformance=renderPerformance;
+  var prevAuth=updateAuthUI;
+  updateAuthUI=function(){prevAuth();sync()};
+  window.updateAuthUI=updateAuthUI;
+  var prevSet=window.setPerfShareEnabled;
+  if(prevSet)window.setPerfShareEnabled=function(on){prevSet(on);sync()};
+
+  /* Self-heal if any later render/timer wipes the bars. */
+  var view=el("view-performance");
+  if(view&&window.MutationObserver){
+    new MutationObserver(function(){if(!syncing)sync()})
+      .observe(view,{childList:true,subtree:true});
+  }
+  setInterval(sync,900);
+  sync();
+})();
+</script>
 </body>
 </html>
