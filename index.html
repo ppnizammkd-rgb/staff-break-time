@@ -8338,7 +8338,10 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
     var shiftMarksToday=(state.shiftMarks&&state.shiftMarks[dk])||{};
     function shiftMarkOf(r){
       var m=shiftMarksToday[r.staff.id];
-      return m&&(m.shift==="M"||m.shift==="E")?m.shift:"";
+      if(m&&(m.shift==="M"||m.shift==="E"))return m.shift;
+      /* Cashiers default: ladies Morning, boys Evening (Admin Panel-il
+         default change cheyyam; innathe M/E icon click override). */
+      try{return window.cashierDefaultShiftME?window.cashierDefaultShiftME(r.staff):""}catch(e){return ""}
     }
     function segmentOf(r){return shiftMarkOf(r)==="E"?"E":"M"}
     function schedChip(r){
@@ -13234,7 +13237,9 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     function liveShiftCount(seg){
       return rows.filter(function(r){
         var m=shiftMarksLive[r.staff.id];
-        return r.status.key==="duty"&&m&&m.shift===seg}).length;
+        var sh=m&&(m.shift==="M"||m.shift==="E")?m.shift:
+          (window.cashierDefaultShiftME?window.cashierDefaultShiftME(r.staff):"");
+        return r.status.key==="duty"&&sh===seg}).length;
     }
     var kpis='<div class="cs-live-kpi good"><b>'+sc.duty+"/"+rows.length+'</b><span>On Duty</span></div>'+
       '<div class="cs-live-kpi"><b>'+liveShiftCount("M")+'</b><span>🌅 Morning (M)</span></div>'+
@@ -13592,11 +13597,55 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     if(!state.shiftMarks[key]||typeof state.shiftMarks[key]!=="object"||Array.isArray(state.shiftMarks[key]))state.shiftMarks[key]={};
     return state.shiftMarks[key];
   }
-  function shiftOf(staffId,day){
+  /* Cashiers default shift (Nizam, 2026-12-31): ladies ella divasavum
+     default Morning (M), boys default Evening (E). Special case-il
+     staff card / roster M/E icon click cheythal aa divasam mathram
+     maarum; next day veendum default. Default thanne Admin Panel >
+     Cashier Default Shift-il ninnu change cheyyam (state.shiftDefaults,
+     cloud-il save aavum) — M / E / No default. */
+  var LADY_IDS={"64081":1,"64082":1,"64534":1,"79515":1,"310581":1,
+    "320120":1,"320445":1,"320705":1,"332275":1,"3322775":1,"333729":1};
+  var BOY_IDS={"64084":1,"84100":1,"80971":1,"320126":1,"320696":1,
+    "320444":1,"332260":1,"333732":1,"334100":1};
+  var LADY_NAMES={ZAINAB:1,YASRI:1,ELHAM:1,ILHAM:1,KIFAH:1,KIFA:1,
+    ZAHRA:1,ANOOD:1,HANEEN:1,SAMAR:1,REHMA:1,RAHMA:1,SUHA:1};
+  var BOY_NAMES={KHALFAN:1,SALAH:1,HUSSAIN:1,HUSAIN:1,ABDLLAH:1,
+    ABDULLAH:1,MAJID:1,ASHRAF:1,SULIMAN:1,SULAIMAN:1,ALI:1,AHMAD:1,
+    AHMED:1,QUSSAI:1,MUHAMMED:1,MOHAMMED:1,MOHAMED:1,MUHAMMAD:1};
+  function isCashier(st){
+    try{return /cashier/i.test(sectionOf(st).name||"")}catch(e){return false}
+  }
+  function builtinDefaultShift(st){
+    if(!st||!isCashier(st))return "";
+    var sid=String(st.staffId||"").trim();
+    if(LADY_IDS[sid])return "M";
+    if(BOY_IDS[sid])return "E";
+    var tokens=String(st.name||"").toUpperCase().replace(/[^A-Z]+/g," ")
+      .trim().split(" ").filter(Boolean);
+    for(var i=0;i<tokens.length;i++)if(LADY_NAMES[tokens[i]])return "M";
+    for(var j=0;j<tokens.length;j++)if(BOY_NAMES[tokens[j]])return "E";
+    return "";
+  }
+  function defaultShiftOf(st){
+    if(!st||!isCashier(st))return "";
+    var custom=state&&state.shiftDefaults?state.shiftDefaults[st.id]:undefined;
+    if(custom==="M"||custom==="E"||custom==="")return custom;
+    return builtinDefaultShift(st);
+  }
+  window.cashierDefaultShiftME=defaultShiftOf;
+  window.cashierBuiltinDefaultShiftME=builtinDefaultShift;
+  function explicitShiftOf(staffId,day){
     var m=marksFor(day)[staffId];
     return m&&(m.shift==="M"||m.shift==="E")?m.shift:"";
   }
+  function shiftOf(staffId,day){
+    var ex=explicitShiftOf(staffId,day);
+    if(ex)return ex;
+    var st=null;try{st=staffById(staffId)}catch(e){}
+    return defaultShiftOf(st);
+  }
   window.shiftOfME=shiftOf;
+  window.explicitShiftOfME=explicitShiftOf;
   function isPack(st){try{return isPackingStaff(st)}catch(e){return /packing/i.test(sectionOf(st).name||"")}}
   function groups(){
     var dk=dutyTodayKey(),marks=marksFor(dk),duty=[],marked=[];
@@ -13649,7 +13698,10 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
       return sh?'<span class="shift-me-badge '+sh.toLowerCase()+'">'+sh+" — "+(sh==="M"?"Morning":"Evening")+"</span>":"";
     }
     var q=String(staffId).replace(/'/g,"\\'");
-    return (inline?"":'<span class="shift-me-label">Shift</span>')+
+    var stB=null;try{stB=staffById(staffId)}catch(e){}
+    var defB=defaultShiftOf(stB);
+    return (inline?"":'<span class="shift-me-label">Shift'+
+      (defB?' • Default '+(defB==="M"?"🌅 M":"🌙 E"):"")+'</span>')+
       '<button type="button" class="shift-me-btn m'+(sh==="M"?" on":"")+'" title="Morning shift" aria-label="Morning" aria-pressed="'+(sh==="M")+'" onclick="setStaffShiftME(\''+q+'\',\'M\')">M</button>'+
       '<button type="button" class="shift-me-btn e'+(sh==="E"?" on":"")+'" title="Evening shift" aria-label="Evening" aria-pressed="'+(sh==="E")+'" onclick="setStaffShiftME(\''+q+'\',\'E\')">E</button>'+
       (sh?'<span class="shift-me-badge '+sh.toLowerCase()+'">'+(sh==="M"?"🌅 Morning":"🌙 Evening")+"</span>":"");
@@ -13658,15 +13710,25 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     if(!requireAction()||!guardStaffBranch(staffId))return;
     var s=staffById(staffId);if(!s)return;
     var dk=dutyTodayKey(),marks=marksFor(dk),cur=shiftOf(staffId,dk);
-    if(cur===shift){delete marks[staffId]}
+    var explicit=explicitShiftOf(staffId,dk),def=defaultShiftOf(s);
+    var cleared=false;
+    if(def){
+      /* Default ulla cashier: icon click innathe divasam mathram
+         change cheyyum (Morning -> Evening / Evening -> Morning).
+         Default shift thanne click cheythal override neengi veendum
+         default aavum. Next day eppozhum default thanne. */
+      if(shift===def){if(explicit)delete marks[staffId];cleared=!!explicit}
+      else marks[staffId]={shift:shift,by:me?me.username:"",at:new Date().toISOString()};
+    }else if(explicit===shift){delete marks[staffId];cleared=true}
     else marks[staffId]={shift:shift,by:me?me.username:"",at:new Date().toISOString()};
     /* Roster open aanenkil aa staff present aayi tick-um cheyyunnu,
        Save cheyyumbol duty list-ilum varum. */
     try{
       if(typeof rosterDraft!=="undefined"&&rosterDraft&&cur!==shift)rosterDraft[staffId]=true;
     }catch(e){}
-    audit("Shift "+(cur===shift?"cleared":shift==="M"?"Morning (M)":"Evening (E)"),
-      s.name+" — "+sectionOf(s).name+" — "+dk);
+    audit("Shift "+(cleared?"back to default "+(def==="M"?"Morning (M)":"Evening (E)"):
+        shift==="M"?"Morning (M)":"Evening (E)"),
+      s.name+" — "+sectionOf(s).name+" — "+dk+(def?" (default "+def+")":""));
     save();
     try{renderDashboard()}catch(e){}
     try{renderHome()}catch(e){}
@@ -15114,6 +15176,112 @@ body.pub-no-daily .v2bottom [data-v2nav="more"]{order:4}
   window.syncSideMenuSingle=sync;
   try{sync()}catch(e){}
   setInterval(function(){try{sync()}catch(e){}},400);
+})();
+</script>
+
+
+<style>
+/* SHIFT_DEFAULT_ADMIN_V2 — Cashier default shift (Admin changeable) */
+.shift-def-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #eaecf0}
+.shift-def-row .nm{flex:1 1 160px;font-weight:700;color:#101828}
+.shift-def-row .nm small{display:block;font-weight:600;color:#667085}
+.shift-def-btn{min-width:52px;height:36px;border-radius:9px;border:1.5px solid #d0d5dd;background:#fff;font-weight:800;cursor:pointer;color:#667085;padding:0 10px}
+.shift-def-btn.m{border-color:#f79009;color:#b54708;background:#fffaeb}
+.shift-def-btn.e{border-color:#3538cd;color:#3538cd;background:#eef4ff}
+.shift-def-btn.m.on{background:#f79009;color:#fff}
+.shift-def-btn.e.on{background:#3538cd;color:#fff}
+.shift-def-btn.none.on{background:#475467;color:#fff;border-color:#475467}
+</style>
+<script>
+/* SHIFT_DEFAULT_ADMIN_V2 — Default settings changeable.
+   Cashiers: ladies default Morning, boys default Evening.
+   Admin Panel-il oro cashier-udeyum default M / E / No default aayi
+   change cheyyam; cloud state-il save aavum (state.shiftDefaults),
+   ella divasavum aa default thanne varum. Staff card / roster M/E
+   icon click innathe divasathe override mathram aanu. */
+(function(){
+  function escH(t){return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+  function cashiers(){
+    var list=[];
+    try{list=activeStaff().filter(function(st){
+      return /cashier/i.test(sectionOf(st).name||"")})}catch(e){}
+    return list.sort(function(a,b){
+      var da=window.cashierDefaultShiftME?window.cashierDefaultShiftME(a):"";
+      var db=window.cashierDefaultShiftME?window.cashierDefaultShiftME(b):"";
+      return (da===db?0:da==="M"?-1:db==="M"?1:da==="E"?-1:1)||
+        String(a.name).localeCompare(String(b.name))});
+  }
+  window.setShiftDefaultME=function(staffId,shift){
+    if(!requireAdmin())return;
+    var s=staffById(staffId);if(!s)return;
+    if(!state.shiftDefaults||typeof state.shiftDefaults!=="object"||
+       Array.isArray(state.shiftDefaults))state.shiftDefaults={};
+    state.shiftDefaults[staffId]=(shift==="M"||shift==="E")?shift:"";
+    audit("Cashier default shift "+(shift==="M"?"Morning (M)":
+      shift==="E"?"Evening (E)":"No default"),
+      s.name+" — "+sectionOf(s).name);
+    save();
+    try{renderAll()}catch(e){}
+    try{if(window.syncShiftME)window.syncShiftME()}catch(e){}
+    syncCard(true);
+    if(typeof showToast==="function")showToast("✅ Data Saved");
+  };
+  function cardHtml(list){
+    var rows=list.map(function(st){
+      var def=window.cashierDefaultShiftME?window.cashierDefaultShiftME(st):"";
+      var built=window.cashierBuiltinDefaultShiftME?
+        window.cashierBuiltinDefaultShiftME(st):"";
+      var custom=state.shiftDefaults&&
+        Object.prototype.hasOwnProperty.call(state.shiftDefaults,st.id);
+      var q=String(st.id).replace(/'/g,"\\'");
+      function btn(v,label,cls){
+        return '<button type="button" class="shift-def-btn '+cls+
+          (def===v?" on":"")+'" aria-pressed="'+(def===v)+
+          '" onclick="setShiftDefaultME(\''+q+'\',\''+v+'\')">'+label+'</button>';
+      }
+      return '<div class="shift-def-row"><span class="nm">'+escH(st.name)+
+        '<small>'+(custom?"Admin set default":
+          built?"Default: "+(built==="M"?"🌅 Morning (lady)":"🌙 Evening (boy)"):
+          "No built-in default")+'</small></span>'+
+        btn("M","🌅 M","m")+btn("E","🌙 E","e")+btn("","None","none")+'</div>';
+    }).join("");
+    return '<h2 style="margin:0">🌅🌙 Cashier Default Shift</h2>'+
+      '<p class="note">Ladies default <b>Morning (M)</b>, boys default '+
+      '<b>Evening (E)</b> — ella divasavum athe default varum. Ivide '+
+      'default thanne change cheyyam. Staff card / roster M/E icon '+
+      'click cheythal aa divasam mathram maarum (special case), '+
+      'next day veendum default.</p>'+
+      (rows||'<div class="empty">No cashiers in this branch.</div>');
+  }
+  function syncCard(force){
+    var host=document.getElementById("adminContent");
+    var old=document.getElementById("shiftDefaultCard");
+    var main=false;try{main=isMain()}catch(e){}
+    if(!host||!state||!main){if(old)old.remove();return}
+    var list=cashiers();
+    var sig=list.map(function(st){
+      return st.id+":"+(window.cashierDefaultShiftME?
+        window.cashierDefaultShiftME(st):"")+":"+
+        (state.shiftDefaults&&Object.prototype.hasOwnProperty.call(
+          state.shiftDefaults,st.id)?"c":"b")}).join(",");
+    if(old&&!force&&old.getAttribute("data-sig")===sig)return;
+    if(old)old.remove();
+    var card=document.createElement("div");
+    card.className="card";card.id="shiftDefaultCard";
+    card.setAttribute("data-sig",sig);
+    card.innerHTML=cardHtml(list);
+    host.appendChild(card);
+  }
+  window.syncShiftDefaultCard=syncCard;
+  var prev=window.renderAdmin;
+  if(typeof prev==="function"&&!prev.__shiftDefaultWrapped){
+    var wrapped=function(){var r=prev.apply(this,arguments);syncCard();return r};
+    wrapped.__shiftDefaultWrapped=true;
+    window.renderAdmin=wrapped;
+    try{eval("renderAdmin=window.renderAdmin")}catch(e){}
+  }
+  syncCard();
+  setInterval(function(){try{syncCard()}catch(e){}},900);
 })();
 </script>
 
