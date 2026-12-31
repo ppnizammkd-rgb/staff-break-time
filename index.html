@@ -10576,9 +10576,9 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
 <style id="perf-share-v1">
 /* PERF_SHARE_V1 — Share button in Performance for Public view and
    every login, switched on/off from Admin Panel > Rewards. */
-#perfShareBar{display:flex;justify-content:flex-end;margin:0 0 12px}
-#perfShareBtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:9px 16px;border:1px solid #123a7a;border-radius:8px;background:#123a7a;color:#fff;font:600 14px Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;cursor:pointer}
-#perfShareBtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#perfShareBar{display:flex;justify-content:flex-end;margin:0 0 4px}
+#perfShareBtn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:36px;padding:0;border:1px solid #123a7a;border-radius:8px;background:#123a7a;color:#fff;cursor:pointer;flex:0 0 auto}
+#perfShareBtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #perfShareAdminSetting{margin-top:14px;padding-top:14px;border-top:1px solid #e6ecf2}
 #perfShareAdminSetting label{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:650}
 #perfShareAdminSetting input{width:22px;height:22px;accent-color:#123a7a;flex:0 0 auto}
@@ -10681,9 +10681,9 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
     if(bar)bar.remove();
     bar=document.createElement("div");
     bar.id="perfShareBar";
-    bar.innerHTML='<button id="perfShareBtn" type="button" onclick="sharePerformance()" aria-label="Share Performance">'+
+    bar.innerHTML='<button id="perfShareBtn" type="button" onclick="sharePerformance()" aria-label="Share Performance" title="Share Performance">'+
       '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>'+
-      'Share</button>';
+      '</button>';
     view.insertBefore(bar,view.firstChild);
   }
 
@@ -10742,7 +10742,7 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
 <style id="perf-share-v2">
 /* PERF_SHARE_V2 — file share (PDF/JPG/Excel), never a link.
    One Share button in every Performance section area. */
-.perf-share-btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:7px 13px;border:1px solid #123a7a;border-radius:8px;background:#fff;color:#123a7a;font:600 13px Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;cursor:pointer;flex:0 0 auto}
+.perf-share-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;min-height:34px;padding:0;border:1px solid #123a7a;border-radius:8px;background:#fff;color:#123a7a;font:600 13px Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;cursor:pointer;flex:0 0 auto}
 .perf-share-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .perf-share-btn:active{background:#eef4fb}
 .perf-share-inline{float:right;margin:0 0 8px 10px}
@@ -11065,7 +11065,7 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
     btn.className="perf-share-btn"+(inline?" perf-share-inline":"");
     btn.setAttribute("data-perf-share-key",key);
     btn.setAttribute("aria-label","Share "+sectionTitle(key));
-    btn.innerHTML=SHARE_SVG+"Share";
+    btn.innerHTML=SHARE_SVG;btn.title="Share "+sectionTitle(key);
     btn.addEventListener("click",function(){window.sharePerformance(key)});
     return btn;
   }
@@ -11160,19 +11160,20 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
 })();
 </script>
 <style id="perf-share-v3">
-/* PERF_SHARE_V3 — visible Share bar under EVERY Performance
-   section heading (public + every login), PDF/JPG/Excel file. */
-.perf-section-share-bar{display:flex;justify-content:flex-end;margin:8px 0 12px}
-.perf-section-share-btn{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:9px 15px;border:1px solid #123a7a;border-radius:8px;background:#123a7a;color:#fff;font:600 13px Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;cursor:pointer}
+/* PERF_SHARE_V3 — small icon-only Share in EVERY Performance
+   section heading row (public + every login), PDF/JPG/Excel file.
+   No separate bar/row: phone section visibility normal aayi nilkkum. */
+#view-performance .card h2,#view-performance .card h3{display:flex;align-items:center;gap:8px}
+.perf-section-share-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;min-height:34px;padding:0;margin-left:auto;border:1px solid #123a7a;border-radius:8px;background:#fff;color:#123a7a;cursor:pointer;flex:0 0 auto}
 .perf-section-share-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
-.perf-section-share-btn:active{background:#0d2f66}
-td .perf-section-share-btn{min-height:38px;padding:6px 11px;margin-left:8px}
+.perf-section-share-btn:active{background:#eef4fb}
+td .perf-section-share-btn{width:30px;height:30px;min-height:30px;margin-left:6px;vertical-align:middle}
 </style>
 <script>
 /* PERF_SHARE_V3 — user correction: top button mathram alla,
    ORO Performance section-num Share button venam, PDF/JPG/Excel.
    V2 buttons float cheythirunnu / chilappol kaanathirunnu; V3
-   heading-inu thazhe clear aaya share bar idunnu, render wipe
+   heading row-il thanne cheriya icon-only button idunnu, render wipe
    cheythalum MutationObserver + interval veendum idunnu.
    Public: Performance Data + Performance Summary sections.
    Login: Loyalty, Behaviour, Automation Closing, ella custom
@@ -11215,8 +11216,8 @@ td .perf-section-share-btn{min-height:38px;padding:6px 11px;margin-left:8px}
     btn.type="button";btn.className="perf-section-share-btn";
     btn.setAttribute("data-perf-section-share",key);
     btn.setAttribute("aria-label","Share "+titleOf(key)+" as PDF, JPG or Excel");
-    btn.innerHTML=SVG+"<span>Share "+titleOf(key).replace(/</g,"&lt;")+
-      " — PDF / JPG / Excel</span>";
+    btn.title="Share "+titleOf(key)+" — PDF / JPG / Excel";
+    btn.innerHTML=SVG; /* icon mathram, text illa */
     btn.addEventListener("click",function(){window.sharePerformance(key)});
     return btn;
   }
@@ -11225,8 +11226,9 @@ td .perf-section-share-btn{min-height:38px;padding:6px 11px;margin-left:8px}
     var view=el("view-performance");if(!view)return;
     syncing=true;
     try{
-      /* Remove V2 float buttons; V3 bars replace them 1-for-1. */
+      /* Remove V2 float buttons + any old big V3 share bars. */
       view.querySelectorAll("[data-perf-share-key]").forEach(function(b){b.remove()});
+      view.querySelectorAll(".perf-section-share-bar").forEach(function(b){b.remove()});
       if(!enabled()){
         view.querySelectorAll("[data-perf-section-share]").forEach(function(b){
           var bar=b.closest(".perf-section-share-bar");(bar||b).remove()});
@@ -11238,16 +11240,12 @@ td .perf-section-share-btn{min-height:38px;padding:6px 11px;margin-left:8px}
         var key=headingKey(h.textContent);
         if(!key||seen[key])return;
         seen[key]=true;
-        /* Already has its bar right after the heading / heading row? */
+        /* Small icon inside the heading / heading row itself —
+           separate row illa, section height/visibility normal. */
         var anchor=(h.parentElement&&h.parentElement.classList&&
           h.parentElement.classList.contains("row"))?h.parentElement:h;
-        var next=anchor.nextElementSibling;
-        if(next&&next.classList&&next.classList.contains("perf-section-share-bar")&&
-           next.querySelector('[data-perf-section-share="'+key+'"]'))return;
-        var bar=document.createElement("div");
-        bar.className="perf-section-share-bar";
-        bar.appendChild(makeBtn(key));
-        anchor.parentNode.insertBefore(bar,anchor.nextSibling);
+        if(anchor.querySelector('[data-perf-section-share="'+key+'"]'))return;
+        anchor.appendChild(makeBtn(key));
       });
       /* Staff Login rows: Loyalty / Behaviour / each board. */
       if(typeof isStaff==="function"&&isStaff()){
