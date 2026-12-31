@@ -8356,8 +8356,8 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
     /* Top options appear ONLY after someone in that section takes that
        activity (Break / Prayer / Other / Washroom / custom). */
     /* Dashboard simplify: mukalil section title + on-duty count mathram.
-       On Break / Complete / Over details thazhe perfect table-il clear
-       aayi kanikkum — duplicate buttons confusion venda. */
+       Details thazhe Morning / Evening chip card-il clear aayi
+       kanikkum — duplicate buttons confusion venda. */
     var countCards=order.map(function(k,i){var g=groups[k];
       return '<div class="spec-count home-sec-card"><div class="home-sec-title"><button type="button" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+i+')">'+esc(g.label)+' — '+g.onDuty+"/"+g.total+' on duty</button></div></div>';
     }).join("");
@@ -8369,12 +8369,11 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       .filter(function(c){return c[2]>0})
       .map(function(c){return '<button type="button" onclick="homeStatusWho(\''+c[1]+'\',-1)">'+c[0]+': <b>'+(c[1]==="duty"?c[2]+"/"+rows.length:c[2])+'</b></button>'}).join("");
 
-    /* DASH_TABLE_V2 — Perfect table, confusion illa:
-       Staff | On now | Completed | Over extra.
-       On now = On Break/Prayer/Washroom/Other (Out + Back by time),
-       Completed = ✅ activity done + total time,
-       Over extra = 🔴 activity + ethra minute extra (total / limit).
-       Chips/pills kalarnja pazhaya രീതി alla; oro staffinum oru row. */
+    /* DASH_STANDARD_V3 — first standard design, table illa:
+       Morning / Evening segment card, athil section heading,
+       thazhe staff chips. Chip-il name + M/E badge + vendathu
+       mathram note (On Break/Prayer, done, over extra, status).
+       Columns / elaboration illa, confusion illa. */
     function doneMins(x){
       return x.done.reduce(function(sum,m){
         return sum+Math.max(0,(new Date(m.inAt)-new Date(m.outAt))/60000)},0);
@@ -8384,60 +8383,53 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       var remain=Math.max(0,x.allow-(x.total-elapsed));
       return fmtTime(new Date(new Date(x.open.outAt).getTime()+remain*60000).toISOString());
     }
-    function nowCell(r){
-      if(r.status.key!=="duty"){
-        var tip=r.cell?schedDisplayLabel(r.cell):"";
-        if(tip===r.status.label||tip==="Duty")tip="";
-        return '<div class="dash-line dash-status">'+esc(r.status.label)+"</div>"+
-          (tip?'<span class="dash-sub">'+esc(tip)+"</span>":"");
-      }
-      var lines=[];
-      lastActs.forEach(function(a){
-        var x=r.acts[a.id];if(!x||!x.open)return;
-        lines.push('<div class="dash-line act-'+esc(a.id)+'">'+
-          esc(a.icon||"📌")+" On "+esc(a.name)+
-          '<span class="dash-sub">Out '+esc(fmtTime(x.open.outAt))+
-          " • Back by "+esc(backByText(x))+"</span></div>");
-      });
-      return lines.length?lines.join(""):'<div class="dash-line dash-onduty">🟢 On duty</div>';
-    }
-    function doneCell(r){
-      var lines=[];
-      lastActs.forEach(function(a){
-        var x=r.acts[a.id];if(!x||!x.done.length)return;
-        lines.push('<div class="dash-line">✅ '+esc(a.name)+" done"+
-          '<span class="dash-sub">'+esc(fmtDur(doneMins(x)))+
-          (x.done.length>1?" • "+x.done.length+" times":"")+"</span></div>");
-      });
-      return lines.length?lines.join(""):'<span class="dash-none">—</span>';
-    }
-    function overCell(r){
-      var lines=[];
-      lastActs.forEach(function(a){
-        var x=r.acts[a.id];if(!x||!x.over)return;
-        lines.push('<div class="dash-line">🔴 '+esc(a.name)+" +"+esc(fmtDur(x.extra))+" extra"+
-          '<span class="dash-sub">'+esc(fmtDur(x.total))+" / "+esc(fmtDur(x.allow))+" limit</span></div>");
-      });
-      return lines.length?lines.join(""):'<span class="dash-none">—</span>';
-    }
     function hasOver(r){
       return lastActs.some(function(a){return r.acts[a.id]&&r.acts[a.id].over});
     }
-    /* Today's Schedule = ONE dashboard, TWO segment tables mathram:
-       🌅 Morning (M) table + 🌙 Evening (E) table, randum full-width
-       perfect table (side-by-side narrow columns alla).
-       M/E mark cheyyatha duty staff Morning table-il "M/E?" note-ode
-       kanikkum. Week Off / Sick / Absent staff-um row aayi nilkkum. */
+    function chipNotes(r){
+      var pills=[],texts=[];
+      if(r.status.key!=="duty"){
+        var tip=r.cell?schedDisplayLabel(r.cell):"";
+        if(tip===r.status.label||tip==="Duty")tip="";
+        var t=r.status.label+(tip?" • "+tip:"");
+        pills.push('<span class="act-pill status">'+esc(t)+"</span>");
+        texts.push(t);
+        return {html:pills.join(""),texts:texts,kind:r.status.key};
+      }
+      var kind="duty";
+      lastActs.forEach(function(a){
+        var x=r.acts[a.id];if(!x||!x.open)return;
+        var t=(a.icon||"📌")+" On "+a.name+" • Out "+fmtTime(x.open.outAt)+
+          " • Back by "+backByText(x);
+        pills.push('<span class="act-pill out act-'+esc(a.id)+'">'+esc(t)+"</span>");
+        texts.push(t);kind="on";
+      });
+      lastActs.forEach(function(a){
+        var x=r.acts[a.id];if(!x||!x.done.length)return;
+        var t="✅ "+a.name+" done • "+fmtDur(doneMins(x))+
+          (x.done.length>1?" • "+x.done.length+" times":"");
+        pills.push('<span class="act-pill done">'+esc(t)+"</span>");
+        texts.push(t);if(kind==="duty")kind="done";
+      });
+      lastActs.forEach(function(a){
+        var x=r.acts[a.id];if(!x||!x.over)return;
+        var t="🔴 "+a.name+" +"+fmtDur(x.extra)+" extra";
+        pills.push('<span class="act-pill over-note">'+esc(t)+"</span>");
+        texts.push(t);kind="over";
+      });
+      return {html:pills.join(""),texts:texts,kind:kind};
+    }
+    /* Today's Schedule = ONE dashboard, Morning (M) + Evening (E)
+       segment card mathram. M/E mark cheyyatha duty staff Morning
+       card-il "M/E?" note-ode kanikkum. */
     var shiftMarksToday=(state.shiftMarks&&state.shiftMarks[dk])||{};
     function shiftMarkOf(r){
       var m=shiftMarksToday[r.staff.id];
       if(m&&(m.shift==="M"||m.shift==="E"))return m.shift;
-      /* Cashiers default: ladies Morning, boys Evening (Admin Panel-il
-         default change cheyyam; innathe M/E icon click override). */
       try{return window.cashierDefaultShiftME?window.cashierDefaultShiftME(r.staff):""}catch(e){return ""}
     }
     function segmentOf(r){return shiftMarkOf(r)==="E"?"E":"M"}
-    /* Oro shift-ilum oro category-kkullilum: duty staff mukalil,
+    /* Oro segment-ilum oro category-kkullilum: duty staff mukalil,
        duty illathavar thazhe — Week Off, Pending Off, Annual/
        Vacation, Sick Leave, Absent aa order-il. */
     function statusOrder(r){
@@ -8445,22 +8437,22 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       return Object.prototype.hasOwnProperty.call(order,r.status.key)?
         order[r.status.key]:6;
     }
-    function staffRow(r,prev){
+    function staffChip(r){
       var sh=shiftMarkOf(r),pending=!sh&&r.status.key==="duty";
       var badge=sh?'<span class="shift-me-badge '+sh.toLowerCase()+'" data-shift="'+sh+'">'+sh+"</span>"
         :(pending?' <small class="dash-pending">M/E?</small>':"");
       var showId=(typeof me!=="undefined"&&me&&!(typeof isStaff==="function"&&isStaff())&&r.staff.id);
-      var cls="dash-row"+(hasOver(r)?" is-over":r.open?" is-on":"")+
-        (r.status.key!=="duty"?" is-"+r.status.key:"")+
-        (prev&&prev.status.key==="duty"&&r.status.key!=="duty"?" is-first-off":"");
-      return '<tr class="'+cls+'">'+
-        '<td class="dash-staff"><b>'+esc(staffDisplayName(r.staff))+"</b>"+badge+
-          (showId?'<span class="dash-sub">ID '+esc(r.staff.id)+"</span>":"")+"</td>"+
-        '<td class="dash-now">'+nowCell(r)+"</td>"+
-        '<td class="dash-done">'+doneCell(r)+"</td>"+
-        '<td class="dash-over'+(hasOver(r)?" has-over":"")+'">'+overCell(r)+"</td></tr>";
+      var n=chipNotes(r);
+      var cls="home-chip dash-chip"+(r.status.key!=="duty"?" "+r.status.key:
+        hasOver(r)?" over":r.open?" onbreak":"")+(pending?" shift-pending":"");
+      return '<span class="'+cls+'" data-name="'+esc(staffDisplayName(r.staff))+
+        '" data-badge="'+esc(sh)+'" data-kind="'+esc(n.kind)+
+        '" data-notes="'+esc(n.texts.join("  •  "))+'">'+
+        "<b>"+esc(staffDisplayName(r.staff))+"</b>"+badge+
+        (showId?'<span class="staff-id-note">ID '+esc(r.staff.id)+"</span>":"")+
+        n.html+"</span>";
     }
-    function segmentTable(seg){
+    function segmentCard(seg){
       var inSeg=rows.filter(function(r){return segmentOf(r)===seg});
       var marked=inSeg.filter(function(r){return shiftMarkOf(r)===seg}).length;
       var segDutyTotal=inSeg.filter(function(r){return r.status.key==="duty"}).length;
@@ -8479,21 +8471,23 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
           return statusOrder(a)-statusOrder(b)||
             staffDisplayName(a.staff).localeCompare(staffDisplayName(b.staff));
         });
-        body+='<tr class="dash-secband"><td colspan="4">'+
-          '<button type="button" class="home-who-btn" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+secIdx+')">'+esc(g.label)+"</button>"+
-          " — "+segDuty+"/"+g.total+" on duty</td></tr>"+
-          sorted.map(function(r,i){return staffRow(r,i?sorted[i-1]:null)}).join("");
+        var dutyChips=sorted.filter(function(r){return r.status.key==="duty"});
+        var offChips=sorted.filter(function(r){return r.status.key!=="duty"});
+        body+='<div class="dash-sec">'+
+          '<div class="dash-sec-head"><button type="button" class="home-who-btn" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+secIdx+')">'+esc(g.label)+"</button>"+
+          '<span>'+segDuty+"/"+g.total+" on duty</span></div>"+
+          (dutyChips.length?'<div class="home-chips">'+dutyChips.map(staffChip).join("")+"</div>":"")+
+          (offChips.length?'<div class="dash-off-label">Not on duty</div>'+
+            '<div class="home-chips">'+offChips.map(staffChip).join("")+"</div>":"")+
+          "</div>";
       });
-      if(!body)body='<tr><td colspan="4" class="empty">'+
-        (seg==="M"?"Morning (M) staff illa.":"Evening (E) staff mark cheythittilla.")+"</td></tr>";
+      if(!body)body='<p class="empty dash-empty">'+
+        (seg==="M"?"Morning (M) staff illa.":"Evening (E) staff mark cheythittilla.")+"</p>";
       return '<div class="shift-segment '+seg.toLowerCase()+'">'+
-        '<div class="shift-seg-head">'+head+"</div>"+
-        '<div class="tblwrap"><table class="shift-seg-table dash-table">'+
-        "<thead><tr><th>Staff</th><th>On now</th><th>Completed</th><th>Over extra</th></tr></thead>"+
-        "<tbody>"+body+"</tbody></table></div></div>";
+        '<div class="shift-seg-head">'+head+"</div>"+body+"</div>";
     }
     var schedHtml=rows.length?
-      '<div class="shift-segments">'+segmentTable("M")+segmentTable("E")+"</div>"
+      '<div class="shift-segments">'+segmentCard("M")+segmentCard("E")+"</div>"
       :'<p class="empty">No staff found for this branch.</p>';
     var c=clockText();
     var dutyStart=(state.settings&&state.settings.dutyStart)||"08:00";
@@ -13101,54 +13095,40 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
 
 
   /* ---------- Dashboard Morning / Evening share: JPEG + PDF ----------
-     Today's Schedule-ile Morning (M) / Evening (E) two segment
-     table thanne, screen-il kaanunna athe data/order/colours/
-     chips/badge/notes-ode, fixed 2200px canvas-il varaykkunnu —
-     phone aayalum system aayalum athe clarity. Link alla, file
-     mathram (JPEG image / PDF). Staff ID illa. */
-  /* DASH_TABLE_V2 share: screen-ile athe perfect table thanne —
-     Staff | On now | Completed | Over extra, Morning pinne Evening
-     full-width. Over minutes red-il clear aayi kanikkum. */
-  function meCellLines(td){
-    if(!td)return["—"];
-    var lines=[];
-    td.querySelectorAll(".dash-line").forEach(function(d){
-      String(d.innerText||d.textContent||"").split("\n").forEach(function(t){
-        t=clean(t);if(t)lines.push(t)});
-    });
-    if(!lines.length){var t=clean(td.textContent);lines=[t||"—"]}
-    return lines;
-  }
+     Today's Schedule-ile Morning (M) / Evening (E) segment card
+     thanne, screen-il kaanunna athe data/order/colours/chips/
+     badge/notes-ode, fixed 2200px canvas-il varaykkunnu — phone
+     aayalum system aayalum athe clarity. Link alla, file mathram
+     (JPEG image / PDF). Staff ID illa. */
+  /* DASH_STANDARD_V3 share: screen-ile athe chip design thanne —
+     Morning pinne Evening card, section heading, staff chips. */
   function meSegments(){
     var nodes=document.querySelectorAll("#homeSummary .shift-segment");
     if(!nodes.length)nodes=document.querySelectorAll(".shift-segment");
     var segs=[];
     nodes.forEach(function(seg){
       var head=seg.querySelector(".shift-seg-head");
-      var rows=[];
-      seg.querySelectorAll("tbody tr").forEach(function(tr){
-        if(tr.classList.contains("dash-secband")){
-          rows.push({section:clean(tr.textContent)});return;
-        }
-        var tds=tr.querySelectorAll("td");
-        if(!tds.length)return;
-        if(tds.length===1||tds[0].classList.contains("empty")){
-          rows.push({empty:clean(tds[0].textContent)});return;
-        }
-        var b=tds[0].querySelector("b"),badge=tds[0].querySelector(".shift-me-badge");
-        rows.push({
-          name:b?clean(b.textContent):clean(tds[0].textContent),
-          badge:badge?clean(badge.textContent):"",
-          now:meCellLines(tds[1]),done:meCellLines(tds[2]),
-          over:meCellLines(tds[3]),
-          overFlag:!!(tds[3]&&tds[3].classList.contains("has-over"))});
+      var sections=[];
+      seg.querySelectorAll(".dash-sec").forEach(function(sec){
+        var h=sec.querySelector(".dash-sec-head");
+        var chips=[],offAt=-1,offLabel=sec.querySelector(".dash-off-label");
+        sec.querySelectorAll(".dash-chip").forEach(function(ch){
+          if(offAt<0&&offLabel&&(offLabel.compareDocumentPosition(ch)&4))
+            offAt=chips.length;
+          chips.push({name:ch.getAttribute("data-name")||clean(ch.textContent),
+            badge:ch.getAttribute("data-badge")||"",
+            kind:ch.getAttribute("data-kind")||"duty",
+            notes:ch.getAttribute("data-notes")||""});
+        });
+        sections.push({head:h?clean(h.textContent):"",chips:chips,offAt:offAt});
       });
+      var empty=seg.querySelector(".dash-empty");
       segs.push({
         head:head?clean(head.textContent):"",
         headBg:head?bgOf(head):"#f9fafb",
         headColor:head?colorOf(head):"#123a7a",
         border:(function(){try{return window.getComputedStyle(seg).borderTopColor}catch(e){return "#eaecf0"}})(),
-        rows:rows});
+        sections:sections,empty:empty?clean(empty.textContent):""});
     });
     return segs;
   }
@@ -13156,30 +13136,39 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     var segs=meSegments();
     if(segs.length<2)throw new Error("Morning/Evening dashboard ready aayilla");
     var Wd=2200,Mg=56,headH=176,footH=84,gap=30;
-    var colW=Wd-Mg*2;
-    var cols=[640,560,500,388]; /* Staff | On now | Completed | Over extra */
+    var cardW=Wd-Mg*2,pad=34,innerW=cardW-pad*2;
     var scratch=document.createElement("canvas").getContext("2d");
-    function cellPlan(lines,w,bold){
-      scratch.font=(bold?"bold ":"")+"30px Arial";
-      var out=[];
-      (lines||["—"]).forEach(function(t){
-        wrap(scratch,t,w-40).forEach(function(ln){out.push(ln)});
-      });
-      return out.length?out:["—"];
+    function chipW(c){
+      scratch.font="bold 32px Arial";
+      var w=scratch.measureText(c.name).width+52;
+      if(c.badge)w+=64;
+      if(c.notes){scratch.font="bold 27px Arial";
+        w+=scratch.measureText(c.notes).width+34}
+      return Math.min(w,innerW);
     }
-    function rowPlan(r){
-      if(r.section||r.empty)return{r:r,h:66};
-      var name=cellPlan([r.name],cols[0]-(r.badge?110:0),true);
-      var now=cellPlan(r.now,cols[1],true);
-      var done=cellPlan(r.done,cols[2],true);
-      var over=cellPlan(r.over,cols[3],true);
-      var n=Math.max(name.length,now.length,done.length,over.length);
-      return{r:r,name:name,now:now,done:done,over:over,h:Math.max(78,n*40+26)};
+    function chipRows(chips){
+      var rows=[],row=[],x=0;
+      chips.forEach(function(c){
+        var w=chipW(c);
+        if(row.length&&x+w>innerW){rows.push(row);row=[];x=0}
+        row.push({c:c,w:w});x+=w+16;
+      });
+      if(row.length)rows.push(row);
+      return rows;
     }
     var segPlans=segs.slice(0,2).map(function(seg){
-      var rows=seg.rows.map(rowPlan);
-      var h=82+62+rows.reduce(function(a,r){return a+r.h},0);
-      return{seg:seg,rows:rows,h:h};
+      var h=82;
+      var secs=seg.sections.map(function(sec){
+        var duty=sec.offAt>=0?sec.chips.slice(0,sec.offAt):sec.chips;
+        var off=sec.offAt>=0?sec.chips.slice(sec.offAt):[];
+        var dr=chipRows(duty),or=chipRows(off);
+        var sh=58+(dr.length?dr.length*74+6:0)+
+          (off.length?52+or.length*74+6:0)+22;
+        h+=sh;
+        return{sec:sec,dr:dr,or:or,h:sh};
+      });
+      if(!secs.length)h+=76;
+      return{seg:seg,secs:secs,h:h+10};
     });
     var totalH=headH+segPlans[0].h+gap+segPlans[1].h+footH;
     var cv=document.createElement("canvas");cv.width=Wd;cv.height=Math.round(totalH);
@@ -13193,70 +13182,77 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     x.fillText("Staff Hub — Today's Schedule",Mg,74);
     x.font="32px Arial";x.fillStyle="#c3d4ea";
     x.fillText(trunc(x,branchSub(period),Wd-Mg*2),Mg,124);
+    var kindBg={over:"#fef3f2",on:"#fff8ec",done:"#f2fbf5",off:"#fffaeb",
+      pending:"#fff6ed",sick:"#fef3f2",absent:"#fef3f2",extra:"#eff4ff",duty:"#ffffff"};
+    var kindBd={over:"#f04438",on:"#f79009",done:"#12b76a",off:"#fedf89",
+      pending:"#ffc6a3",sick:"#fecdca",absent:"#fecdca",extra:"#b2ccff",duty:"#d0d5dd"};
     var py=headH;
     segPlans.forEach(function(sp){
       var px=Mg;
-      x.fillStyle="#ffffff";rr(x,px,py,colW,sp.h,16);x.fill();
+      x.fillStyle="#ffffff";rr(x,px,py,cardW,sp.h,16);x.fill();
       x.strokeStyle=sp.seg.border||"#eaecf0";x.lineWidth=3;
-      rr(x,px,py,colW,sp.h,16);x.stroke();
-      x.save();rr(x,px,py,colW,sp.h,16);x.clip();
-      x.fillStyle=sp.seg.headBg||"#f9fafb";x.fillRect(px,py,colW,82);
+      rr(x,px,py,cardW,sp.h,16);x.stroke();
+      x.save();rr(x,px,py,cardW,sp.h,16);x.clip();
+      x.fillStyle=sp.seg.headBg||"#f9fafb";x.fillRect(px,py,cardW,82);
       x.fillStyle=sp.seg.headColor||"#123a7a";x.font="bold 38px Arial";
-      x.fillText(trunc(x,sp.seg.head,colW-44),px+24,py+55);
+      x.fillText(trunc(x,sp.seg.head,cardW-44),px+24,py+55);
       var ty=py+82;
-      x.fillStyle="#123a7a";x.fillRect(px,ty,colW,62);
-      x.fillStyle="#f2b705";x.fillRect(px,ty+57,colW,5);
-      x.fillStyle="#ffffff";x.font="bold 29px Arial";
-      var labels=["STAFF","ON NOW","COMPLETED","OVER EXTRA"],cx=px;
-      labels.forEach(function(lb,i){x.fillText(lb,cx+22,ty+42);cx+=cols[i]});
-      ty+=62;
-      sp.rows.forEach(function(rp,ri){
-        if(rp.r.section){
-          x.fillStyle="#eef4ff";x.fillRect(px,ty,colW,rp.h);
-          x.fillStyle="#123a7a";x.font="bold 32px Arial";
-          x.fillText(trunc(x,rp.r.section,colW-44),px+22,ty+44);
-          ty+=rp.h;return;
+      if(!sp.secs.length){
+        x.fillStyle="#667085";x.font="30px Arial";
+        x.fillText(trunc(x,sp.seg.empty||"",cardW-44),px+24,ty+50);
+      }
+      sp.secs.forEach(function(scp,si){
+        if(si>0){x.strokeStyle="#eaecf0";x.lineWidth=2;
+          x.beginPath();x.moveTo(px,ty);x.lineTo(px+cardW,ty);x.stroke()}
+        x.fillStyle="#123a7a";x.font="bold 34px Arial";
+        x.fillText(trunc(x,scp.sec.head,innerW),px+pad,ty+44);
+        ty+=58;
+        function drawRows(rows){
+          rows.forEach(function(row){
+            var cx=px+pad;
+            row.forEach(function(it){
+              var c=it.c;
+              x.fillStyle=kindBg[c.kind]||"#ffffff";
+              rr(x,cx,ty,it.w,60,14);x.fill();
+              x.strokeStyle=kindBd[c.kind]||"#d0d5dd";x.lineWidth=2.5;
+              rr(x,cx,ty,it.w,60,14);x.stroke();
+              var tx=cx+24;
+              x.fillStyle="#101828";x.font="bold 32px Arial";
+              x.fillText(trunc(x,c.name,it.w-40),tx,ty+41);
+              tx+=x.measureText(c.name).width+14;
+              if(c.badge){
+                x.fillStyle=c.badge==="M"?"#fef0c7":"#e0eaff";
+                rr(x,tx,ty+10,46,40,20);x.fill();
+                x.strokeStyle=c.badge==="M"?"#f79009":"#3538cd";x.lineWidth=2;
+                rr(x,tx,ty+10,46,40,20);x.stroke();
+                x.fillStyle=c.badge==="M"?"#b54708":"#3538cd";
+                x.font="bold 27px Arial";x.textAlign="center";
+                x.fillText(c.badge,tx+23,ty+39);x.textAlign="left";
+                tx+=60;
+              }
+              if(c.notes){
+                x.fillStyle=c.kind==="over"?"#b42318":
+                  c.kind==="done"?"#027a48":"#475467";
+                x.font="bold 27px Arial";
+                x.fillText(trunc(x,c.notes,cx+it.w-tx-16),tx,ty+40);
+              }
+              cx+=it.w+16;
+            });
+            ty+=74;
+          });
+          if(rows.length)ty+=6;
         }
-        if(rp.r.empty){
-          x.fillStyle="#667085";x.font="30px Arial";
-          x.fillText(trunc(x,rp.r.empty,colW-44),px+22,ty+44);
-          ty+=rp.h;return;
+        drawRows(scp.dr);
+        if(scp.or.length){
+          x.strokeStyle="#d0d5dd";x.lineWidth=2;x.setLineDash([8,7]);
+          x.beginPath();x.moveTo(px+pad,ty+8);x.lineTo(px+cardW-pad,ty+8);x.stroke();
+          x.setLineDash([]);
+          x.fillStyle="#98a2b3";x.font="bold 24px Arial";
+          x.fillText("NOT ON DUTY",px+pad,ty+42);
+          ty+=52;
+          drawRows(scp.or);
         }
-        if(ri%2===0){x.fillStyle="#f9fafb";x.fillRect(px,ty,colW,rp.h)}
-        if(rp.r.overFlag){
-          x.fillStyle="#fee4e2";
-          x.fillRect(px+cols[0]+cols[1]+cols[2],ty,cols[3],rp.h);
-        }
-        x.strokeStyle="#eaecf0";x.lineWidth=1.5;
-        x.beginPath();x.moveTo(px,ty);x.lineTo(px+colW,ty);x.stroke();
-        var vx=px;
-        cols.forEach(function(w){vx+=w;
-          x.beginPath();x.moveTo(vx,ty);x.lineTo(vx,ty+rp.h);x.stroke()});
-        function drawCell(lines,colIdx,color){
-          var cellX=px+cols.slice(0,colIdx).reduce(function(a,w){return a+w},0);
-          x.fillStyle=color;x.font="bold 30px Arial";
-          lines.forEach(function(ln,li){
-            x.fillText(ln,cellX+22,ty+44+li*40)});
-        }
-        drawCell(rp.name,0,"#101828");
-        if(rp.r.badge){
-          var bx=px+cols[0]-78,by=ty+16;
-          x.fillStyle=rp.r.badge==="M"?"#fef0c7":"#e0eaff";
-          rr(x,bx,by,52,42,12);x.fill();
-          x.strokeStyle=rp.r.badge==="M"?"#f79009":"#3538cd";x.lineWidth=2;
-          rr(x,bx,by,52,42,12);x.stroke();
-          x.fillStyle=rp.r.badge==="M"?"#b54708":"#3538cd";
-          x.font="bold 28px Arial";x.textAlign="center";
-          x.fillText(rp.r.badge,bx+26,by+31);x.textAlign="left";
-        }
-        var nowText=(rp.r.now||[]).join(" ");
-        drawCell(rp.now,1,/Prayer/.test(nowText)?"#115e59":
-          /Break/.test(nowText)?"#b54708":
-          /Washroom/.test(nowText)?"#3538cd":
-          /On duty/.test(nowText)?"#027a48":"#475467");
-        drawCell(rp.done,2,rp.r.done.join("")==="—"?"#c0c7d1":"#027a48");
-        drawCell(rp.over,3,rp.r.overFlag?"#b42318":"#c0c7d1");
-        ty+=rp.h;
+        ty+=22;
       });
       x.restore();
       py+=sp.h+gap;
@@ -13276,7 +13272,7 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
   };
   window.morningEveningShareMenu=function(){
     openModal('<h2>Share — Morning / Evening</h2>'+
-      '<p class="note" style="margin-top:6px">Dashboard-ile athe Morning (M) / Evening (E) table, athe clarity-il file aayi share cheyyum:</p>'+
+      '<p class="note" style="margin-top:6px">Dashboard-ile athe Morning (M) / Evening (E) design, athe clarity-il file aayi share cheyyum:</p>'+
       '<div class="perf-share-formats" style="grid-template-columns:repeat(2,1fr)">'+
       '<button type="button" onclick="shareMorningEvening(\'jpg\')">JPEG<small>image</small></button>'+
       '<button type="button" onclick="shareMorningEvening(\'pdf\')">PDF<small>file</small></button>'+
@@ -13686,8 +13682,8 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
 .shift-me-badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:800;vertical-align:1px}
 .shift-me-badge.m{background:#fef0c7;color:#b54708;border:1px solid #f79009}
 .shift-me-badge.e{background:#e0eaff;color:#3538cd;border:1px solid #3538cd}
-/* Today's Schedule two segment tables (Morning / Evening) —
-   single dashboard-inte ullil thanne, additional table illa. */
+/* Today's Schedule Morning / Evening segment cards —
+   single dashboard-inte ullil thanne, table illa. */
 .shift-segments{display:grid;grid-template-columns:1fr;gap:14px;align-items:start}
 @media(max-width:760px){.shift-segments{grid-template-columns:1fr}}
 .shift-segment{border:1px solid #eaecf0;border-radius:12px;overflow:hidden;background:#fff;min-width:0}
@@ -13697,54 +13693,21 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
 .shift-seg-head small{font-size:12px;font-weight:700}
 .shift-segment.m .shift-seg-head{background:#fffaeb;color:#b54708}
 .shift-segment.e .shift-seg-head{background:#eef4ff;color:#3538cd}
-.shift-seg-table{width:100%;border-collapse:collapse}
-.shift-seg-table th,.shift-seg-table td{padding:7px 9px;border-top:1px solid #eaecf0;text-align:left;vertical-align:top}
-.shift-seg-table thead th{font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:#475467;background:#f9fafb}
-.shift-seg-sec{width:118px;font-size:13px;font-weight:800;color:#123a7a}
-.shift-seg-sec small{display:block;margin-top:2px;font-size:11.5px;font-weight:700;color:#667085}
-.home-chip.shift-pending{border-style:dashed;border-color:#98a2b3;background:#fff}
-.home-chip .shift-me-badge{margin-left:0}
-/* DASH_TABLE_V2 — perfect table: Staff | On now | Completed | Over extra.
-   Full-width, phone-ilum horizontal scroll illa, columns fixed. */
-.shift-segment .tblwrap{border:0;border-radius:0;overflow:hidden}
-table.dash-table{table-layout:fixed;width:100%}
-table.dash-table th:nth-child(1){width:31%}
-table.dash-table th:nth-child(2){width:28%}
-table.dash-table th:nth-child(3){width:23%}
-table.dash-table th:nth-child(4){width:18%}
-table.dash-table thead th{background:#123a7a;color:#fff;font-size:12px;letter-spacing:.05em;text-transform:uppercase;padding:9px 10px;border-top:0;border-bottom:3px solid #f2b705}
-table.dash-table td{padding:8px 10px;vertical-align:top;word-wrap:break-word}
-tr.dash-secband td{background:#eef4ff;color:#123a7a;font-weight:800;font-size:13.5px;padding:7px 10px}
-tr.dash-row:nth-child(even) td{background:#f9fafb}
-tr.dash-row.is-off td{background:#fffaeb}
-tr.dash-row.is-sick td,tr.dash-row.is-absent td{background:#fef3f2}
-tr.dash-row.is-pending td{background:#fff6ed}
-tr.dash-row.is-extra td{background:#eff4ff}
-tr.dash-row.is-first-off td{border-top:3px solid #98a2b3}
-td.dash-staff b{font-size:14.5px;color:#101828}
-td.dash-staff .shift-me-badge{margin-left:6px}
+/* DASH_STANDARD_V3 — table illa, first standard chip design.
+   Section heading + staff chips mathram, clean spacing. */
+.dash-sec{padding:10px 12px 12px;border-top:1px solid #eaecf0}
+.shift-seg-head+.dash-sec{border-top:0}
+.dash-sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
+.dash-sec-head .home-who-btn{font-size:14.5px;color:#123a7a}
+.dash-sec-head span{font-size:12.5px;font-weight:700;color:#667085;white-space:nowrap}
+.dash-off-label{margin:10px 0 6px;padding-top:8px;border-top:1px dashed #d0d5dd;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#98a2b3}
+.dash-chip{box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.dash-chip .shift-me-badge{margin-left:0}
 .dash-pending{font-size:11px;font-weight:800;color:#b54708}
-.dash-line{font-weight:800;font-size:13.5px;line-height:1.35;color:#101828}
-.dash-line+.dash-line{margin-top:6px;padding-top:6px;border-top:1px dashed #eaecf0}
-.dash-line.act-break{color:#b54708}
-.dash-line.act-prayer{color:#115e59}
-.dash-line.act-washroom{color:#3538cd}
-.dash-line.dash-onduty{color:#027a48}
-.dash-line.dash-status{color:#475467}
-.dash-sub{display:block;font-size:11.5px;font-weight:600;color:#667085;margin-top:1px}
-td.dash-done .dash-line{color:#027a48}
-td.dash-over{text-align:center;color:#98a2b3}
-td.dash-over.has-over{background:#fee4e2!important;color:#b42318}
-td.dash-over.has-over .dash-line{color:#b42318}
-td.dash-over.has-over .dash-sub{color:#b42318}
-.dash-none{color:#c0c7d1;font-weight:700}
+.dash-empty{padding:12px}
 @media(max-width:760px){
-  table.dash-table thead th{font-size:10.5px;padding:7px 6px}
-  table.dash-table td{padding:7px 6px}
-  td.dash-staff b{font-size:13px}
-  .dash-line{font-size:12px}
-  .dash-sub{font-size:10.5px}
-  tr.dash-secband td{font-size:12.5px;padding:6px}
+  .dash-sec{padding:9px 10px 11px}
+  .dash-sec-head .home-who-btn{font-size:14px}
 }
 </style>
 <script>
@@ -13752,9 +13715,9 @@ td.dash-over.has-over .dash-sub{color:#b42318}
    Time Board staff card-ilum, roster (present staff) list-ilum oro
    staff-inum M / E button; just click cheythal aa divasathe shift
    save aavum (same button veendum click = clear). Dashboard-il
-   additional table illa: Today's Schedule-inte ullil thanne
-   Morning (M) / Evening (E) two segment table aayi kanikkum,
-   ella category-um (Packing Staff-um) aa table-kalil thanne. */
+   Today's Schedule-inte ullil Morning (M) / Evening (E) segment
+   card aayi kanikkum, ella category-um (Packing Staff-um) aa
+   card-kalil thanne. Table illa, staff chips mathram. */
 (function(){
   function escH(t){return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
   function el(id){return document.getElementById(id)}
