@@ -8445,7 +8445,14 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       return Object.prototype.hasOwnProperty.call(order,r.status.key)?
         order[r.status.key]:6;
     }
-    function staffChip(r){
+    /* Break order (Nizam): break edukkanullavar (pending) mukalil,
+       ippo break-il ullavar naduvil, break kazhinjavar thazhe. */
+    function breakGroupOf(r){
+      if(r.open)return 1;                 /* On break now */
+      if(r.done&&r.done.length)return 2;  /* Break completed */
+      return 0;                           /* Break pending */
+    }
+    function staffChip(r,groupLabel){
       var sh=shiftMarkOf(r),pending=!sh&&r.status.key==="duty";
       var packChip=false;try{packChip=isPackingStaff(r.staff)}catch(e){}
       var badge=sh?'<span class="shift-me-badge '+sh.toLowerCase()+'" data-shift="'+sh+'">'+
@@ -8457,6 +8464,7 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
         hasOver(r)?" over":r.open?" onbreak":"")+(pending?" shift-pending":"");
       return '<span class="'+cls+'" data-name="'+esc(staffDisplayName(r.staff))+
         '" data-badge="'+esc(sh)+'" data-kind="'+esc(n.kind)+
+        '" data-group="'+esc(groupLabel||"")+
         '" data-notes="'+esc(n.texts.join("  •  "))+'">'+
         "<b>"+esc(staffDisplayName(r.staff))+"</b>"+badge+
         n.html+"</span>";
@@ -8475,15 +8483,30 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
         (pendingDuty?' <small>• M/E set cheyyathavar '+pendingDuty+"</small>":"");
       var body="";
       order.forEach(function(k){
-        var g=groups[k],dutyChips=inSeg.filter(function(r){return r.canon.key===k})
-          .sort(function(a,b){
-            return staffDisplayName(a.staff).localeCompare(staffDisplayName(b.staff))});
-        if(!dutyChips.length)return;
+        var g=groups[k],dutyRows=inSeg.filter(function(r){return r.canon.key===k});
+        if(!dutyRows.length)return;
         var secIdx=order.indexOf(k);
+        /* Oro section-ilum clear order: 1 Break pending (mukalil),
+           2 On break now, 3 Break completed (thazhe). */
+        var breakGroups=[
+          {key:0,label:"☕ Break pending"},
+          {key:1,label:"☕ On break now"},
+          {key:2,label:"✅ Break completed"}
+        ].map(function(bg){
+          var list=dutyRows.filter(function(r){return breakGroupOf(r)===bg.key})
+            .sort(function(a,b){
+              return staffDisplayName(a.staff).localeCompare(staffDisplayName(b.staff))});
+          return {label:bg.label,list:list};
+        }).filter(function(bg){return bg.list.length});
         body+='<div class="dash-sec">'+
           '<div class="dash-sec-head"><button type="button" class="home-who-btn" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+secIdx+')">'+esc(g.label)+"</button>"+
-          '<span>'+dutyChips.length+"/"+g.total+" on duty • Total "+g.total+"</span></div>"+
-          '<div class="home-chips">'+dutyChips.map(staffChip).join("")+"</div>"+
+          '<span>'+dutyRows.length+"/"+g.total+" on duty • Total "+g.total+"</span></div>"+
+          breakGroups.map(function(bg){
+            var gl=bg.label+" — "+bg.list.length;
+            return '<div class="dash-break-group">'+esc(gl)+"</div>"+
+              '<div class="home-chips">'+
+              bg.list.map(function(r){return staffChip(r,gl)}).join("")+"</div>";
+          }).join("")+
           "</div>";
       });
       if(!body)body='<p class="empty dash-empty">'+
@@ -8492,8 +8515,10 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
         '<div class="shift-seg-head">'+head+"</div>"+body+"</div>";
     }
     /* Overall Not on duty — Morning + Evening kazhinju motham
-       thazhe mathram, orennam. Order: Week Off, Pending Off,
-       Annual/Vacation, Sick Leave, Absent; pinne category, name. */
+       thazhe, separate TABLE mathram (oro category-yudeyum thazhe
+       alla). Ella section-ile duty illathavarum ore table-il.
+       Order: Week Off, Pending Off, Annual/Vacation, Sick Leave,
+       Absent; pinne category, name. */
     function notOnDutyCard(){
       var off=rows.filter(function(r){return r.status.key!=="duty"})
         .sort(function(a,b){
@@ -8502,10 +8527,22 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
             String(a.section).localeCompare(String(b.section))||
             staffDisplayName(a.staff).localeCompare(staffDisplayName(b.staff))});
       if(!off.length)return "";
+      var trs=off.map(function(r){
+        var sh=shiftMarkOf(r),n=chipNotes(r);
+        var badge=sh?'<span class="shift-me-badge '+sh.toLowerCase()+'" data-shift="'+sh+'">'+
+          (sh==="S"?"⇄ Split M+E":sh)+"</span>":"";
+        return '<tr data-name="'+esc(staffDisplayName(r.staff))+
+          '" data-badge="'+esc(sh)+'" data-kind="'+esc(n.kind)+
+          '" data-group="" data-notes="'+esc(n.texts.join("  •  "))+'">'+
+          "<td><b>"+esc(staffDisplayName(r.staff))+"</b> "+badge+"</td>"+
+          "<td>"+esc(r.canon.label)+"</td>"+
+          "<td>"+n.html+"</td></tr>";
+      }).join("");
       return '<div class="shift-segment off-overall">'+
-        '<div class="shift-seg-head">🚫 Not on duty — '+off.length+" staff</div>"+
-        '<div class="dash-sec"><div class="home-chips">'+
-        off.map(staffChip).join("")+"</div></div></div>";
+        '<div class="shift-seg-head">🚫 Today — Not on duty — '+off.length+" staff</div>"+
+        '<div class="dash-sec"><div class="tblwrap"><table class="not-duty-table">'+
+        "<thead><tr><th>Staff</th><th>Section</th><th>Status</th></tr></thead>"+
+        "<tbody>"+trs+"</tbody></table></div></div></div>";
     }
     var schedHtml=rows.length?
       '<div class="shift-segments">'+segmentCard("M")+segmentCard("E")+
@@ -13134,12 +13171,13 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
       seg.querySelectorAll(".dash-sec").forEach(function(sec){
         var h=sec.querySelector(".dash-sec-head");
         var chips=[],offAt=-1,offLabel=sec.querySelector(".dash-off-label");
-        sec.querySelectorAll(".dash-chip").forEach(function(ch){
+        sec.querySelectorAll(".dash-chip,tr[data-name]").forEach(function(ch){
           if(offAt<0&&offLabel&&(offLabel.compareDocumentPosition(ch)&4))
             offAt=chips.length;
           chips.push({name:ch.getAttribute("data-name")||clean(ch.textContent),
             badge:ch.getAttribute("data-badge")||"",
             kind:ch.getAttribute("data-kind")||"duty",
+            group:ch.getAttribute("data-group")||"",
             notes:ch.getAttribute("data-notes")||""});
         });
         sections.push({head:h?clean(h.textContent):"",chips:chips,offAt:offAt});
@@ -13169,8 +13207,15 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
       return Math.min(w,innerW);
     }
     function chipRows(chips){
-      var rows=[],row=[],x=0;
+      var rows=[],row=[],x=0,lastGroup=null;
       chips.forEach(function(c){
+        /* Break group maarumbol label row: pending mukalil,
+           on break naduvil, completed thazhe — screen athe order. */
+        if(c.group&&c.group!==lastGroup){
+          if(row.length){rows.push(row);row=[];x=0}
+          rows.push({label:c.group});
+          lastGroup=c.group;
+        }
         var w=chipW(c);
         if(row.length&&x+w>innerW){rows.push(row);row=[];x=0}
         row.push({c:c,w:w});x+=w+16;
@@ -13178,14 +13223,18 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
       if(row.length)rows.push(row);
       return rows;
     }
+    function rowsHeight(rows){
+      return rows.reduce(function(sum,row){
+        return sum+(row.label?46:74)},0)+(rows.length?6:0);
+    }
     var segPlans=segs.map(function(seg){
       var h=82;
       var secs=seg.sections.map(function(sec){
         var duty=sec.offAt>=0?sec.chips.slice(0,sec.offAt):sec.chips;
         var off=sec.offAt>=0?sec.chips.slice(sec.offAt):[];
         var dr=chipRows(duty),or=chipRows(off);
-        var sh=(sec.head?58:6)+(dr.length?dr.length*74+6:0)+
-          (off.length?52+or.length*74+6:0)+22;
+        var sh=(sec.head?58:6)+rowsHeight(dr)+
+          (off.length?52+rowsHeight(or):0)+22;
         h+=sh;
         return{sec:sec,dr:dr,or:or,h:sh};
       });
@@ -13233,6 +13282,11 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
         }else ty+=6;
         function drawRows(rows){
           rows.forEach(function(row){
+            if(row.label){
+              x.fillStyle="#b54708";x.font="bold 26px Arial";
+              x.fillText(trunc(x,row.label.toUpperCase(),innerW),px+pad,ty+34);
+              ty+=46;return;
+            }
             var cx=px+pad;
             row.forEach(function(it){
               var c=it.c;
@@ -13732,6 +13786,15 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
 .dash-sec-head .home-who-btn{font-size:14.5px;color:#123a7a}
 .dash-sec-head span{font-size:12.5px;font-weight:700;color:#667085;white-space:nowrap}
 .dash-off-label{margin:10px 0 6px;padding-top:8px;border-top:1px dashed #d0d5dd;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#98a2b3}
+/* Break order groups: pending mukalil, on break naduvil, completed thazhe */
+.dash-break-group{margin:9px 0 5px;font-size:11.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#b54708}
+.dash-break-group:first-of-type{margin-top:2px}
+/* Not on duty — motham thazhe separate table mathram */
+.not-duty-table{width:100%;border-collapse:collapse;font-size:13.5px}
+.not-duty-table th{background:#123a7a;color:#fff;text-align:left;padding:7px 10px;font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+.not-duty-table td{padding:7px 10px;border-bottom:1px solid #eaecf0;vertical-align:middle}
+.not-duty-table tbody tr:nth-child(even){background:#f9fafb}
+.not-duty-table .shift-me-badge{margin-left:4px}
 .dash-chip{box-shadow:0 1px 2px rgba(16,24,40,.05)}
 .dash-chip .shift-me-badge{margin-left:0}
 .dash-pending{font-size:11px;font-weight:800;color:#b54708}
