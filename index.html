@@ -15496,5 +15496,158 @@ html{scrollbar-gutter:stable}
 .v2side button{min-height:44px}
 .v2bottom{min-height:60px}
 </style>
+
+<style id="report-view-first-v13">
+/* REPORT_VIEW_FIRST_V13 — Reports flow: 1 Select filter ->
+   2 View graph/stars/tables -> 3 Share/Download. Share area
+   graph-inu thazhe mathram, View click cheythale unlock aavum. */
+#view-reports .rep-viewbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+  margin:12px 0 4px}
+#view-reports #repViewBtn{background:#123a7a;color:#fff;border:2px solid #f2b705;
+  border-radius:10px;padding:12px 22px;font-size:16px;font-weight:750;cursor:pointer;
+  min-height:48px}
+#view-reports .rep-viewhint{font-size:13.5px;color:#475467;flex:1 1 240px;line-height:1.45}
+#view-reports .rep-viewhead{margin:18px 0 8px;color:#123a7a;font-size:18px;
+  border-bottom:3px solid #f2b705;padding-bottom:6px;scroll-margin-top:90px}
+#view-reports .rep-sharehead{margin:22px 0 8px;color:#123a7a;font-size:18px;
+  border-bottom:3px solid #123a7a;padding-bottom:6px}
+#view-reports .rep-locked{opacity:.42;pointer-events:none;filter:grayscale(.35)}
+#view-reports .rep-flash{outline:3px solid #f2b705;outline-offset:4px;border-radius:8px}
+@media(max-width:560px){#view-reports #repViewBtn{flex:1 1 100%}}
+@media print{#view-reports .rep-viewbar,#view-reports .rep-viewhead,
+  #view-reports .rep-sharehead{display:none!important}
+  #view-reports .rep-locked{opacity:1;pointer-events:auto;filter:none}}
+</style>
+<script>
+/* REPORT_VIEW_FIRST_V13
+   Nizam paranjathu: filter select cheythu kazhinjal aadyam
+   View option — graph, starring, tables correct aayi kandu
+   verify cheyyanam. Athinu shesham mathram Share / Download.
+   - View button Selected bar-inu thazhe, graph-inu mukalil.
+   - Share/Download buttons + separate-share panel graph/tables-
+     inu thazheykku maatti (munpu filter-inu thazhe aayirunnu,
+     graph kaanathe Share adikkendi vannu).
+   - Filter maariyal Share veendum lock aavum; View click
+     cheythal aa selection-inte graph/stars kanichu unlock.
+   Roles unchanged: CS view + one Share, extract Supervisor/
+   Manager + Admin. Ella write-um signature-guarded (jerking illa). */
+(function(){
+  function el(id){return document.getElementById(id)}
+  function setText(n,t){if(n&&n.textContent!==t)n.textContent=t}
+  function filterSig(){
+    var f=function(id){var n=el(id);return n?n.value:""};
+    return [f("rType"),f("rPeriod"),f("rDate"),f("rFrom"),f("rTo"),
+      f("rSection"),f("rStaff")].join("~");
+  }
+  function canSee(){
+    try{return typeof canReports!=="function"||canReports()}catch(e){return true}
+  }
+  function catText(){
+    var s=el("rType");
+    if(!s||s.selectedIndex<0)return "All";
+    return String(s.options[s.selectedIndex].textContent||"All")
+      .replace(/^[^A-Za-z0-9]+/,"").trim()||"All";
+  }
+  window.repViewReport=function(){
+    if(typeof renderReport==="function"){try{renderReport()}catch(e){}}
+    window.__repViewedSig=filterSig();
+    sync();
+    var head=el("repViewHead"),chart=el("reportChart");
+    var target=head||chart;
+    if(target&&target.scrollIntoView)
+      target.scrollIntoView({behavior:"smooth",block:"start"});
+    if(chart){
+      chart.classList.add("rep-flash");
+      setTimeout(function(){chart.classList.remove("rep-flash")},1600);
+    }
+  };
+  function sync(){
+    var view=el("view-reports");if(!view)return;
+    var card=view.querySelector(".card");if(!card)return;
+    var ra=el("reportActions"),chart=el("reportChart");
+    if(!ra||!chart)return;
+    var see=canSee();
+    /* Steps: 1 Select -> 2 View graph + stars -> 3 Share */
+    var steps=el("repSteps");
+    if(steps&&steps.dataset.viewFirst!=="1"){
+      steps.dataset.viewFirst="1";
+      steps.innerHTML="<span><b>1</b> Select report</span>"+
+        "<span><b>2</b> View graph + stars</span>"+
+        "<span><b>3</b> Share / Download</span>";
+    }
+    /* View bar: Selected bar-inu thazhe */
+    var bar=el("repViewBar");
+    if(!bar){
+      bar=document.createElement("div");bar.id="repViewBar";bar.className="rep-viewbar";
+      var btn=document.createElement("button");
+      btn.type="button";btn.id="repViewBtn";btn.textContent="👁 View Report";
+      btn.setAttribute("onclick","repViewReport()");
+      var hint=document.createElement("span");hint.id="repViewHint";
+      hint.className="rep-viewhint";
+      bar.appendChild(btn);bar.appendChild(hint);
+      var sel=el("repSelected");
+      if(sel)sel.insertAdjacentElement("afterend",bar);
+      else chart.insertAdjacentElement("beforebegin",bar);
+    }
+    /* View heading graph-inu mukalil */
+    var head=el("repViewHead");
+    if(!head){
+      head=document.createElement("h3");head.id="repViewHead";
+      head.className="rep-viewhead";
+      chart.insertAdjacentElement("beforebegin",head);
+    }
+    setText(head,"👁 2 — View: "+catText()+" graph + stars + tables");
+    /* Share heading + actions graph/tables-inu thazhe */
+    var shead=el("repShareHead");
+    if(!shead){
+      shead=document.createElement("h3");shead.id="repShareHead";
+      shead.className="rep-sharehead";
+    }
+    var last=el("reportPerfTables")||el("reportScheduleTables")||
+      el("reportCashTables")||el("reportTimeTables")||chart;
+    var raAfter=!!(last.compareDocumentPosition(ra)&
+      Node.DOCUMENT_POSITION_FOLLOWING);
+    if(!raAfter){
+      card.appendChild(shead);
+      card.appendChild(ra);
+      var panel=el("reportEachPanel");if(panel)card.appendChild(panel);
+      var note=el("reportExtractNote");if(note)card.appendChild(note);
+    }else if(shead.parentNode!==card||shead.nextElementSibling!==ra){
+      ra.insertAdjacentElement("beforebegin",shead);
+    }
+    /* View cheythale Share unlock */
+    var viewed=window.__repViewedSig===filterSig();
+    setText(shead,viewed?"📤 3 — Share / Download":
+      "📤 3 — Share / Download (aadyam 👁 View click cheyyu)");
+    [shead,ra,el("reportEachPanel")].forEach(function(n){
+      if(n&&n.classList.contains("rep-locked")===viewed)
+        n.classList.toggle("rep-locked",!viewed);
+    });
+    var btn2=el("repViewBtn");
+    setText(btn2,viewed?"👁 View Again — graph + stars":"👁 View Report");
+    setText(el("repViewHint"),viewed?
+      "Graph + stars thazhe kandu verify cheyyu. Sheriyaanenkil thazhe Share / Download.":
+      "Filter select cheythu View click cheyyu — graph, starring, tables thazhe kanam. Athinu shesham Share / Download.");
+    [bar,head,shead].forEach(function(n){
+      var d=see?"":"none";
+      if(n&&n.style.display!==d)n.style.display=d;
+    });
+  }
+  window.syncReportViewFirst=sync;
+  var prevRenderReport=window.renderReport;
+  if(typeof prevRenderReport==="function"&&!prevRenderReport.__viewFirstWrapped){
+    var wrapped=function(){
+      var r=prevRenderReport.apply(this,arguments);
+      try{sync()}catch(e){}
+      return r;
+    };
+    wrapped.__viewFirstWrapped=true;
+    window.renderReport=wrapped;
+    try{eval("renderReport=window.renderReport")}catch(e){}
+  }
+  try{sync()}catch(e){}
+  setInterval(function(){try{sync()}catch(e){}},800);
+})();
+</script>
 </body>
 </html>
