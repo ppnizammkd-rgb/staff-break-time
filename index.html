@@ -1512,7 +1512,7 @@ function renderHome(){
     if(schedRows)sumRows+='<tr class="grouprow"><td colspan="2">Schedule</td></tr>'+schedRows;
   }else if(active.length>0){
     sumRows+='<tr class="grouprow"><td colspan="2">Schedule</td></tr>'+
-      '<tr><td>🟢 On Duty Today</td><td><b>'+active.length+'</b></td></tr>';
+      '<tr><td>🟢 On Duty Today</td><td><b>'+active.length+"/"+activeStaff().length+'</b></td></tr>';
   }
   var onRows=activityTypes().filter(function(a){return (out[a.id]||0)>0})
     .map(function(a){return '<tr class="clickrow" title="Tap to see who" onclick="showOnList(\''+a.id+'\')"><td>'+esc(a.icon||"")+" On "+esc(a.name)+'</td><td><b>'+out[a.id]+'</b></td></tr>'}).join("");
@@ -2410,12 +2410,12 @@ function sectionChipsHtml(duty){
     var total=all.filter(function(x){return x.sectionId===sec.id}).length;
     var on=duty.filter(function(x){return x.sectionId===sec.id}).length;
     var name=/packing/i.test(sec.name)?"Packing":sec.name;
-    chips.push('<span class="chip">'+sectionIcon(sec.name)+" "+esc(name)+" "+on+"/"+total+"</span>");
+    chips.push('<span class="chip">'+sectionIcon(sec.name)+" "+esc(name)+" "+on+"/"+total+" on duty</span>");
   });
   var noSecTotal=all.filter(function(x){return !branchSections().some(function(sec){return sec.id===x.sectionId})}).length;
   if(noSecTotal){
     var noSecOn=duty.filter(function(x){return !branchSections().some(function(sec){return sec.id===x.sectionId})}).length;
-    chips.push('<span class="chip">👥 Other '+noSecOn+"/"+noSecTotal+"</span>");
+    chips.push('<span class="chip">👥 Other '+noSecOn+"/"+noSecTotal+" on duty</span>");
   }
   return chips.join("");
 }
@@ -2490,18 +2490,18 @@ function renderRosterCard(){
   var dk=dutyTodayKey(),duty=dutyStaffList(dk),saved=rosterIdsFor(dk),src=dutyRosterSource(dk);
   var srcNote=src==="schedule"?"• From today's schedule (Working staff only).":src==="manual"?"• Manual roster saved.":"• No schedule/roster yet, showing all active staff.";
   if(!canAct()){
-    el.innerHTML='<div class="card" style="padding:8px 12px;margin-bottom:9px"><b>📋 Today\'s Duty Staff: '+duty.length+'</b> <span class="note">'+srcNote+'</span></div>';
+    el.innerHTML='<div class="card" style="padding:8px 12px;margin-bottom:9px"><b>📋 Today\'s Duty Staff: '+duty.length+"/"+activeStaff().length+'</b> <span class="note">'+srcNote+'</span></div>';
     return;
   }
   if(rosterExpandedDate!==dk){rosterExpandedDate=dk;rosterExpanded=!(saved||src==="schedule")}
   if(!rosterExpanded){
     if(isCustomerService()){
-      el.innerHTML='<div class="card" style="padding:14px 16px"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:17px">📋 Today\'s Staff: '+duty.length+' present</b>'+
+      el.innerHTML='<div class="card" style="padding:14px 16px"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:17px">📋 Today\'s Staff: '+duty.length+"/"+activeStaff().length+' present</b>'+
         '<button class="btn" onclick="expandRoster()">✏️ Reopen / Edit</button></div>'+
         '<p class="note" style="margin:6px 0 0">'+srcNote.replace("• ","")+' '+rosterCounts(duty)+'</p></div>';
       return;
     }
-    el.innerHTML='<div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between;align-items:center"><b>📋 Today\'s Duty Staff: '+duty.length+' selected</b>'+
+    el.innerHTML='<div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between;align-items:center"><b>📋 Today\'s Duty Staff: '+duty.length+"/"+activeStaff().length+' selected</b>'+
       '<span><button class="btn green sm" onclick="openAddDutyStaff()">➕ Add Staff</button> <button class="btn ghost sm" onclick="expandRoster()">▸ Edit</button></span></div>'+
       '<p class="note" style="margin:6px 0 0">'+srcNote.replace("• ","")+' '+rosterCounts(duty)+'</p></div>';
     return;
@@ -2510,7 +2510,7 @@ function renderRosterCard(){
   var draftCount=Object.keys(rosterDraft).filter(function(id){return rosterDraft[id]}).length;
   var cs=isCustomerService();
   var html='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">📋 '+(cs?"Select Present Staff":"Select Today\'s Duty Staff")+' — '+fmtDutyDateKey(dk)+'</h2>'+
-    '<span><span class="badge duty">'+draftCount+' present</span> <button class="btn ghost sm" onclick="collapseRoster()">▾ Close</button></span></div>'+
+    '<span><span class="badge duty">'+draftCount+"/"+activeStaff().length+' present</span> <button class="btn ghost sm" onclick="collapseRoster()">▾ Close</button></span></div>'+
     (cs?'<p class="note" style="margin:8px 0;font-size:14px">✅ Tick = <b>Present</b> (came today, as per schedule). Untick = not present, or choose Absent / Sick / Week Off. Then press <b>Save</b> — this box will close. Use <b>Reopen / Edit</b> any time to change again.</p>'
        :'<p class="note" style="margin:8px 0">Tick only staff who came for duty today. Dashboard and break plan will use these staff. '+(src==="schedule"?"Default is from today\'s schedule — only Working staff are ticked.":src==="manual"?"Manual roster saved — saving again keeps your manual selection.":"No schedule/roster yet — all active staff are selected by default.")+' Mark Absent / Sick Leave / Annual Leave / Week Off / Pending Off to update today\'s schedule — staff stay visible with a status badge and can be changed back to Duty any time (explanation optional).</p>')+
     '<div class="row" style="margin-bottom:12px">'+(cs?"":'<button class="btn green sm" onclick="openAddDutyStaff()">➕ Add Staff</button><button class="btn ghost sm" onclick="rosterSelectAll(true)">Select All</button><button class="btn ghost sm" onclick="rosterSelectAll(false)">Select None</button>')+
@@ -2734,7 +2734,7 @@ function runAiCommand(){
       (outList.length?outList.map(function(s){var om=openMovement(s.id);return esc(s.name)+" ("+activityLabel(om.type)+", Out: "+fmtTime(om.outAt)+" • In (Came back): Still out)"}).join(", "):"Nobody.")+'</p>';
   }else if(sec){
     var secDuty=duty.filter(function(s){return s.sectionId===sec.id});
-    aiResultHtml='<h3 style="margin-top:0">'+esc(sec.name)+'</h3><p><b>'+secDuty.length+'</b> on duty today: '+aiNames(secDuty)+'</p>';
+    aiResultHtml='<h3 style="margin-top:0">'+esc(sec.name)+'</h3><p><b>'+secDuty.length+"/"+activeStaff().filter(function(x){return x.sectionId===sec.id}).length+'</b> on duty today: '+aiNames(secDuty)+'</p>';
   }else{
     aiResultHtml='<p>I can help with break plans and today\'s data. Try:</p><p><b>break plan start 6pm 2 entrances</b><br><b>who is on break now</b><br><b>who completed break</b><br><b>over break today</b><br><b>how many staff today</b></p>';
   }
@@ -2764,7 +2764,7 @@ function renderDashboard(){
   var active=dutyStaffList(dutyTodayKey()),board=boardStaffList(dutyTodayKey());
   var markedCount=board.length-active.length;
   renderNotices();if(typeof renderScheduleCard==="function")renderScheduleCard();renderRosterCard();renderAiCard();
-  var bt=document.getElementById("boardTitle");if(bt)bt.textContent="Staff Board — "+branchName()+" — Duty Date ("+active.length+" on duty"+(markedCount?" • "+markedCount+" marked Sick/Absent/etc.":"")+")";
+  var bt=document.getElementById("boardTitle");if(bt)bt.textContent="Staff Board — "+branchName()+" — Duty Date ("+active.length+"/"+activeStaff().length+" on duty"+(markedCount?" • "+markedCount+" marked Sick/Absent/etc.":"")+")";
   var outCount=0,dk=dutyTodayKey(),over={};
   activityTypes().forEach(function(a){over[a.id]=0});
   active.forEach(function(s){
@@ -2776,10 +2776,10 @@ function renderDashboard(){
   /* Over buttons only for activities where someone is actually over. */
   var dashOverTypes=activityTypes().filter(function(a){return (over[a.id]||0)>0});
   document.getElementById("summaryCard").innerHTML=isCustomerService()?
-    ('<div class="sumline" style="font-size:16px">⏰ Today: <b>'+active.length+' present</b> '+sep+' Available: <b>'+Math.max(0,active.length-outCount)+'</b> '+sep+' Out now: <b>'+outCount+'</b></div>'+
+    ('<div class="sumline" style="font-size:16px">⏰ Today: <b>'+active.length+"/"+activeStaff().length+' present</b> '+sep+' Available: <b>'+Math.max(0,active.length-outCount)+'</b> '+sep+' Out now: <b>'+outCount+'</b></div>'+
     (dashOverTypes.length?'<div class="overline">🔴 OVER: '+dashOverTypes.map(function(a){return '<button type="button" class="overbtn" onclick="showOverList(\''+a.id+'\')">'+esc(a.icon||"")+" Over "+esc(a.name)+": <b>"+over[a.id]+"</b></button>"}).join(" ")+'</div>':""))
     :
-    ('<div class="sumline">🏬 '+esc(branchName())+' '+sep+' 👥 Total Staff: <b>'+activeStaff().length+"</b> "+sep+" On Duty Today: <b>"+active.length+"</b> "+sep+" Available: <b>"+Math.max(0,active.length-outCount)+"</b></div>"+
+    ('<div class="sumline">🏬 '+esc(branchName())+' '+sep+' 👥 Total Staff: <b>'+activeStaff().length+"</b> "+sep+" On Duty Today: <b>"+active.length+"/"+activeStaff().length+"</b> "+sep+" Available: <b>"+Math.max(0,active.length-outCount)+"</b></div>"+
     '<div class="chips">'+sectionChipsHtml(active)+"</div>"+
     (dashOverTypes.length?'<div class="overline">🔴 OVER: '+dashOverTypes.map(function(a){return '<button type="button" class="overbtn" onclick="showOverList(\''+a.id+'\')">'+esc(a.icon||"")+" Over "+esc(a.name)+": <b>"+over[a.id]+"</b></button>"}).join(" ")+'</div>':""));
   renderHighlightPanels(active);
@@ -7941,7 +7941,7 @@ window.STAFFHUB_V2_AUTH = { enabled: true, url: "https://kfdwzatuomojmhajyfvp.su
     var today=new Date();today=new Date(today.getFullYear(),today.getMonth(),today.getDate());
     var staff=activeStaff(),counts={duty:0,off:0,pending:0,sick:0,absent:0,extra:0};
     var rows=staff.map(function(st){var s=statusOf(st,today);counts[s.key]++;return{staff:st,status:s}});
-    var cards=[["On Duty",counts.duty],["Week Off",counts.off],["Pending Off",counts.pending],
+    var cards=[["On Duty",counts.duty+"/"+staff.length],["Week Off",counts.off],["Pending Off",counts.pending],
       ["Sick Leave",counts.sick],["Absent",counts.absent],["Extra Offs / Leaves",counts.extra]]
       .map(function(c){return '<div class="spec-count"><b>'+c[1]+'</b><span>'+c[0]+'</span></div>'}).join("");
     var table='<div class="tblwrap"><table><tr><th>Staff Name</th><th>Shift</th><th>Status</th><th>Break</th></tr>'+
@@ -8186,7 +8186,8 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
     var label=statusKey==="duty"?"On Duty":list.length?list[0].status.label:
       {duty:"On Duty",off:"Week Off",pending:"Pending Off",sick:"Sick Leave",absent:"Absent",extra:"Extra Offs / Leaves"}[statusKey]||statusKey;
     var secLabel=key?(lastLabels[idx]||(list.length?list[0].canon.label:"")):"";
-    var title=(secLabel?secLabel+" — ":"")+label+" ("+list.length+")";
+    var dutyTotal=statusKey==="duty"?(key?lastRows.filter(function(r){return r.canon.key===key}).length:lastRows.length):0;
+    var title=(secLabel?secLabel+" — ":"")+label+" ("+list.length+(dutyTotal?"/"+dutyTotal:"")+")";
     var body=list.length?'<div class="tblwrap"><table class="home-compact"><tr><th>Name</th><th>Section</th><th>Today</th></tr>'+
       list.map(function(r){
         var note=r.open?"☕ On Break "+fmtTime(r.open.outAt):r.done.length?"✅ Break Complete":"";
@@ -8293,7 +8294,7 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
         if(c.on)btns+='<button type="button" class="home-count-btn" onclick="homeActivityWho(\'on\','+i+',\''+esc(a.id)+'\')">'+esc(a.icon||"📌")+" On "+esc(a.name)+" "+c.on+"</button>";
         if(c.done)btns+='<button type="button" class="home-count-btn" onclick="homeActivityWho(\'done\','+i+',\''+esc(a.id)+'\')">✅ '+esc(a.name)+" Complete "+c.done+"</button>";
       });
-      return '<div class="spec-count home-sec-card"><div class="home-sec-title"><button type="button" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+i+')">'+esc(g.label)+' — '+g.onDuty+' on duty</button></div>'+
+      return '<div class="spec-count home-sec-card"><div class="home-sec-title"><button type="button" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+i+')">'+esc(g.label)+' — '+g.onDuty+"/"+g.total+' on duty</button></div>'+
         (btns?'<div class="home-sec-actions">'+btns+'</div>':"")+'</div>';
     }).join("");
 
@@ -8302,7 +8303,7 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
     var statusLine=[["🟢 On Duty","duty",sc.duty],["🟡 Week Off","off",sc.off],["🟠 Pending Off","pending",sc.pending],
       ["🔴 Sick Leave","sick",sc.sick],["🔴 Absent","absent",sc.absent],["🔵 Extra Offs / Leaves","extra",sc.extra]]
       .filter(function(c){return c[2]>0})
-      .map(function(c){return '<button type="button" onclick="homeStatusWho(\''+c[1]+'\',-1)">'+c[0]+': <b>'+c[2]+'</b></button>'}).join("");
+      .map(function(c){return '<button type="button" onclick="homeStatusWho(\''+c[1]+'\',-1)">'+c[0]+': <b>'+(c[1]==="duty"?c[2]+"/"+rows.length:c[2])+'</b></button>'}).join("");
 
     function chipNote(r){
       var notes=[];
@@ -8352,7 +8353,7 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
         var secIdx=order.indexOf(k);
         var segDuty=inGroup.filter(function(r){return r.status.key==="duty"}).length;
         body+='<tr><td class="shift-seg-sec"><button type="button" class="home-who-btn" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+secIdx+')">'+esc(g.label)+"</button>"+
-          "<small>"+segDuty+" on duty</small></td>"+
+          "<small>"+segDuty+"/"+g.total+" on duty</small></td>"+
           '<td><div class="home-chips">'+inGroup.map(schedChip).join("")+"</div></td></tr>";
       });
       if(!body)body='<tr><td colspan="2" class="empty">'+
@@ -8848,8 +8849,7 @@ input,select{font-size:14.5px}
     var tables=sections.map(function(sec){
       var list=bySection[sec];
       var duty=list.filter(function(r){return r.status.key==="duty"}).length;
-      return '<h3 class="pub-sec-head">'+pubIcon("users")+' '+esc(sec)+' — '+duty+' on duty'+
-        '<span class="meta"> ('+list.length+' staff)</span></h3>'+
+      return '<h3 class="pub-sec-head">'+pubIcon("users")+' '+esc(sec)+' — '+duty+"/"+list.length+' on duty</h3>'+
         '<div class="tblwrap"><table class="home-compact pub-sched"><tr><th>Name</th><th>Schedule</th><th>Status</th><th>Break</th></tr>'+
         list.map(function(r){
           var sched=r.cell&&typeof schedDisplayLabel==="function"?schedDisplayLabel(r.cell):r.cell;
@@ -8861,7 +8861,7 @@ input,select{font-size:14.5px}
         }).join("")+'</table></div>';
     }).join("");
     return '<div class="card"><h2>'+pubIcon("calendar")+' Schedule — Today</h2>'+
-      '<p class="note"><b>'+esc(SCHED_DAY_FULL[(dateObj.getDay()+6)%7])+' '+esc(schedFmtDate(dateObj))+'</b> • '+onDuty+' on duty</p>'+
+      '<p class="note"><b>'+esc(SCHED_DAY_FULL[(dateObj.getDay()+6)%7])+' '+esc(schedFmtDate(dateObj))+'</b> • '+onDuty+"/"+rows.length+' on duty</p>'+
       (disp&&disp.fallback?'<p class="note">Latest saved schedule pattern — this week not updated yet.</p>':"")+
       (rows.length?tables:'<p class="note">No staff found for this branch.</p>')+
       '</div>';
@@ -13226,7 +13226,7 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
         var m=shiftMarksLive[r.staff.id];
         return r.status.key==="duty"&&m&&m.shift===seg}).length;
     }
-    var kpis='<div class="cs-live-kpi good"><b>'+sc.duty+'</b><span>On Duty</span></div>'+
+    var kpis='<div class="cs-live-kpi good"><b>'+sc.duty+"/"+rows.length+'</b><span>On Duty</span></div>'+
       '<div class="cs-live-kpi"><b>'+liveShiftCount("M")+'</b><span>🌅 Morning (M)</span></div>'+
       '<div class="cs-live-kpi"><b>'+liveShiftCount("E")+'</b><span>🌙 Evening (E)</span></div>'+
       '<div class="cs-live-kpi"><b>'+rows.length+'</b><span>Total Staff</span></div>'+
@@ -13255,7 +13255,7 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     var sectionHtml=order.map(function(sec){
       var list=sections[sec];
       var duty=list.filter(function(r){return r.status.key==="duty"}).length;
-      return '<h3>'+esc(sec)+' — '+duty+' on duty ('+list.length+' staff)</h3>'+
+      return '<h3>'+esc(sec)+' — '+duty+"/"+list.length+' on duty</h3>'+
         '<div class="tblwrap"><table><tr><th>Name</th><th>Status</th>'+
         acts.map(function(a){return '<th>'+esc(a.name)+'</th>'}).join("")+'</tr>'+
         list.map(function(r){
