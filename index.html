@@ -10426,5 +10426,151 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
   renderReport=function(){prevRenderReport();try{enhance()}catch(e){}};
 })();
 </script>
+<style id="auth-smooth-v1">
+#v2profile{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v2logoutBtn{display:none;min-width:44px;height:44px;border:1px solid #fecdca;background:#fff;color:#b42318;border-radius:12px;padding:0 12px;font-weight:800;cursor:pointer}
+#v2logoutBtn.on{display:inline-flex;align-items:center;justify-content:center}
+#v2moreLogout,#v2sideLogout{display:none;color:#b42318!important}
+#v2moreLogout.on,#v2sideLogout.on{display:block}
+@media(max-width:430px){#v2profile{max-width:104px}#v2logoutBtn{padding:0 9px}}
+</style>
+<script>
+/* AUTH_SMOOTH_V1 — full bug audit: visible Logout for every role,
+   no confirm() dependency, login double-tap guard, render errors in
+   one area never block login/logout/navigation. */
+(function(){
+  function el(id){return document.getElementById(id)}
+  function ensureButtons(){
+    var icons=document.querySelector(".v2icons");
+    if(icons&&!el("v2logoutBtn")){
+      var b=document.createElement("button");
+      b.id="v2logoutBtn";b.type="button";b.textContent="Logout";
+      b.setAttribute("aria-label","Logout");
+      b.onclick=function(){logout()};
+      icons.appendChild(b);
+    }
+    var sheet=document.querySelector("#v2more .v2sheet");
+    if(sheet&&!el("v2moreLogout")){
+      var m=document.createElement("button");
+      m.className="item";m.id="v2moreLogout";m.type="button";m.textContent="Logout";
+      m.onclick=function(){try{v2More(false)}catch(e){}logout()};
+      sheet.appendChild(m);
+    }
+    var side=document.querySelector(".v2side");
+    if(side&&!el("v2sideLogout")){
+      var s=document.createElement("button");
+      s.id="v2sideLogout";s.type="button";s.textContent="Logout";
+      s.onclick=function(){logout()};
+      side.appendChild(s);
+    }
+  }
+  function syncAuthButtons(){
+    ensureButtons();
+    var on=!!(typeof me!=="undefined"&&me);
+    ["v2logoutBtn","v2moreLogout","v2sideLogout"].forEach(function(id){
+      var b=el(id);if(b)b.classList.toggle("on",on);
+    });
+    var p=el("v2profile");
+    if(p&&!on&&p.textContent!=="Login")p.textContent="Login";
+  }
+  /* Logout: always lands in Public view even if a render throws. */
+  var prevLogout=logout;
+  logout=function(){
+    try{prevLogout()}catch(e){}
+    try{me=null;clearSession()}catch(e){}
+    try{closeModal()}catch(e){}
+    try{v2More(false)}catch(e){}
+    try{closeMenu()}catch(e){}
+    document.body.classList.remove("csmode","menuopen");
+    try{updateAuthUI()}catch(e){}
+    try{showSection("home")}catch(e){}
+    syncAuthButtons();
+    if(typeof v2SyncUI==="function")try{v2SyncUI()}catch(e){}
+    syncAuthButtons();
+  };
+  window.logout=logout;
+  /* Any Logout button works directly — confirm() can be blocked in
+     installed iOS web apps, which trapped staff in their login. */
+  document.addEventListener("click",function(e){
+    var b=e.target&&e.target.closest?e.target.closest("button"):null;
+    if(!b)return;
+    var oc=b.getAttribute("onclick")||"";
+    if(oc.indexOf("logout()")>=0&&oc.indexOf("confirm")>=0){
+      e.preventDefault();e.stopPropagation();logout();
+    }
+  },true);
+  /* Login: one attempt at a time, button shows progress, errors shown. */
+  var loginBusy=false,prevDoLogin=doLogin;
+  doLogin=async function(){
+    if(loginBusy)return;
+    if(!el("liUser")||!el("liPass"))return;
+    loginBusy=true;
+    var btn=el("loginBtn");
+    if(btn){btn.disabled=true;btn.textContent="Logging in..."}
+    try{await prevDoLogin()}
+    catch(e){try{msg("loginMsg","Login failed — please try again.","alert")}catch(x){}}
+    finally{
+      loginBusy=false;
+      var b2=el("loginBtn");
+      if(b2&&el("liUser")){b2.disabled=false;b2.textContent="Login"}
+      syncAuthButtons();
+      if(typeof v2SyncUI==="function")try{v2SyncUI()}catch(e){}
+      syncAuthButtons();
+    }
+  };
+  window.doLogin=doLogin;
+  /* One broken area must not freeze navigation or auth buttons. */
+  var prevRenderAll=renderAll;
+  renderAll=function(){
+    try{prevRenderAll()}catch(e){console.error(e)}
+    try{updateAuthUI()}catch(e){}
+    syncAuthButtons();
+  };
+  var prevShowSection=showSection;
+  showSection=function(sec){
+    try{prevShowSection(sec)}catch(e){console.error(e)}
+    syncAuthButtons();
+  };
+  var prevShowTab=showTab;
+  showTab=function(t){
+    try{prevShowTab(t)}catch(e){console.error(e)}
+    syncAuthButtons();
+  };
+  var prevUpdateAuthUI=updateAuthUI;
+  updateAuthUI=function(){
+    try{prevUpdateAuthUI()}catch(e){console.error(e)}
+    syncAuthButtons();
+  };
+  /* Double-tap on Break/Prayer/etc: second tap is ignored quietly
+     instead of an "already out" alert. */
+  if(typeof goOut==="function"){
+    var prevGoOut=goOut,lastOut={};
+    goOut=function(staffId,type){
+      var k=staffId+"|"+type,now=Date.now();
+      if(lastOut[k]&&now-lastOut[k]<900)return;
+      lastOut[k]=now;
+      return prevGoOut(staffId,type);
+    };
+    window.goOut=goOut;
+  }
+  if(typeof cameBack==="function"){
+    var prevCameBack=cameBack,lastBack={};
+    cameBack=function(staffId){
+      var now=Date.now();
+      if(lastBack[staffId]&&now-lastBack[staffId]<900)return;
+      lastBack[staffId]=now;
+      return prevCameBack(staffId);
+    };
+    window.cameBack=cameBack;
+  }
+  /* Modal backdrop tap closes (except while login is processing). */
+  var modal=el("modal");
+  if(modal)modal.addEventListener("click",function(e){
+    if(e.target===modal&&!loginBusy)closeModal();
+  });
+  syncAuthButtons();
+  setInterval(syncAuthButtons,700);
+})();
+</script>
 </body>
 </html>
