@@ -8437,13 +8437,22 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       try{return window.cashierDefaultShiftME?window.cashierDefaultShiftME(r.staff):""}catch(e){return ""}
     }
     function segmentOf(r){return shiftMarkOf(r)==="E"?"E":"M"}
-    function staffRow(r){
+    /* Oro shift-ilum oro category-kkullilum: duty staff mukalil,
+       duty illathavar thazhe — Week Off, Pending Off, Annual/
+       Vacation, Sick Leave, Absent aa order-il. */
+    function statusOrder(r){
+      var order={duty:0,off:1,pending:2,extra:3,sick:4,absent:5};
+      return Object.prototype.hasOwnProperty.call(order,r.status.key)?
+        order[r.status.key]:6;
+    }
+    function staffRow(r,prev){
       var sh=shiftMarkOf(r),pending=!sh&&r.status.key==="duty";
       var badge=sh?'<span class="shift-me-badge '+sh.toLowerCase()+'" data-shift="'+sh+'">'+sh+"</span>"
         :(pending?' <small class="dash-pending">M/E?</small>':"");
       var showId=(typeof me!=="undefined"&&me&&!(typeof isStaff==="function"&&isStaff())&&r.staff.id);
       var cls="dash-row"+(hasOver(r)?" is-over":r.open?" is-on":"")+
-        (r.status.key!=="duty"?" is-"+r.status.key:"");
+        (r.status.key!=="duty"?" is-"+r.status.key:"")+
+        (prev&&prev.status.key==="duty"&&r.status.key!=="duty"?" is-first-off":"");
       return '<tr class="'+cls+'">'+
         '<td class="dash-staff"><b>'+esc(staffDisplayName(r.staff))+"</b>"+badge+
           (showId?'<span class="dash-sub">ID '+esc(r.staff.id)+"</span>":"")+"</td>"+
@@ -8466,10 +8475,14 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
         if(!inGroup.length)return;
         var secIdx=order.indexOf(k);
         var segDuty=inGroup.filter(function(r){return r.status.key==="duty"}).length;
+        var sorted=inGroup.slice().sort(function(a,b){
+          return statusOrder(a)-statusOrder(b)||
+            staffDisplayName(a.staff).localeCompare(staffDisplayName(b.staff));
+        });
         body+='<tr class="dash-secband"><td colspan="4">'+
           '<button type="button" class="home-who-btn" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+secIdx+')">'+esc(g.label)+"</button>"+
           " — "+segDuty+"/"+g.total+" on duty</td></tr>"+
-          inGroup.map(staffRow).join("");
+          sorted.map(function(r,i){return staffRow(r,i?sorted[i-1]:null)}).join("");
       });
       if(!body)body='<tr><td colspan="4" class="empty">'+
         (seg==="M"?"Morning (M) staff illa.":"Evening (E) staff mark cheythittilla.")+"</td></tr>";
@@ -13707,6 +13720,7 @@ tr.dash-row.is-off td{background:#fffaeb}
 tr.dash-row.is-sick td,tr.dash-row.is-absent td{background:#fef3f2}
 tr.dash-row.is-pending td{background:#fff6ed}
 tr.dash-row.is-extra td{background:#eff4ff}
+tr.dash-row.is-first-off td{border-top:3px solid #98a2b3}
 td.dash-staff b{font-size:14.5px;color:#101828}
 td.dash-staff .shift-me-badge{margin-left:6px}
 .dash-pending{font-size:11px;font-weight:800;color:#b54708}
