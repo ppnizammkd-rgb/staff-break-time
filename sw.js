@@ -1,10 +1,16 @@
 /* Staff Hub service worker — bump CACHE on every release to force update.
-   v79 toolbar up/down/save/close; v76 roster/schedule sync + audit fixes; v73 fast load: stale-while-revalidate. The cached page is served
-   instantly (no network wait, no blank screen); a fresh copy is fetched
-   in the background and used on the next open. A version bump still
-   forces an update: install precaches the new shell with no-store,
-   skipWaiting + clients.claim activate it, and the page reloads once. */
-var CACHE = 'staff-hub-v2.4';
+   v2.5: index.html is NETWORK-FIRST. The old stale-while-revalidate
+   page handling served the cached (old) index instantly and only used
+   the fresh copy on the NEXT open, so a just-pushed release (e.g. the
+   Performance Share button) looked "not ready" on first open.
+   Now a navigation always fetches the fresh index.html first
+   (cache: 'no-store', so the ?v= link and GitHub Pages CDN cache are
+   bypassed), stores it as the offline copy, and only falls back to
+   the cached copy when the network fails (offline / no signal).
+   Install precaches the shell with no-store, skipWaiting +
+   clients.claim activate the new worker immediately, and old caches
+   are deleted on activate. */
+var CACHE = 'staff-hub-v2.5';
 var SHELL = ['./', './index.html', './manifest.json?v=125', './icon.svg?v=125'];
 self.addEventListener('install', function (e) {
   e.waitUntil(
@@ -25,6 +31,29 @@ self.addEventListener('activate', function (e) {
     return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
+/* Network-first for the page: fresh index.html wins whenever the
+   network answers; the cached copy is only an offline fallback.
+   The fresh copy is stored under the canonical './index.html' key so
+   the fallback works whatever ?v= query the navigation used. */
+function networkFirstPage(e) {
+  return fetch(e.request, { cache: 'no-store' }).then(function (res) {
+    if (res && res.ok) {
+      var copy = res.clone();
+      e.waitUntil(
+        caches.open(CACHE).then(function (c) { return c.put('./index.html', copy); })
+          .catch(function () {})
+      );
+    }
+    return res;
+  }).catch(function () {
+    return caches.match('./index.html', { ignoreSearch: true }).then(function (hit) {
+      return hit || caches.match('./', { ignoreSearch: true });
+    }).then(function (hit) {
+      if (hit) return hit;
+      throw new Error('Staff Hub: offline and no cached page');
+    });
+  });
+}
 function staleWhileRevalidate(e, cacheKey) {
   var network = fetch(e.request, { cache: 'no-store' }).then(function (res) {
     if (res && res.ok) {
@@ -45,8 +74,8 @@ self.addEventListener('fetch', function (e) {
   var isPage = e.request.mode === 'navigate' ||
     url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
   if (isPage) {
-    /* Instant paint from cache; fresh page fetched in background. */
-    e.respondWith(staleWhileRevalidate(e, './index.html'));
+    /* Fresh page from the network; cache only when offline. */
+    e.respondWith(networkFirstPage(e));
     return;
   }
   if (url.origin === self.location.origin) {
