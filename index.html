@@ -676,16 +676,86 @@ function allowanceForType(staffId,type,day){
   if(type==="other")return otherAllowanceFor(staffId,day);
   var key=typeof day==="string"?day:dateKey(day||new Date());
   var v=state.activityAllowances&&state.activityAllowances[key]&&state.activityAllowances[key][staffId]?Number(state.activityAllowances[key][staffId][type]):NaN;
-  return v>0?v:activityDefaultLimit(type);
+  if(v>0)return v;
+  var own=staffActivityDefaultFor(staffId,type);
+  return own>0?own:activityDefaultLimit(type);
+}
+function staffActivityDefaultFor(staffId,type){
+  var v=state.staffActivityDefaults&&state.staffActivityDefaults[staffId]?Number(state.staffActivityDefaults[staffId][type]):NaN;
+  return v>0?v:0;
+}
+/* Per-staff minutes: one small Edit button on each staff card (Customer
+   Service included). Minutes saved here are THIS staff member's own
+   default for Break / Prayer / Other / Washroom (and any custom activity)
+   and also apply to today, so a 50-minute break instead of the 40/60
+   default shows at once. Other staff keep the normal default. */
+function editStaffActivityMinutes(staffId){
+  if(!requireAction()||!guardStaffBranch(staffId))return;
+  var s=staffById(staffId);if(!s)return;
+  var types=activityTypes().slice();
+  if(!types.some(function(a){return a.id==="washroom"||/washroom/i.test(a.name)}))
+    types.push({id:"washroom",name:"Washroom",icon:"🚻",color:"#0e7490",defaultLimit:10});
+  var rows=types.map(function(a){
+    var cur=allowanceForType(staffId,a.id);
+    return '<label style="display:flex;align-items:center;gap:10px;margin-top:12px"><span style="flex:1">'+esc(a.icon||"📌")+' <b>'+esc(a.name)+'</b> <span class="note">(normal default '+fmtDur(activityDefaultLimit(a.id))+')</span></span>'+
+      '<input id="staffMins_'+esc(a.id)+'" type="number" min="1" max="480" step="1" value="'+cur+'" style="width:90px;text-align:center"><span class="note">minutes</span></label>';
+  }).join("");
+  openModal("<h2>✏️ Edit minutes — "+esc(s.name)+"</h2>"+
+   '<p class="note">Only for this staff member. Change Break / Prayer / Other / Washroom minutes up or down (e.g. Break 50 instead of the default). Saved minutes become this staff member\'s own default and apply today as well.</p>'+rows+
+   '<div style="height:16px"></div><div class="row"><button class="btn" onclick="saveStaffActivityMinutes(\''+staffId+'\')">💾 Save</button>'+
+   '<button class="btn ghost" onclick="resetStaffActivityMinutes(\''+staffId+'\')">Use normal default</button>'+
+   '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+}
+function saveStaffActivityMinutes(staffId){
+  if(!requireAction()||!guardStaffBranch(staffId))return;
+  var s=staffById(staffId);if(!s)return;
+  var types=activityTypes().slice(),vals={};
+  if(!types.some(function(a){return a.id==="washroom"||/washroom/i.test(a.name)}))
+    types.push({id:"washroom",name:"Washroom",icon:"🚻",color:"#0e7490",defaultLimit:10});
+  for(var i=0;i<types.length;i++){
+    var el=document.getElementById("staffMins_"+types[i].id),mins=el?Number(el.value):NaN;
+    if(!(mins>0)||mins>480){alert("Enter "+types[i].name+" minutes between 1 and 480.");if(el)el.focus();return}
+    vals[types[i].id]=Math.round(mins);
+  }
+  /* Washroom was only in this form: create the activity type on save so
+     its button/table and minutes work everywhere like the others. */
+  if(vals.washroom&&!activityType("washroom"))state.activityTypes.push({id:"washroom",name:"Washroom",icon:"🚻",color:"#0e7490",defaultLimit:vals.washroom});
+  if(!state.staffActivityDefaults||typeof state.staffActivityDefaults!=="object")state.staffActivityDefaults={};
+  state.staffActivityDefaults[staffId]=vals;
+  /* Apply today too, over any earlier today-only edit for this staff. */
+  var today=todayInputVal();
+  if(vals.break){if(!state.allowances[today])state.allowances[today]={};var _m=allowanceMetaFor(staffId,today);state.allowances[today][staffId]={mins:vals.break,split:!!_m.split,note:_m.note||""}}
+  if(vals.prayer){if(!state.prayerAllowances[today])state.prayerAllowances[today]={};state.prayerAllowances[today][staffId]=vals.prayer}
+  if(vals.other){if(!state.otherAllowances[today])state.otherAllowances[today]={};state.otherAllowances[today][staffId]=vals.other}
+  Object.keys(vals).forEach(function(type){
+    if(type==="break"||type==="prayer"||type==="other")return;
+    if(!state.activityAllowances[today])state.activityAllowances[today]={};
+    if(!state.activityAllowances[today][staffId])state.activityAllowances[today][staffId]={};
+    state.activityAllowances[today][staffId][type]=vals[type];
+  });
+  audit("Staff minutes edited",s.name+" — "+types.map(function(a){return a.name+" "+fmtDur(vals[a.id])}).join(", "));
+  save();closeModal();renderAll();
+  msg("appMsg","Minutes for "+s.name+": "+types.map(function(a){return a.name+" "+fmtDur(vals[a.id])}).join(" • "));
+}
+function resetStaffActivityMinutes(staffId){
+  if(!requireAction()||!guardStaffBranch(staffId))return;
+  var s=staffById(staffId);if(!s)return;
+  if(state.staffActivityDefaults)delete state.staffActivityDefaults[staffId];
+  var today=todayInputVal();
+  if(state.allowances[today])delete state.allowances[today][staffId];
+  if(state.prayerAllowances[today])delete state.prayerAllowances[today][staffId];
+  if(state.otherAllowances[today])delete state.otherAllowances[today][staffId];
+  if(state.activityAllowances[today])delete state.activityAllowances[today][staffId];
+  audit("Staff minutes reset to default",s.name+" — "+today);
+  save();closeModal();renderAll();msg("appMsg",s.name+" minutes back to normal default.");
 }
 function editActivityAllowance(staffId,type){
-  if(isCustomerService()){alert("Customer Service login is for noting time only. Limit changes need Supervisor / Admin.");return}
   if(type==="break")return editAllowance(staffId);
   if(type==="prayer")return editPrayerAllowance(staffId);
   if(type==="other")return editOtherAllowance(staffId);
   if(!requireAction()||!guardStaffBranch(staffId))return;
   var s=staffById(staffId),today=todayInputVal(),cur=allowanceForType(staffId,type,today),label=activityLabel(type);
-  openModal("<h2>"+activityIcon(type)+" "+esc(label)+" limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(activityDefaultLimit(type))+". This change is only for this duty date.</p>"+
+  openModal("<h2>"+activityIcon(type)+" "+esc(label)+" limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(staffActivityDefaultFor(staffId,type)||activityDefaultLimit(type))+". This change is only for this duty date.</p>"+
    '<div class="row" style="margin-top:12px">'+[15,30,45,60,90].map(function(m){return '<button class="btn '+(cur===m?"":"ghost")+' sm" onclick="setActivityAllowance(\''+staffId+'\',\''+type+'\','+m+')">'+fmtDur(m)+"</button>"}).join("")+"</div>"+
    '<label>Custom minutes</label><input id="actAllowMins" type="number" min="1" value="'+cur+'">'+
    '<div style="height:14px"></div><div class="row"><button class="btn" onclick="setActivityAllowance(\''+staffId+'\',\''+type+'\',Number(document.getElementById(\'actAllowMins\').value))">Save</button>'+
@@ -758,7 +828,7 @@ async function defaultState(){
     admins:[{id:uid(),username:"admin",pass:await hashPw("admin123"),role:"main",mustChange:true,branchId:""}],
     sections:SEED_SECTIONS.map(function(s){return {id:s.id,name:s.name,dutyHours:s.dutyHours,branchId:"branch-main"}}),
     staff:[],movements:[],approvals:[],audit:[],notices:[],cashDiff:{month:"",rows:[]},schedule:{rows:[],imageDataUrl:"",pdfDataUrl:"",pdfName:"",title:""},schedules:{},
-    activityTypes:defaultActivityTypes(),activityAllowances:{},staffLoginPasswords:{},settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,scheduleShowTiming:false,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{},dutyRosterOverride:{},dutyStatusMarks:{},performance:defaultPerformance()
+    activityTypes:defaultActivityTypes(),activityAllowances:{},staffActivityDefaults:{},staffLoginPasswords:{},settings:{breakLimitMins:60,prayerLimitMins:15,otherLimitMins:30,scheduleShowTiming:false,dutyStart:"08:00",dutyCutoff:"02:00",managers:[],recoveryEmails:DEFAULT_RECOVERY_EMAILS.slice(),recoveryEmail:DEFAULT_RECOVERY_EMAILS[0],recoveryEmailsV4:true},allowances:{},prayerAllowances:{},otherAllowances:{},dutyRoster:{},dutyRosterOverride:{},dutyStatusMarks:{},performance:defaultPerformance()
   };
 }
 function setSync(text){var el=document.getElementById("syncStatus");if(el)el.textContent=text}
@@ -850,6 +920,7 @@ function normalizeState(){
   if(!state.prayerAllowances||typeof state.prayerAllowances!=="object")state.prayerAllowances={};
   if(!state.otherAllowances||typeof state.otherAllowances!=="object")state.otherAllowances={};
   if(!state.activityAllowances||typeof state.activityAllowances!=="object"||Array.isArray(state.activityAllowances))state.activityAllowances={};
+  if(!state.staffActivityDefaults||typeof state.staffActivityDefaults!=="object"||Array.isArray(state.staffActivityDefaults))state.staffActivityDefaults={};
   if(!Array.isArray(state.activityTypes)||!state.activityTypes.length){
     state.activityTypes=defaultActivityTypes();
     state.activityTypes[0].defaultLimit=state.settings.breakLimitMins||60;
@@ -1796,7 +1867,8 @@ function allowanceMetaFor(staffId,day){
   var v=state.allowances&&state.allowances[key]?state.allowances[key][staffId]:null;
   if(v&&typeof v==="object"&&Number(v.mins)>0)return{mins:Number(v.mins),split:!!v.split,note:v.note||""};
   if(Number(v)>0)return{mins:Number(v),split:false,note:""};
-  return{mins:state.settings.breakLimitMins,split:false,note:""};
+  var own=staffActivityDefaultFor(staffId,"break");
+  return{mins:own>0?own:state.settings.breakLimitMins,split:false,note:""};
 }
 function allowanceFor(staffId,day){return allowanceMetaFor(staffId,day).mins}
 function breakSessionsFor(staffId,day){
@@ -1838,13 +1910,14 @@ function breakProgressHtml(staffId,day){
 function prayerAllowanceFor(staffId,day){
   var key=typeof day==="string"?day:dateKey(day||new Date());
   var v=state.prayerAllowances&&state.prayerAllowances[key]?Number(state.prayerAllowances[key][staffId]):NaN;
-  return v>0?v:(state.settings.prayerLimitMins||15);
+  if(v>0)return v;
+  var own=staffActivityDefaultFor(staffId,"prayer");
+  return own>0?own:(state.settings.prayerLimitMins||15);
 }
 function editAllowance(staffId){
-  if(isCustomerService()){alert("Customer Service login is for noting time only. Limit changes need Supervisor / Admin.");return}
   if(!requireAction()||!guardStaffBranch(staffId))return;
   var s=staffById(staffId),today=todayInputVal(),meta=allowanceMetaFor(staffId,today),cur=meta.mins;
-  openModal("<h2>⏱️ Break limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(state.settings.breakLimitMins)+". This change is only for this duty date.</p>"+
+  openModal("<h2>⏱️ Break limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(staffActivityDefaultFor(staffId,"break")||state.settings.breakLimitMins)+". This change is only for this duty date.</p>"+
     '<div class="row" style="margin-top:12px">'+[30,45,60,90].map(function(m){return '<button class="btn '+(cur===m?"":"ghost")+' sm" onclick="setAllowance(\''+staffId+'\','+m+')">'+fmtDur(m)+"</button>"}).join("")+"</div>"+
     '<label>Custom minutes</label><input id="allowMins" type="number" min="1" value="'+cur+'">'+
     '<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="allowSplit" type="checkbox" style="width:auto"'+(meta.split?" checked":"")+'> Split break (taken in parts)</label>'+
@@ -1872,10 +1945,9 @@ function resetAllowance(staffId){
   save();closeModal();renderAll();
 }
 function editPrayerAllowance(staffId){
-  if(isCustomerService()){alert("Customer Service login is for noting time only. Limit changes need Supervisor / Admin.");return}
   if(!requireAction()||!guardStaffBranch(staffId))return;
   var s=staffById(staffId),today=todayInputVal(),cur=prayerAllowanceFor(staffId,today);
-  openModal("<h2>🕌 Prayer limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(state.settings.prayerLimitMins||15)+". This change is only for this duty date.</p>"+
+  openModal("<h2>🕌 Prayer limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(staffActivityDefaultFor(staffId,"prayer")||state.settings.prayerLimitMins||15)+". This change is only for this duty date.</p>"+
     '<div class="row" style="margin-top:12px">'+[10,15,20,30].map(function(m){return '<button class="btn '+(cur===m?"":"ghost")+' sm" onclick="setPrayerAllowance(\''+staffId+'\','+m+')">'+fmtDur(m)+"</button>"}).join("")+"</div>"+
     '<label>Custom minutes</label><input id="prayMins" type="number" min="1" value="'+cur+'">'+
     '<div style="height:14px"></div><div class="row"><button class="btn" onclick="setPrayerAllowance(\''+staffId+'\',Number(document.getElementById(\'prayMins\').value))">Save</button>'+
@@ -1901,13 +1973,14 @@ function resetPrayerAllowance(staffId){
 function otherAllowanceFor(staffId,day){
   var key=typeof day==="string"?day:dateKey(day||new Date());
   var v=state.otherAllowances&&state.otherAllowances[key]?Number(state.otherAllowances[key][staffId]):NaN;
-  return v>0?v:(state.settings.otherLimitMins||30);
+  if(v>0)return v;
+  var own=staffActivityDefaultFor(staffId,"other");
+  return own>0?own:(state.settings.otherLimitMins||30);
 }
 function editOtherAllowance(staffId){
-  if(isCustomerService()){alert("Customer Service login is for noting time only. Limit changes need Supervisor / Admin.");return}
   if(!requireAction()||!guardStaffBranch(staffId))return;
   var s=staffById(staffId),today=todayInputVal(),cur=otherAllowanceFor(staffId,today);
-  openModal("<h2>📌 Other limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(state.settings.otherLimitMins||30)+". This change is only for this duty date.</p>"+
+  openModal("<h2>📌 Other limit — this duty date</h2><p class=\"note\">"+esc(s.name)+" — Duty date "+fmtDutyDateKey(today)+". Default is "+fmtDur(staffActivityDefaultFor(staffId,"other")||state.settings.otherLimitMins||30)+". This change is only for this duty date.</p>"+
     '<div class="row" style="margin-top:12px">'+[15,30,45,60].map(function(m){return '<button class="btn '+(cur===m?"":"ghost")+' sm" onclick="setOtherAllowance(\''+staffId+'\','+m+')">'+fmtDur(m)+"</button>"}).join("")+"</div>"+
     '<label>Custom minutes</label><input id="otherMins" type="number" min="1" value="'+cur+'">'+
     '<div style="height:14px"></div><div class="row"><button class="btn" onclick="setOtherAllowance(\''+staffId+'\',Number(document.getElementById(\'otherMins\').value))">Save</button>'+
@@ -2746,9 +2819,9 @@ function renderDashboard(){
     var statusLabel=mark&&!onDuty?dutyStatusLabel(mark.status):om?("On "+activityLabel(om.type)):"On Duty";
     var limits='<div class="limitrow">'+activityTypes().map(function(a){
       var lim=fmtDur(allowanceForType(s.id,a.id));
-      return (canAct()&&!isCustomerService())?'<button title="Edit '+esc(a.name)+' limit" onclick="editActivityAllowance(\''+s.id+'\',\''+a.id+'\')">'+esc(a.icon||"")+" "+esc(a.name)+" "+lim+' ✏️</button>'
+      return canAct()?'<button title="Edit '+esc(a.name)+' minutes for '+esc(s.name)+'" onclick="editActivityAllowance(\''+s.id+'\',\''+a.id+'\')">'+esc(a.icon||"")+" "+esc(a.name)+" "+lim+' ✏️</button>'
         :'<span>'+esc(a.icon||"")+" "+esc(a.name)+" "+lim+"</span>";
-    }).join('<span class="dot">·</span>')+"</div>";
+    }).join('<span class="dot">·</span>')+(canAct()?'<button class="btn ghost sm" style="margin-left:6px;padding:2px 8px" title="Edit Break / Prayer / Other / Washroom minutes for '+esc(s.name)+'" onclick="editStaffActivityMinutes(\''+s.id+'\')">✏️ Edit</button>':"")+"</div>";
     var head='<div class="row" style="justify-content:space-between;align-items:flex-start"><div class="row" style="align-items:flex-start"><div class="avatar">'+esc(initials(s.name))+'</div>'+
       '<div><div class="name">'+esc(s.name)+overTypes.map(function(a){return ' <span class="badge over">🔴 OVER '+esc(a.name.toUpperCase())+"</span>"}).join("")+'</div>'+
       '<div class="meta">'+esc(sec.name)+(canAct()&&s.staffId?" • ID "+esc(s.staffId):"")+" • Duty "+duty+"h</div>"+limits+"</div></div>"+
@@ -4463,6 +4536,7 @@ function deleteStaff(id){
   Object.keys(state.dutyRoster||{}).forEach(function(k){state.dutyRoster[k]=(state.dutyRoster[k]||[]).filter(function(x){return x!==id})});
   Object.keys(state.dutyRosterOverride||{}).forEach(function(k){var ov=state.dutyRosterOverride[k];if(ov){ov.added=(ov.added||[]).filter(function(x){return x!==id});ov.removed=(ov.removed||[]).filter(function(x){return x!==id})}});
   Object.keys(state.dutyStatusMarks||{}).forEach(function(k){if(state.dutyStatusMarks[k])delete state.dutyStatusMarks[k][id]});
+  if(state.staffActivityDefaults)delete state.staffActivityDefaults[id];
   ["allowances","prayerAllowances","otherAllowances","activityAllowances"].forEach(function(key){Object.keys(state[key]||{}).forEach(function(k){if(state[key][k]&&typeof state[key][k]==="object")delete state[key][k][id]})});
   state.approvals=(state.approvals||[]).filter(function(a){return !(a.payload&&a.payload.staffId===id)});
   if(state.staffLoginPasswords)delete state.staffLoginPasswords[id];
