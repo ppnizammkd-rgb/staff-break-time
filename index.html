@@ -1144,7 +1144,7 @@ function updateAuthUI(){
   var mt=document.getElementById("tab-manual");if(mt)mt.classList.toggle("hidden",staff);
   var cs=isCustomerService();
   document.body.classList.toggle("csmode",cs);
-  ["sec-home","bnav-home","menu-home"].forEach(function(id){var b=document.getElementById(id);if(b)b.classList.toggle("hidden",cs)});
+  ["sec-home","bnav-home","menu-home"].forEach(function(id){var b=document.getElementById(id);if(b)b.classList.remove("hidden")}); /* CS Dashboard = public dashboard */
   document.getElementById("logoutBtn").classList.toggle("hidden",!me);
   var mlb2=document.getElementById("menuLogoutBtn");if(mlb2)mlb2.classList.toggle("hidden",!me);
   var as=document.getElementById("authStatus");
@@ -12186,25 +12186,24 @@ td .perf-section-share-btn{width:30px;height:30px;min-height:30px;margin-left:6p
 /* CS simple: Timeline (Time Management) + Reports mathram.
    Home / Live Chart / Cash / Schedule / Performance / Admin /
    Install / More onnum illa. Mukalil Logout mathram. */
-body.csmode2 .v2side [data-v2nav="home"],body.csmode2 .v2side [data-v2nav="cash"],
+body.csmode2 .v2side [data-v2nav="cash"],
 body.csmode2 .v2side [data-v2nav="schedule"],body.csmode2 .v2side [data-v2nav="performance"],
 body.csmode2 .v2side [data-v2nav="admin"],
 body.csmode2 .v2side button[onclick*="installApp"],
-body.csmode2 .v2bottom [data-v2nav="home"],body.csmode2 .v2bottom [data-v2nav="schedule"],
+body.csmode2 .v2bottom [data-v2nav="schedule"],
 body.csmode2 .v2bottom [data-v2nav="more"],
-body.csmode2 #sec-home,body.csmode2 #sec-cash,body.csmode2 #sec-schedule,body.csmode2 #sec-performance,
-body.csmode2 #menu-home,body.csmode2 #menu-cash,body.csmode2 #menu-schedule,body.csmode2 #menu-performance,
+body.csmode2 #sec-cash,body.csmode2 #sec-schedule,body.csmode2 #sec-performance,
+body.csmode2 #menu-cash,body.csmode2 #menu-schedule,body.csmode2 #menu-performance,
 body.csmode2 #menusub-schedule,body.csmode2 #menusub-performance,body.csmode2 #menusub-admin,
-body.csmode2 #bnav-home,body.csmode2 #bnav-cash,body.csmode2 #bnav-schedule,body.csmode2 #bnav-menu,
+body.csmode2 #bnav-cash,body.csmode2 #bnav-schedule,body.csmode2 #bnav-menu,
 body.csmode2 #tab-admin,body.csmode2 [data-v2tool="admin"],
 body.csmode2 #csSideLive,body.csmode2 #csSideReports,
 body.csmode2 #v2sideLogout,body.csmode2 #v2moreLogout,
 body.csmode2 #v2more,body.csmode2 #v2more.on,
 body.csmode2 #installBtn,body.csmode2 #pubMenuInstall,
 body.csmode2 #pubSideAdmin,body.csmode2 #pubMoreAdmin,
-body.csmode2 #v2profile,body.csmode2 #v2sync,body.csmode2 #v2branch,
-body.csmode2 #view-home{display:none!important}
-body.csmode2 .v2bottom{grid-template-columns:repeat(2,1fr)}
+body.csmode2 #v2profile,body.csmode2 #v2sync,body.csmode2 #v2branch{display:none!important}
+body.csmode2 .v2bottom{grid-template-columns:repeat(3,1fr)}
 /* Logout mukalil clear aayi, athu mathram top-right-il */
 body.csmode2 #v2logoutBtn{display:inline-flex!important;align-items:center;justify-content:center}
 body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!important}
@@ -13315,7 +13314,8 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
   window.csGoLive=function(){showSection("time")};
   var prevRenderHome=renderHome;
   renderHome=function(){
-    if(isCS())return; /* CS dashboard data Home-il kanikkilla */
+    /* CS Dashboard = public dashboard athe details thanne:
+       Today schedule, Morning/Evening, Sick/Absent ellaam. */
     prevRenderHome();
   };
   window.renderHome=renderHome;
@@ -13360,15 +13360,17 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     /* Bottom bar: Timeline | Reports mathram (2 options). */
     document.querySelectorAll(".v2bottom [data-v2nav]").forEach(function(b){
       var n=b.getAttribute("data-v2nav");
-      if(n==="time")setBtn(b,'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Timeline',"v2Go('time')");
-      else if(n==="performance")setBtn(b,'<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports',"v2Tab('reports')");
-      else b.style.display="none"; /* Home / Schedule(Live) / More illa */
+      if(n==="home"){b.style.order="1";setBtn(b,'<svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v10H3z"/></svg>Dashboard',"v2Go('home')")}
+      else if(n==="time"){b.style.order="2";setBtn(b,'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Timeline',"v2Go('time')")}
+      else if(n==="performance"){b.style.order="3";setBtn(b,'<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports',"v2Tab('reports')")}
+      else b.style.display="none"; /* Schedule / More illa */
     });
     /* Desktop side menu: Time Management | Reports mathram.
        Install + side Logout CSS vazhi hidden (Logout mukalil mathram). */
     document.querySelectorAll(".v2side [data-v2nav]").forEach(function(b){
       var n=b.getAttribute("data-v2nav");
-      if(n==="time")setBtn(b,"Time Management","v2Go('time')");
+      if(n==="home")setBtn(b,"Dashboard","v2Go('home')");
+      else if(n==="time")setBtn(b,"Time Management","v2Go('time')");
       else if(n==="reports")setBtn(b,"Reports","v2Tab('reports')");
     });
     var oldLive2=el("csSideLive");if(oldLive2)oldLive2.remove();
@@ -13382,9 +13384,9 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     setBtn(el("tab-reports"),"📊 Reports","showTab('reports')");
     /* CS Home/Admin screen-il aanenkil Timeline-ilekku maattunnu. */
     var sec=(typeof currentSection!=="undefined"&&currentSection)||"";
-    if(["home","cash","schedule","performance"].indexOf(sec)>=0){
+    if(["cash","schedule","performance"].indexOf(sec)>=0){
       setTimeout(function(){
-        if(isCS()&&["home","cash","schedule","performance"].indexOf(
+        if(isCS()&&["cash","schedule","performance"].indexOf(
           (typeof currentSection!=="undefined"&&currentSection)||"")>=0)
           showSection("time");
       },0);
@@ -13466,7 +13468,7 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
   /* Guards: CS home/cash/schedule/performance/admin open cheyyilla. */
   var prevShowSection=showSection;
   showSection=function(sec){
-    if(isCS()&&["home","cash","schedule","performance"].indexOf(sec)>=0)sec="time";
+    if(isCS()&&["cash","schedule","performance"].indexOf(sec)>=0)sec="time";
     prevShowSection(sec);syncAll();
   };
   window.showSection=showSection;
@@ -13478,7 +13480,7 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
   window.showTab=showTab;
   var prevV2Go=window.v2Go;
   if(prevV2Go)window.v2Go=function(sec){
-    if(isCS()&&["home","cash","schedule","performance"].indexOf(sec)>=0)sec="time";
+    if(isCS()&&["cash","schedule","performance"].indexOf(sec)>=0)sec="time";
     prevV2Go(sec);syncAll();
   };
   var prevV2Tab=window.v2Tab;
@@ -14165,8 +14167,28 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     var can=canExtractReport();
     /* Extract/share/print/download buttons: Supervisor/Manager/Admin mathram.
        CS / Staff / Public-inu Reports view mathram. */
-    if(ra)ra.style.display=can?"":"none";
+    var isCSrep=typeof isCustomerService==="function"&&isCustomerService();
+    if(ra)ra.style.display=(can||isCSrep)?"":"none";
     var note=el("reportExtractNote");
+    if(!can&&isCSrep){
+      var oldP=el("reportEachPanel");if(oldP)oldP.remove();lastSig="";
+      if(ra){
+        if(!el("csReportShareBtn")){
+          var sb=document.createElement("button");
+          sb.className="btn sm";sb.id="csReportShareBtn";
+          sb.textContent="📤 Share";
+          sb.setAttribute("onclick","csReportShareMenu()");
+          ra.appendChild(sb);
+        }
+        Array.prototype.slice.call(ra.children).forEach(function(ch){
+          ch.style.display=ch.id==="csReportShareBtn"?"":"none";});
+      }
+      if(!note&&ra){note=document.createElement("div");note.id="reportExtractNote";
+        note.className="rep-viewonly";ra.insertAdjacentElement("afterend",note);}
+      if(note){note.style.display="";
+        note.textContent="📊 Reports view + Share mathram. Date / category / section select cheythu report sort cheyyam, pinne Share.";}
+      return;
+    }
     if(!can){
       var old=el("reportEachPanel");if(old)old.remove();
       lastSig="";
@@ -14219,7 +14241,10 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     var prev=window[name];
     if(typeof prev!=="function"||prev.__extractGuarded)return;
     var wrapped=function(){
-      if(!requireExtract())return;
+      /* CS-inu oru Share mathram: select cheytha report exact
+         PDF/JPG file. Baaki extract ellaam Supervisor/Admin. */
+      var csShare=name==="shareReportExact"&&typeof isCustomerService==="function"&&isCustomerService();
+      if(!csShare&&!requireExtract())return;
       return prev.apply(this,arguments);
     };
     wrapped.__extractGuarded=true;
@@ -14250,5 +14275,71 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
 svg.ai-ico{width:20px!important;height:20px!important;flex:none}
 svg.ai-ico,svg.std-ico,svg.pub-ico{max-width:24px!important;max-height:24px!important}
 </style>
+<style id="cs-dash-report-v8">
+/* CS_DASH_REPORT_V8 */
+body.csmode2 #reportActions{display:flex!important}
+@media print{#csReportShareBtn{display:none!important}}
+</style>
+<script>
+/* CS_DASH_REPORT_V8
+   Customer Service: Dashboard (public dashboard athe details —
+   Today duty schedule, Morning/Evening, Sick/Absent counts) +
+   Timeline (staff time/duty adjust) + Reports (view, date/category
+   sort, oru Share button mathram PDF/JPG file). Vere onnum illa.
+   Public dashboard pazhayathu pole thanne. */
+(function(){
+  function el(id){return document.getElementById(id)}
+  function isCS(){try{return typeof isCustomerService==="function"&&isCustomerService()}catch(e){return false}}
+  window.csReportShareMenu=function(){
+    if(!isCS())return;
+    openModal('<h2>Share Report</h2>'+
+      '<p class="note" style="margin-top:6px">Select cheytha date / category report athe graph/design-il file aayi share cheyyum:</p>'+
+      '<div class="perf-share-formats" style="grid-template-columns:repeat(2,1fr)">'+
+      '<button type="button" onclick="shareReportExact(\'pdf\')">PDF<small>file</small></button>'+
+      '<button type="button" onclick="shareReportExact(\'jpg\')">JPG<small>image</small></button>'+
+      '</div><div class="row" style="margin-top:14px;justify-content:flex-end">'+
+      '<button class="btn ghost" onclick="closeModal()">Cancel</button></div>');
+  };
+  var wasCS=false;
+  function sync(){
+    var cs=isCS(),btn=el("csReportShareBtn");
+    if(!cs){
+      if(btn)btn.style.display="none";
+      if(wasCS){var ra0=el("reportActions");
+        if(ra0)Array.prototype.slice.call(ra0.children).forEach(function(ch){
+          if(ch.id!=="csReportShareBtn")ch.style.display="";});}
+      wasCS=false;return}
+    wasCS=true;
+    /* Old nav labels-um Dashboard */
+    [["sec-home","🏠 Dashboard","showSection('home')"],
+     ["bnav-home",'<span class="bic">🏠</span>Dashboard',"bnavGo('home')"],
+     ["menu-home",'Dashboard <span class="dot"></span><span class="arrow">↗</span>',"menuGo('home')"]
+    ].forEach(function(x){var b=el(x[0]);if(!b)return;
+      b.classList.remove("hidden");b.style.display="";
+      if(b.innerHTML!==x[1])b.innerHTML=x[1];
+      if(b.getAttribute("onclick")!==x[2])b.setAttribute("onclick",x[2]);});
+    /* Reports: oru Share button mathram, date/category filters mukalil */
+    var ra=el("reportActions");
+    if(ra){
+      if(!btn){btn=document.createElement("button");btn.className="btn sm";
+        btn.id="csReportShareBtn";btn.textContent="📤 Share";
+        btn.setAttribute("onclick","csReportShareMenu()");ra.appendChild(btn);}
+      ra.style.display="";
+      Array.prototype.slice.call(ra.children).forEach(function(ch){
+        var want=ch.id==="csReportShareBtn"?"":"none";
+        if(ch.style.display!==want)ch.style.display=want;});
+    }
+    /* Bottom highlight: Dashboard / Timeline / Reports onnu mathram */
+    var sec=(typeof currentSection!=="undefined"&&currentSection)||"home";
+    var tab=(typeof currentTimeTab!=="undefined"&&currentTimeTab)||"dashboard";
+    var wantNav=sec==="home"?"home":(sec==="time"&&tab==="reports")?"performance":"time";
+    document.querySelectorAll(".v2bottom [data-v2nav]").forEach(function(b){
+      b.classList.toggle("on",b.getAttribute("data-v2nav")===wantNav);});
+  }
+  window.syncCSDashReport=sync;
+  sync();setInterval(sync,300);
+})();
+</script>
+
 </body>
 </html>
