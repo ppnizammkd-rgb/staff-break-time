@@ -7980,7 +7980,7 @@ window.STAFFHUB_V2_AUTH = { enabled: true, url: "https://kfdwzatuomojmhajyfvp.su
   function applyAccessUI(){
     var show=canReports()?"":"none";
     document.querySelectorAll('[data-v2tool="reports"],[data-v2nav="reports"],#tab-reports,#menusub-reports,button[onclick*="v2Tab(\'reports\')"],button[onclick*="showTab(\'reports\')"],button[onclick*="menuTab(\'reports\')"]').forEach(function(b){
-      b.style.display=show});
+      if(b.style.display!==show)b.style.display=show});
   }
   /* Non-admin opening Reports gets the locked Reports page itself —
      never the Time Board / timing / on-break screen. */
@@ -8779,19 +8779,40 @@ input,select{font-size:14.5px}
       el.dataset.pubOrigHtml=el.innerHTML;
       el.dataset.pubOrigOnclick=el.getAttribute("onclick")||"";
     }
-    if(isPublic()){if(el.innerHTML!==html)el.innerHTML=html;el.setAttribute("onclick",onclick);el.style.display=""}
-    else{el.innerHTML=el.dataset.pubOrigHtml;
-      if(el.dataset.pubOrigOnclick)el.setAttribute("onclick",el.dataset.pubOrigOnclick);
-      el.style.display=""}
+    if(isPublic()){
+      if(el.innerHTML!==html)el.innerHTML=html;
+      if(el.getAttribute("onclick")!==onclick)el.setAttribute("onclick",onclick);
+      if(el.style.display!=="")el.style.display="";
+    }else{
+      if(el.innerHTML!==el.dataset.pubOrigHtml)el.innerHTML=el.dataset.pubOrigHtml;
+      if(el.dataset.pubOrigOnclick&&el.getAttribute("onclick")!==el.dataset.pubOrigOnclick)
+        el.setAttribute("onclick",el.dataset.pubOrigOnclick);
+      if(el.style.display!=="")el.style.display="";
+    }
   }
-  function hidePublic(el){if(el)el.style.display=isPublic()?"none":""}
+  function hidePublic(el){
+    if(!el)return;
+    var oc=el.getAttribute("onclick")||"";
+    var isReports=el.getAttribute("data-v2nav")==="reports"||
+      el.getAttribute("data-v2tool")==="reports"||
+      el.id==="tab-reports"||el.id==="menusub-reports"||
+      oc.indexOf("('reports')")>=0||oc.indexOf('(\"reports\")')>=0;
+    /* Reports visibility is decided by canReports() for EVERY role
+       (Public + Customer Service + Staff: hidden; Supervisor/Manager +
+       Admin: shown) so this 1s timer never fights applyReportsAccess. */
+    var want=isReports
+      ?((typeof canReports==="function"&&canReports())?"":"none")
+      :(isPublic()?"none":"");
+    if(el.style.display!==want)el.style.display=want;
+  }
   function applyPublicNav(){
     var pub=isPublic();
     /* Bottom bar order for Public: Home | Schedule | Daily Activity |
        Performance | More. Logged-in order is restored. */
     var order={home:1,schedule:2,time:3,performance:4,more:5};
     document.querySelectorAll(".v2bottom [data-v2nav]").forEach(function(b){
-      b.style.order=pub?(order[b.getAttribute("data-v2nav")]||""):"";
+      var ord=pub?String(order[b.getAttribute("data-v2nav")]||""):"";
+      if(b.style.order!==ord)b.style.order=ord;
     });
     /* Schedule = today schedule view only (no scheduling tools). */
     document.querySelectorAll('[data-v2nav="schedule"]').forEach(function(b){
@@ -8847,7 +8868,10 @@ input,select{font-size:14.5px}
     if(pmt)pmt.style.display="none";
     if(sheet)sheet.querySelectorAll("button.item").forEach(function(b){
       var oc=b.getAttribute("onclick")||"";
-      if(oc.indexOf("v2Go('cash')")>=0)b.innerHTML=pubIcon("card")+" Cash Card — My Difference";
+      if(oc.indexOf("v2Go('cash')")>=0){
+        var cashHtml=pubIcon("card")+" Cash Card — My Difference";
+        if(b.innerHTML!==cashHtml)b.innerHTML=cashHtml;
+      }
     });
     /* Side menu (desktop): Admin Login separate, Install stays. */
     var side=document.querySelector(".v2side");
@@ -9162,10 +9186,11 @@ th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 2px #123a7a;font-weight:650}
     var ok=false;try{ok=canReports()}catch(e){}
     document.querySelectorAll('[data-v2tool="reports"],[data-v2nav="reports"],#tab-reports,#menusub-reports,'+
       'button[onclick*="v2Tab(\'reports\')"],button[onclick*="showTab(\'reports\')"],button[onclick*="menuTab(\'reports\')"]')
-      .forEach(function(b){b.style.display=ok?"":"none"});
+      .forEach(function(b){var want=ok?"":"none";
+        if(b.style.display!==want)b.style.display=want});
     var ra=document.getElementById("reportActions");
     if(ra){
-      ra.classList.toggle("hidden",!ok);
+      if(ra.classList.contains("hidden")===ok)ra.classList.toggle("hidden",!ok);
       if(ok&&!document.getElementById("reportPrintBtn")){
         var pb=document.createElement("button");
         pb.className="btn sm";pb.id="reportPrintBtn";pb.textContent="Print";
@@ -9173,7 +9198,7 @@ th.schedtoday,td.schedtoday{box-shadow:inset 0 0 0 2px #123a7a;font-weight:650}
         ra.insertBefore(pb,ra.firstChild);
       }
       ra.querySelectorAll("button").forEach(function(b){
-        if(/CSV/.test(b.textContent))b.textContent="Extract CSV";
+        if(/CSV/.test(b.textContent)&&b.textContent!=="Extract CSV")b.textContent="Extract CSV";
       });
     }
   }
