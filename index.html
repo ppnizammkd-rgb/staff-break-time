@@ -6655,7 +6655,15 @@ function perfRange(){
   var first=new Date(base.getFullYear(),base.getMonth(),1),last=new Date(base.getFullYear(),base.getMonth()+1,0);
   return{from:calDateKey(first),to:calDateKey(last),label:first.toLocaleDateString("en-GB",{month:"long",year:"numeric"})};
 }
-function perfInRange(e,r){var d=String(e.date||"");return d>=r.from&&d<=r.to}
+function perfEntryDateKey(e){
+  var d=String((e&&e.date)||"").trim(),m=d.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(m)return m[1]+"-"+m[2]+"-"+m[3];
+  m=d.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/);
+  if(m)return m[3]+"-"+String(m[2]).padStart(2,"0")+"-"+String(m[1]).padStart(2,"0");
+  if(e&&e.createdAt){var c=new Date(e.createdAt);if(!isNaN(c))return calDateKey(c)}
+  return d;
+}
+function perfInRange(e,r){var d=perfEntryDateKey(e);return d>=r.from&&d<=r.to}
 function perfStaffList(){
   var br=perfBranchId(),q=perfF.search.trim().toLowerCase();
   return state.staff.filter(function(st){
@@ -6670,7 +6678,7 @@ function perfStaffList(){
 function perfEntryVisible(e,r,staffIds){
   if(!perfInRange(e,r))return false;
   var br=perfBranchId();
-  if(br&&(e.branchId||"")!==br)return false;
+  if(br&&e.branchId&&e.branchId!==br)return false; /* legacy entry branch illenkil hide cheyyaruthu */
   if(staffIds&&!staffIds[e.staffId])return false;
   return true;
 }
@@ -7530,7 +7538,7 @@ load();
 </script>
 <script>
 /* PWA: installable app */
-var APP_VERSION='v2.6';
+var APP_VERSION='v2.7';
 if('serviceWorker' in navigator){
   var hadController=!!navigator.serviceWorker.controller;
   var reloadedForUpdate=false;
@@ -7593,11 +7601,16 @@ function installApp(){
        (randum on aayirunnu — overlap/flicker). */
     var wantNav=sec==="time"
       ?(tab==="reports"?"reports":tab==="admin"?"admin":"time"):sec;
+    var _cs=false;try{_cs=typeof isCustomerService==="function"&&isCustomerService()}catch(e){}
     document.querySelectorAll("[data-v2nav]").forEach(function(b){
       var n=b.getAttribute("data-v2nav");
       var inBottom=!!(b.closest&&b.closest(".v2bottom"));
-      b.classList.toggle("on",n===wantNav||
-        (inBottom&&n==="more"&&["cash","reports","admin","manual"].indexOf(wantNav)>=0));
+      /* CS bottom-il performance button aanu Reports — ella timer-um
+         athe want use cheyyanam, illenkil highlight shiver cheyyum. */
+      var want=inBottom&&_cs&&wantNav==="reports"?"performance":wantNav;
+      var on=n===want||
+        (inBottom&&!_cs&&n==="more"&&["cash","reports","admin","manual"].indexOf(wantNav)>=0);
+      if(b.classList.contains("on")!==on)b.classList.toggle("on",on);
     });
     document.querySelectorAll("[data-v2tool]").forEach(function(b){b.classList.toggle("on",b.getAttribute("data-v2tool")===tab)});
     var p=document.getElementById("v2profile");
@@ -13438,9 +13451,8 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
   function singleSideMenu(){
     var side=document.querySelector(".v2side");if(!side)return;
     var btns=Array.prototype.slice.call(side.querySelectorAll("button"));
-    btns.forEach(function(b){
-      if(b.getAttribute("data-dup-hidden")){b.style.display="";b.removeAttribute("data-dup-hidden")}
-    });
+    /* Duplicate hidden aayal hidden thanne — oro cycle-um unhide/
+       re-hide cheythal side column shiver cheyyum. */
     var seen={};
     btns.forEach(function(b){
       if(window.getComputedStyle(b).display==="none")return;
@@ -13459,9 +13471,13 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
       if(b.id==="v2sideLogout")return; /* .on = visible, highlight alla */
       if(window.getComputedStyle(b).display==="none"){b.classList.remove("on");return}
       var label=(b.textContent||"").replace(/\s+/g," ").trim().toLowerCase();
-      var match=want==="time"?(label==="time"||label==="time management"):label===want;
-      if(match&&!picked){picked=b;b.classList.add("on")}
-      else b.classList.remove("on");
+      var nav=b.getAttribute("data-v2nav")||"";
+      var match=nav?nav===want:
+        (want==="time"?(label==="time"||label==="time management"):
+         want==="admin"?label==="admin panel":
+         want==="cash"?label.indexOf("cash")===0:label===want);
+      var on=!!match&&!picked;if(on)picked=b;
+      if(b.classList.contains("on")!==on)b.classList.toggle("on",on);
     });
     /* CS bottom bar: Timeline / Reports highlight onnu mathram. */
     if(isCS()){
@@ -14720,9 +14736,10 @@ body.pub-no-daily .v2bottom [data-v2nav="more"]{order:4}
     renderPerformance();
   };
   window.publicPerfFinalToday=function(){from=today();to=today();renderPerformance()};
-  function staffOk(st){return st&&st.active!==false&&
-    (typeof inCurrentBranch!=="function"||inCurrentBranch(st))}
-  function inRange(e,r){var d=String(e.date||"");return d>=r.from&&d<=r.to}
+  function staffOk(st){return st&&st.active!==false}
+  function entryOk(e){try{return !e.branchId||e.branchId===currentBranch()}catch(x){return true}}
+  function inRange(e,r){var d=(typeof perfEntryDateKey==="function")?perfEntryDateKey(e):String(e.date||"");
+    return d>=r.from&&d<=r.to&&entryOk(e)}
   function stars10(n){var o="";for(var i=0;i<10;i++)o+=i<n?"★":"☆";return o}
   function sectionName(st){try{return sectionOf(st).name}catch(e){return ""}}
   function tbl(head,rows,empty){
@@ -14786,7 +14803,7 @@ body.pub-no-daily .v2bottom [data-v2nav="more"]{order:4}
       add(x.staff,"⭐ Behaviour",(x.points>0?"+":"")+x.points+" pts total",x.points);
       map[id+"|⭐ Behaviour"].entries=x.entries;});
     var ids={};
-    try{activeStaff().forEach(function(st){if(staffOk(st))ids[st.id]=true})}catch(e){}
+    try{(state.staff||[]).forEach(function(st){if(staffOk(st))ids[st.id]=true})}catch(e){}
     perfBoards().forEach(function(b){
       Object.keys(ids).forEach(function(id){
         var st=staffById(id),stats=null;
@@ -15282,6 +15299,149 @@ body.pub-no-daily .v2bottom [data-v2nav="more"]{order:4}
   }
   syncCard();
   setInterval(function(){try{syncCard()}catch(e){}},900);
+})();
+</script>
+
+<style id="public-only4-nav-stable-v3">
+/* PUBLIC_ONLY4_V3 — Public (random visitor, no login) options mathram:
+   Home dashboard | Schedule | Performance | Cash Card Difference.
+   Reports / Admin Panel / Admin Login / Install App / Daily Activity /
+   Time Management public-inu illa. Top generic Login mathram nilkkum
+   (role login-inu vendi). NAV_STABLE: column shivering illa. */
+body.pub-only4 .v2side [data-v2nav="time"],
+body.pub-only4 .v2side [data-v2nav="reports"],
+body.pub-only4 .v2side [data-v2nav="admin"],
+body.pub-only4 .v2bottom [data-v2nav="time"],
+body.pub-only4 #sec-time,body.pub-only4 #bnav-time,body.pub-only4 #bnav-menu,
+body.pub-only4 #menu-time,body.pub-only4 .menusub,
+body.pub-only4 #timeTabs,body.pub-only4 .v2tools,
+body.pub-only4 #tab-manual,body.pub-only4 #tab-reports,body.pub-only4 #tab-admin,
+body.pub-only4 #installBtn,body.pub-only4 #pubSideAdmin,
+body.pub-only4 #pubMoreAdmin,body.pub-only4 #pubMenuInstall,
+body.pub-only4 button[onclick*="installApp"],
+body.pub-only4 button[onclick*="adminButton"],
+body.pub-only4 #v2more button.item:not([onclick*="cash"]){display:none!important}
+body.pub-only4 .v2bottom{grid-template-columns:repeat(4,1fr)}
+body.pub-only4 .v2bottom [data-v2nav="home"]{order:1}
+body.pub-only4 .v2bottom [data-v2nav="schedule"]{order:2}
+body.pub-only4 .v2bottom [data-v2nav="performance"]{order:3}
+body.pub-only4 .v2bottom [data-v2nav="more"],
+body.pub-only4 .v2bottom [data-v2nav="cash"]{order:4}
+body.pub-only4 nav.sections #sec-home{order:1}
+body.pub-only4 nav.sections #sec-schedule{order:2}
+body.pub-only4 nav.sections #sec-performance{order:3}
+body.pub-only4 nav.sections #sec-cash{order:4}
+body.pub-only4 .bottomnav #bnav-home{order:1}
+body.pub-only4 .bottomnav #bnav-schedule{order:2}
+body.pub-only4 .bottomnav #bnav-performance{order:3}
+body.pub-only4 .bottomnav #bnav-cash{order:4}
+body.pub-only4 .menudrawer #menu-home{order:1}
+body.pub-only4 .menudrawer #menu-schedule{order:2}
+body.pub-only4 .menudrawer #menu-performance{order:3}
+body.pub-only4 .menudrawer #menu-cash{order:4}
+body.pub-only4 .menudrawer{display:flex;flex-direction:column}
+body.pub-only4 .menudrawer .menulogin{order:9}
+/* Shivering fix: nav column fixed, no transition/transform churn */
+.v2side button,.v2bottom button,nav.sections button,.bottomnav button,
+.menudrawer button{transition:none!important;transform:none!important}
+@media(min-width:1024px){
+  .v2side{width:230px;flex:none}
+  .v2side button{flex:none;min-height:44px}
+}
+.v2bottom button{min-width:0}
+[data-timer]{font-variant-numeric:tabular-nums}
+</style>
+<script>
+/* PUBLIC_ONLY4_V3 + NAV_STABLE_V11
+   Public: Home | Schedule | Performance | Cash mathram.
+   Shivering: ella nav timer-um ore want, idempotent mutation mathram
+   (value maarumbol mathram DOM touch), duplicate veendum unhide illa. */
+(function(){
+  function isPub(){try{return !me}catch(e){return true}}
+  var wasPub=null;
+  var CASH_SVG='<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>Cash Card';
+  function bottomMore(){return document.querySelector('.v2bottom [data-v2nav="more"],.v2bottom [data-v2nav="cash"]')}
+  function setBottomCash(pub){
+    var b=bottomMore();if(!b)return;
+    if(pub){
+      if(!b.dataset.pubOnly4Orig){
+        b.dataset.pubOnly4Orig=b.innerHTML;
+        b.dataset.pubOnly4Onclick=b.getAttribute("onclick")||"";
+        b.dataset.pubOnly4Nav=b.getAttribute("data-v2nav")||"more";
+      }
+      if(b.innerHTML!==CASH_SVG)b.innerHTML=CASH_SVG;
+      if(b.getAttribute("onclick")!=="v2Go('cash')")b.setAttribute("onclick","v2Go('cash')");
+      if(b.getAttribute("data-v2nav")!=="cash")b.setAttribute("data-v2nav","cash");
+      if(b.style.display==="none")b.style.display="";
+    }else if(b.dataset.pubOnly4Orig&&wasPub){
+      /* Login aayal More restore — oru pravashyam mathram */
+      b.innerHTML=b.dataset.pubOnly4Orig;
+      b.setAttribute("onclick",b.dataset.pubOnly4Onclick);
+      b.setAttribute("data-v2nav",b.dataset.pubOnly4Nav);
+      delete b.dataset.pubOnly4Orig;
+    }
+  }
+  var HIDE_RE=/^(reports|admin panel|admin login|install app|daily activity|time management|time|manual entry)\b/i;
+  function sweep(pub){
+    var roots=document.querySelectorAll(
+      ".v2side,.v2bottom,#v2more,.menudrawer,nav.sections,.bottomnav,#homeSummary .pub-quick");
+    roots.forEach(function(root){
+      root.querySelectorAll("button").forEach(function(b){
+        var t=(b.textContent||"").replace(/\s+/g," ").trim();
+        if(pub&&HIDE_RE.test(t)){
+          if(b.style.display!=="none")b.style.display="none";
+          b.dataset.pubOnly4Hidden="1";
+        }else if(!pub&&b.dataset.pubOnly4Hidden){
+          delete b.dataset.pubOnly4Hidden;
+          if(b.style.display==="none")b.style.display="";
+        }
+      });
+    });
+  }
+  function stableHighlight(){
+    var sec=(typeof currentSection!=="undefined"&&currentSection)||"home";
+    var tab=(typeof currentTimeTab!=="undefined"&&currentTimeTab)||"dashboard";
+    var want=sec==="time"?(tab==="reports"?"reports":tab==="admin"?"admin":"time"):sec;
+    var cs=false;try{cs=typeof isCustomerService==="function"&&isCustomerService()}catch(e){}
+    document.querySelectorAll(".v2side [data-v2nav],.v2bottom [data-v2nav]").forEach(function(b){
+      if(b.id==="v2sideLogout")return;
+      var n=b.getAttribute("data-v2nav");
+      var inBottom=!!(b.closest&&b.closest(".v2bottom"));
+      var w=inBottom&&cs&&want==="reports"?"performance":want;
+      var on=n===w||(inBottom&&!cs&&n==="more"&&
+        ["cash","reports","admin","manual"].indexOf(want)>=0);
+      if(b.classList.contains("on")!==on)b.classList.toggle("on",on);
+    });
+  }
+  function sync(){
+    var pub=isPub();
+    if(document.body.classList.contains("pub-only4")!==pub)
+      document.body.classList.toggle("pub-only4",pub);
+    setBottomCash(pub);
+    sweep(pub);
+    stableHighlight();
+    wasPub=pub;
+  }
+  window.syncPublicOnly4=sync;
+  /* Guards: public Time/Reports/Admin/Manual open cheyyilla */
+  var prevShowSection=showSection;
+  showSection=function(sec){
+    if(isPub()&&["time","reports","admin","manual"].indexOf(sec)>=0)sec="home";
+    prevShowSection(sec);sync();
+  };
+  window.showSection=showSection;
+  var prevShowTab=showTab;
+  showTab=function(t){
+    if(isPub()){prevShowSection("home");sync();return}
+    prevShowTab(t);sync();
+  };
+  window.showTab=showTab;
+  if(typeof window.v2SyncUI==="function"){
+    var prevSync=window.v2SyncUI;
+    window.v2SyncUI=function(){prevSync();sync()};
+  }
+  sync();
+  setInterval(sync,500);
 })();
 </script>
 
