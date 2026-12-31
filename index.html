@@ -9874,5 +9874,276 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
   };
 })();
 </script>
+<style id="reports-ai-standard-v3">
+/* REPORTS_AI_STANDARD_V3 — Google Forms clarity, standard icons,
+   report basis, over-time red heat, performance download. */
+.ai-basis{border-top:4px solid #123a7a!important}
+.ai-basis-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.ai-basis-item{background:#f8f9fa;border:1px solid #e8eaed;border-radius:8px;padding:10px 12px}
+.ai-basis-item span{display:block;font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:#5f6368;margin-bottom:3px}
+.ai-basis-item b{font-size:14px;font-weight:600;color:#202124}
+.ai-insight{background:#eef4fb;border-left:4px solid #123a7a;border-radius:0 8px 8px 0;padding:11px 14px;font-size:14px;line-height:1.55;color:#202124}
+.ai-insight b{color:#123a7a}
+.ai-heat-row{display:grid;grid-template-columns:minmax(110px,200px) 1fr auto;gap:12px;align-items:center;padding:6px 0;font-size:14px;color:#202124}
+.ai-heat-row .gl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-heat-track{height:18px;background:#f1f3f4;border-radius:3px;overflow:hidden}
+.ai-heat-fill{height:100%;border-radius:3px;min-width:2px}
+.ai-heat-row b{font-weight:600;white-space:nowrap;color:#8e1414}
+.ai-most{display:inline-block;background:#8e1414;color:#fff;border-radius:4px;padding:1px 7px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;vertical-align:1px}
+.ai-heat-legend{display:flex;align-items:center;gap:9px;font-size:12px;color:#5f6368;margin-top:12px}
+.ai-heat-scale{flex:1;height:10px;border-radius:3px;background:linear-gradient(90deg,#f6c6c0,#ea4335,#8e1414)}
+.ai-sec-heat{margin-top:16px;border-top:1px solid #e8eaed;padding-top:12px}
+.ai-sec-heat h4{margin:0 0 6px;font-size:14px;font-weight:600;color:#202124}
+.gf-card h3 .ai-ico,.ai-basis h3 .ai-ico{width:20px;height:20px;vertical-align:-4px;margin-right:7px;fill:none;stroke:#123a7a;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.gf-card.ai-over-card h3 .ai-ico{stroke:#b42318}
+@media(max-width:560px){.ai-heat-row{grid-template-columns:96px 1fr auto;gap:8px;font-size:13px}}
+@media print{.ai-basis,.ai-over-card{break-inside:avoid}}
+</style>
+<script>
+/* REPORTS_AI_STANDARD_V3
+   - Google Forms style graphs keep exact values/% (existing layer),
+     now with one standard outline icon per graph card.
+   - Report Basis card: which category / section / staff / dates the
+     extract is based on, before any download.
+   - Over Time heat: who went over most = deepest red, ranked,
+     per staff + per section, extra minutes exact.
+   - Staff Performance perfect download: one Excel with basis, KPIs,
+     star rating (all staff incl. zero), totals and every entry.
+   - Smart summary: local rule-based reading of the selected data
+     only (no external AI, no extra cost). Access unchanged:
+     Admin + Supervisor/Manager via canReports(). */
+(function(){
+  function ico(name){
+    var p={
+      chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+      clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+      alert:'<path d="M12 3 2.5 20h19z"/><path d="M12 10v4M12 17.5v.5"/>',
+      award:'<circle cx="12" cy="9" r="5"/><path d="M8.5 13.5 7 21l5-2.5L17 21l-1.5-7.5"/>',
+      star:'<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/>',
+      calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+      card:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+      users:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><path d="M16 5.5a3.5 3.5 0 0 1 0 6M18.5 15.5c1.6.7 2.5 2.2 2.5 4.5"/>',
+      layers:'<path d="M12 3 3 8l9 5 9-5z"/><path d="M3 13l9 5 9-5"/>',
+      download:'<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 21h16"/>',
+      spark:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.9 2.6L22.5 18.5l-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9z"/>'
+    };
+    return '<svg class="ai-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+(p[name]||p.chart)+'</svg>';
+  }
+  function iconFor(title){
+    var t=String(title||"").toLowerCase();
+    if(/over/.test(t))return "alert";
+    if(/star|rating/.test(t))return "star";
+    if(/cash|card/.test(t))return "card";
+    if(/schedule/.test(t))return "calendar";
+    if(/performance|loyalty|behaviour|board/.test(t))return "award";
+    if(/time out|activity/.test(t))return "clock";
+    if(/staff/.test(t))return "users";
+    return "chart";
+  }
+  /* Light red -> Google red -> deep red by share of the worst extra. */
+  function heatColor(ratio){
+    ratio=Math.max(0,Math.min(1,ratio||0));
+    var stops=[[246,198,192],[234,67,53],[142,20,20]],a,b,f;
+    if(ratio<0.5){a=stops[0];b=stops[1];f=ratio*2}
+    else{a=stops[1];b=stops[2];f=(ratio-0.5)*2}
+    var c=a.map(function(v,i){return Math.round(v+(b[i]-v)*f)});
+    return "rgb("+c[0]+","+c[1]+","+c[2]+")";
+  }
+  /* Extra over minutes per staff for the whole selected range:
+     total out minus the sum of each day's allowance, per activity. */
+  function overRows(d){
+    var acts=activityTypes();
+    return d.totals.map(function(t){
+      var extra=0,totalOut=0,parts=[];
+      acts.forEach(function(a){
+        var mins=t.mins[a.id]||0;totalOut+=mins;
+        var lim=0;
+        for(var day=new Date(d.range.from);day<=d.range.to;day.setDate(day.getDate()+1))
+          lim+=allowanceForType(t.staff.id,a.id,calDateKey(day));
+        if(mins>lim){extra+=mins-lim;parts.push(a.name+" +"+fmtDur(mins-lim))}
+      });
+      return{name:t.staff.name,section:t.section,extra:extra,totalOut:totalOut,parts:parts};
+    }).sort(function(a,b){return b.extra-a.extra||b.totalOut-a.totalOut||
+      String(a.name).localeCompare(String(b.name))});
+  }
+  function basisText(d){
+    var t=reportType();
+    if(t==="time")return "Time Management only — Break / Prayer / Other / Washroom out, came back, totals and over-limit for the selected staff and dates.";
+    if(t==="cash")return "Cash Card Difference only — Cash, Visa/Card and Net Difference for the selected staff and dates.";
+    if(t==="schedule")return "Schedule only — duty status per staff-day for the selected staff and dates.";
+    if(t==="performance")return "Staff Performance only — Loyalty, Behaviour and every board, with star rating, for the selected staff and dates.";
+    return "All categories — Time, Cash Card, Schedule and Staff Performance for the selected staff and dates. Choose one category above to extract only that report.";
+  }
+  function sectionLabel(d){
+    if(d.staffFilter){var st=staffById(d.staffFilter);return st?st.name+" ("+sectionOf(st).name+")":"One staff"}
+    if(d.sectionFilter){var sec=(state.sections||[]).find(function(x){return x.id===d.sectionFilter});
+      return sec?sec.name:"Selected section"}
+    return "All sections";
+  }
+  function smartSummary(d,overs){
+    var bits=[];
+    var worst=overs.filter(function(x){return x.extra>0})[0];
+    if(reportIncludesTime())
+      bits.push(worst?("<b>"+esc(worst.name)+"</b> went over most — <b>"+fmtDur(worst.extra)+
+        " extra</b> ("+esc(worst.parts.join(", "))+"), shown deepest red below.")
+        :"Nobody went over the limit in this selection.");
+    if(reportIncludesPerf()&&d.perf&&d.perf.totals.length){
+      var top=d.perf.totals.slice().sort(function(a,b){return b.downloads-a.downloads||b.overall-a.overall})[0];
+      var stars=0;try{stars=perfLoyaltyStars(top.downloads)}catch(e){}
+      bits.push("Top performance: <b>"+esc(top.staff.name)+"</b> — "+top.downloads+
+        " downloads, "+stars+"/10 stars, "+top.overall+" pts.");
+    }
+    if(reportIncludesCash()&&d.cash)
+      bits.push("Cash Card Net Difference: <b>"+esc(fmtMoney(d.cash.grandNet))+"</b> from "+
+        d.cash.rows.length+" daily entries.");
+    return bits.join(" ");
+  }
+  function basisCard(d,overs){
+    var card=document.createElement("div");
+    card.className="gf-card ai-basis";card.id="reportAiBasis";
+    card.innerHTML="<h3>"+ico("layers")+"Report Basis — what will be extracted</h3>"+
+      '<p class="gf-sub">'+esc(basisText(d))+"</p>"+
+      '<div class="ai-basis-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0">'+
+      '<div class="ai-basis-item"><span>Category</span><b>'+esc(reportCategoryLabel())+"</b></div>"+
+      '<div class="ai-basis-item"><span>Section / Staff</span><b>'+esc(sectionLabel(d))+"</b></div>"+
+      '<div class="ai-basis-item"><span>Branch</span><b>'+esc(branchName())+"</b></div>"+
+      '<div class="ai-basis-item"><span>From — To</span><b>'+esc(fmtDutyDateKey(d.range.fromKey))+
+        (d.range.fromKey===d.range.toKey?"":" — "+esc(fmtDutyDateKey(d.range.toKey)))+"</b></div>"+
+      '<div class="ai-basis-item"><span>Staff in report</span><b>'+d.totals.length+"</b></div>"+
+      "</div>"+
+      '<div class="ai-insight" style="background:#eef4fb;border-left:4px solid #123a7a;padding:11px 14px;font-size:14px;line-height:1.55">'+ico("spark")+"<b>Smart summary:</b> "+smartSummary(d,overs)+"</div>";
+    return card;
+  }
+  function overHeatCard(d,overs){
+    var over=overs.filter(function(x){return x.extra>0});
+    var card=document.createElement("div");
+    card.className="gf-card ai-over-card";card.id="reportOverHeat";
+    var head="<h3>"+ico("alert")+"Over Time — who went over most ("+over.length+")</h3>"+
+      '<p class="gf-sub">Extra time above the limit for the selected dates. '+
+      "More extra = deeper red. Exact extra shown on every bar.</p>";
+    if(!over.length){
+      card.innerHTML=head+'<div class="gf-empty" style="color:#137333">Nobody over limit in this selection.</div>';
+      return card;
+    }
+    var max=over[0].extra;
+    var rows=over.map(function(x,i){
+      var ratio=max>0?x.extra/max:0;
+      return '<div class="ai-heat-row" style="display:grid;grid-template-columns:minmax(110px,200px) 1fr auto;gap:12px;align-items:center;padding:6px 0;font-size:14px"><div class="gl" title="'+esc(x.name+" — "+x.parts.join(", "))+'">'+
+        esc(x.name)+' <span class="meta">'+esc(x.section)+"</span>"+
+        (i===0?' <span class="ai-most">Most over</span>':"")+"</div>"+
+        '<div class="ai-heat-track" style="height:18px;background:#f1f3f4;border-radius:3px;overflow:hidden"><div class="ai-heat-fill" style="height:100%;width:'+
+        Math.max(3,Math.round(ratio*100))+"%;background:"+heatColor(ratio)+'"></div></div>'+
+        "<b>+"+fmtDur(x.extra)+"</b></div>";
+    }).join("");
+    /* Section heat: total extra + how many staff over, same red scale. */
+    var secMap={},secOrder=[];
+    overs.forEach(function(x){
+      if(!secMap[x.section]){secMap[x.section]={name:x.section,extra:0,staff:0};secOrder.push(x.section)}
+      secMap[x.section].extra+=x.extra;
+      if(x.extra>0)secMap[x.section].staff++;
+    });
+    var secs=secOrder.map(function(k){return secMap[k]})
+      .sort(function(a,b){return b.extra-a.extra});
+    var secMax=Math.max.apply(null,secs.map(function(s){return s.extra}).concat([0]));
+    var secRows=secs.map(function(s){
+      var ratio=secMax>0?s.extra/secMax:0;
+      return '<div class="ai-heat-row" style="display:grid;grid-template-columns:minmax(110px,200px) 1fr auto;gap:12px;align-items:center;padding:6px 0;font-size:14px"><div class="gl">'+esc(s.name)+"</div>"+
+        '<div class="ai-heat-track" style="height:18px;background:#f1f3f4;border-radius:3px;overflow:hidden"><div class="ai-heat-fill" style="height:100%;width:'+
+        (s.extra?Math.max(3,Math.round(ratio*100)):0)+"%;background:"+heatColor(ratio)+'"></div></div>'+
+        "<b>"+(s.extra?"+"+fmtDur(s.extra):"0")+' <span class="meta">• '+s.staff+" staff over</span></b></div>";
+    }).join("");
+    card.innerHTML=head+rows+
+      '<div class="ai-heat-legend" style="display:flex;align-items:center;gap:9px;font-size:12px;color:#5f6368;margin-top:12px"><span>Less over</span><div class="ai-heat-scale" style="flex:1;height:10px;border-radius:3px;background:linear-gradient(90deg,#f6c6c0,#ea4335,#8e1414)"></div><span>Most over</span></div>'+
+      '<div class="ai-sec-heat"><h4>'+ico("users")+"Over by section</h4>"+secRows+"</div>";
+    return card;
+  }
+  /* Perfect Staff Performance download: basis + KPIs + star rating
+     (every staff incl. zero) + totals + every entry, one Excel. */
+  window.downloadPerformanceReport=function(){
+    if(!requireReports())return;
+    if(!reportIncludesPerf()){
+      alert("Choose Report category: Staff Performance (or All) first, then download.");return;
+    }
+    var d=reportData(),target=100;
+    try{target=perfLoyaltyTarget()}catch(e){}
+    var sorted=d.perf.totals.slice().sort(function(a,b){
+      return b.downloads-a.downloads||b.overall-a.overall||
+        String(a.staff.name).localeCompare(String(b.staff.name))});
+    function starText(dl){
+      var n=0,p=0;
+      try{n=perfLoyaltyStars(dl);p=Math.round(perfLoyaltyPct(dl))}catch(e){}
+      var glyphs="";for(var i=0;i<10;i++)glyphs+=i<n?"★":"☆";
+      return glyphs+" "+n+"/10 ("+dl+"/"+target+" • "+p+"%)";
+    }
+    var html="<html xmlns:x='urn:schemas-microsoft-com:office:excel'><head><meta charset='UTF-8'>"+
+      "<style>"+(typeof REPORT_DOC_CSS!=="undefined"?REPORT_DOC_CSS:"")+"</style></head><body>"+
+      "<h2>Staff Hub — Staff Performance Report</h2>"+
+      "<p><b>Report basis:</b> "+esc(basisText(d))+"<br>"+
+      "Section / Staff: "+esc(sectionLabel(d))+" • Branch: "+esc(branchName())+
+      " • "+esc(fmtDutyDateKey(d.range.fromKey))+" to "+esc(fmtDutyDateKey(d.range.toKey))+
+      " • Staff: "+d.perf.totals.length+" • Entries: "+d.perf.entries.length+
+      " • Downloads: "+d.perf.totals.reduce(function(n,t){return n+t.downloads},0)+
+      " • Loyalty Account target: "+target+"</p>"+
+      "<h3>Star Rating — every staff, including zero</h3>"+
+      reportTableHtml(["Rank","Staff","Section","Star Rating","Downloads","Overall Points","Entries"],
+        sorted.map(function(t,i){return[i+1,t.staff.name,t.section,starText(t.downloads),
+          t.downloads,t.overall+" pts",t.entries]}))+
+      "<h3>Totals per staff</h3>"+
+      reportTableHtml(["Staff","Section","Downloads","Star Rating","Loyalty","Behaviour","Overall"]
+        .concat(d.perf.boards.map(function(b){return b.name})).concat(["Entries","Pending"]),
+        d.perf.totals.map(function(t){return[t.staff.name,t.section,t.downloads,starText(t.downloads),
+          t.loyalty+" pts",(t.behaviour>0?"+":"")+t.behaviour+" pts",t.overall+" pts"]
+          .concat(d.perf.boards.map(function(b){return perfBoardValueText(b,t.boards[b.id])}))
+          .concat([t.entries,t.pending])}))+
+      "<h3>Entries</h3>"+
+      reportTableHtml(["Date","Time","Staff","Board","Details","Value","Status","Entered By"],
+        d.perf.entries.map(function(e){var s=staffById(e.staffId)||{name:""};
+          return[e.date?fmtDutyDateKey(e.date):"—",e.time||"",s.name,e.board,
+            e.details||"",e.valueLabel,e.status,e.enteredBy||""]}))+
+      "<p>Staff Hub • Retail &amp; Wholesale • Generated "+esc(new Date().toLocaleString())+"</p>"+
+      "</body></html>";
+    downloadBlob("﻿"+html,"application/vnd.ms-excel",
+      "staff-hub-performance-"+branchName().replace(/[^A-Za-z0-9]+/g,"-")+"-"+
+      d.range.fromKey+"_to_"+d.range.toKey+".xls");
+  };
+  function ensurePerfButton(){
+    var ra=document.getElementById("reportActions");if(!ra)return;
+    var btn=document.getElementById("reportPerfDownloadBtn");
+    if(!btn){
+      btn=document.createElement("button");
+      btn.className="btn amber sm";btn.id="reportPerfDownloadBtn";
+      btn.innerHTML=ico("download")+"Performance Download";
+      btn.setAttribute("onclick","downloadPerformanceReport()");
+      ra.appendChild(btn);
+    }
+    var want=(typeof canReports==="function"&&canReports()&&reportIncludesPerf())?"":"none";
+    if(btn.style.display!==want)btn.style.display=want;
+  }
+  function enhance(){
+    ensurePerfButton();
+    var chart=document.getElementById("reportChart");if(!chart)return;
+    ["reportAiBasis","reportOverHeat"].forEach(function(id){
+      var old=document.getElementById(id);if(old)old.remove();
+    });
+    if(typeof canReports!=="function"||!canReports()||!state)return;
+    var wrap=chart.querySelector(".gf-wrap");if(!wrap)return;
+    var d;try{d=reportData()}catch(e){return}
+    var overs=overRows(d);
+    wrap.insertBefore(basisCard(d,overs),wrap.firstChild);
+    if(reportIncludesTime()){
+      var heat=overHeatCard(d,overs);
+      var basis=document.getElementById("reportAiBasis");
+      wrap.insertBefore(heat,basis?basis.nextSibling:wrap.firstChild);
+    }
+    /* One standard icon on every graph card heading. */
+    wrap.querySelectorAll(".gf-card h3").forEach(function(h){
+      if(h.querySelector(".ai-ico,.std-ico"))return;
+      h.insertAdjacentHTML("afterbegin",ico(iconFor(h.textContent)));
+    });
+  }
+  var prevRenderReport=renderReport;
+  renderReport=function(){prevRenderReport();try{enhance()}catch(e){}};
+})();
+</script>
 </body>
 </html>
