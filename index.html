@@ -10572,5 +10572,137 @@ h2 .std-ico,h3 .std-ico{margin-right:7px}
   setInterval(syncAuthButtons,700);
 })();
 </script>
+
+<style id="perf-share-v1">
+/* PERF_SHARE_V1 — Share button in Performance for every login,
+   switched on/off from Admin Panel > Rewards. */
+#perfShareBar{display:flex;justify-content:flex-end;margin:0 0 12px}
+#perfShareBtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:9px 16px;border:1px solid #123a7a;border-radius:8px;background:#123a7a;color:#fff;font:600 14px Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;cursor:pointer}
+#perfShareBtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#perfShareAdminSetting{margin-top:14px;padding-top:14px;border-top:1px solid #e6ecf2}
+#perfShareAdminSetting label{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:650}
+#perfShareAdminSetting input{width:22px;height:22px;accent-color:#123a7a;flex:0 0 auto}
+</style>
+<script>
+/* PERF_SHARE_V1 — one Share button in the Performance area for
+   every login (Staff, Customer Service, Supervisor/Manager, Admin).
+   Admin Panel > Rewards decides whether it is added or not.
+   Setting: state.performance.settings.shareButtonEnabled
+   (missing on old data = ON). Public (logged out) gets no button. */
+(function(){
+  function el(id){return document.getElementById(id)}
+  function perfShareEnabled(){
+    try{
+      var v=perfData().settings.shareButtonEnabled;
+      return v!==false; /* default ON for existing data */
+    }catch(e){return true}
+  }
+  window.perfShareEnabled=perfShareEnabled;
+
+  function shareText(){
+    var lines=["Staff Hub — Staff Performance"];
+    try{lines.push(branchName())}catch(e){}
+    if(typeof isStaff==="function"&&isStaff()){
+      var d=myPerformanceData();
+      if(d&&d.my){
+        lines.push(d.r.label);
+        lines.push(d.my.name+" — "+d.downloads+" downloads • "+perfLoyaltyStars(d.downloads)+"/10 stars • Behaviour "+(d.behaviour>0?"+":"")+d.behaviour+" pts • Overall "+(d.overall>0?"+":"")+d.overall+" pts");
+      }
+      return lines.join("\n");
+    }
+    var board=perfBoardRows(),target=perfLoyaltyTarget();
+    lines.push(board.range.label);
+    board.rows.forEach(function(x){
+      lines.push(x.staff.name+" ("+x.section+") — "+x.downloads+"/"+target+" downloads • "+perfLoyaltyStars(x.downloads)+"/10 stars • Behaviour "+(x.behaviour>0?"+":"")+x.behaviour+" pts • Overall "+(x.overall>0?"+":"")+x.overall+" pts");
+    });
+    if(!board.rows.length)lines.push("No performance data yet.");
+    return lines.join("\n");
+  }
+
+  window.sharePerformance=async function(){
+    if(!me){alert("Login cheythal Share button use cheyyam.");return}
+    if(!perfShareEnabled()){alert("Share button Admin Panel-il off aanu.");return}
+    var text;
+    try{text=shareText()}catch(e){text="Staff Hub — Staff Performance"}
+    var url=location.href.split("#")[0];
+    if(navigator.share){
+      try{await navigator.share({title:"Staff Performance",text:text,url:url});return}
+      catch(e){if(e&&e.name==="AbortError")return}
+    }
+    try{
+      await navigator.clipboard.writeText(text+"\n"+url);
+      if(typeof showToast==="function")showToast("✅ Performance copied — paste to share");
+      return;
+    }catch(e){}
+    window.open("https://wa.me/?text="+encodeURIComponent(text+"\n"+url),"_blank");
+  };
+
+  function syncShareButton(){
+    var view=el("view-performance");if(!view)return;
+    var want=!!me&&perfShareEnabled();
+    var bar=el("perfShareBar");
+    if(!want){if(bar)bar.remove();return}
+    if(bar&&bar.parentElement===view)return; /* already correct: no flicker */
+    if(bar)bar.remove();
+    bar=document.createElement("div");
+    bar.id="perfShareBar";
+    bar.innerHTML='<button id="perfShareBtn" type="button" onclick="sharePerformance()" aria-label="Share Performance">'+
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>'+
+      'Share</button>';
+    view.insertBefore(bar,view.firstChild);
+  }
+
+  window.setPerfShareEnabled=function(on){
+    if(typeof isMain!=="function"||!isMain()){alert("Admin login needed.");return}
+    perfData().settings.shareButtonEnabled=!!on;
+    try{audit("Performance Share button "+(on?"enabled":"disabled"),"Admin Panel > Rewards")}catch(e){}
+    save();
+    if(typeof renderAdmin==="function")renderAdmin();
+    if(typeof renderPerformance==="function")renderPerformance();
+    syncShareButton();
+    if(typeof showToast==="function")showToast("✅ Data Saved");
+  };
+
+  function syncAdminSetting(){
+    if(typeof isMain!=="function"||!isMain())return;
+    var host=el("adminContent");if(!host||el("perfShareAdminSetting"))return;
+    var on=perfShareEnabled();
+    var box=document.createElement("div");
+    box.id="perfShareAdminSetting";
+    box.innerHTML='<label><input id="perfShareToggle" type="checkbox" '+(on?"checked":"")+
+      ' onchange="setPerfShareEnabled(this.checked)"> Share button in Performance area — '+(on?"ON":"OFF")+'</label>'+
+      '<p class="note" style="margin-top:6px">ON aanel ella login-ilum (Staff, Customer Service, Supervisor/Manager, Admin) Performance area-yil Share button kaanikkum. OFF aanel aarkkum kaanikkilla.</p>';
+    var cards=host.querySelectorAll(".card"),target=null;
+    cards.forEach(function(c){if(!target&&c.textContent.indexOf("Loyalty Account (download target)")>=0)target=c});
+    if(target)target.appendChild(box);
+    else host.insertBefore(box,host.firstChild);
+  }
+
+  var prevRenderPerformance=renderPerformance;
+  renderPerformance=function(){
+    prevRenderPerformance();
+    syncShareButton();
+  };
+  window.renderPerformance=renderPerformance;
+
+  var prevRenderAdmin=renderAdmin;
+  renderAdmin=function(){
+    prevRenderAdmin();
+    syncAdminSetting();
+  };
+  window.renderAdmin=renderAdmin;
+
+  /* Login/logout without a Performance re-render still adds/removes it. */
+  var prevUpdateAuthUI=updateAuthUI;
+  updateAuthUI=function(){
+    prevUpdateAuthUI();
+    syncShareButton();
+  };
+  window.updateAuthUI=updateAuthUI;
+
+  syncShareButton();
+  syncAdminSetting();
+})();
+</script>
 </body>
 </html>
