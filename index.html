@@ -8315,20 +8315,56 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       notes=notes.filter(function(n,i){return notes.indexOf(n)===i});
       return notes.length?"<small>"+notes.join(" • ")+"</small>":"";
     }
-    var schedHtml="";
-    order.forEach(function(k){
-      var g=groups[k],inGroup=rows.filter(function(r){return r.canon.key===k});
-      if(!inGroup.length)return;
-      var secIdx=order.indexOf(k);
-      schedHtml+='<div class="home-sched-sec"><div class="home-sched-head"><button type="button" class="home-who-btn" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+secIdx+')">'+esc(g.label)+' — '+g.onDuty+" on duty</button></div>"+
-        '<div class="home-chips">'+inGroup.map(function(r){
-          var cls=r.over?"over":r.open?"onbreak":r.status.key;
-          var tip=r.cell?schedDisplayLabel(r.cell):"";
-          if(tip===r.status.label||tip==="Duty")tip="";
-          return '<span class="home-chip '+cls+'"'+(tip?' title="'+esc(tip)+'"':"")+'><b>'+esc(r.staff.name)+"</b>"+chipNote(r)+"</span>";
-        }).join("")+"</div></div>";
-    });
-    if(!rows.length)schedHtml='<p class="empty">No staff found for this branch.</p>';
+    /* Today's Schedule = ONE dashboard, TWO segment tables mathram:
+       🌅 Morning (M) table + 🌙 Evening (E) table. Additional
+       Morning/Evening table/card illa. Staff chip cheriya details
+       (status / break / prayer / washroom) athe pole thanne.
+       M/E mark cheyyatha duty staff Morning table-il dashed chip
+       aayi "M/E?" note-ode kanikkum — mark cheythal avarude
+       segment-ilekku maarum. Week Off / Sick / Absent staff-um
+       status note-ode visible aayi nilkkum. */
+    var shiftMarksToday=(state.shiftMarks&&state.shiftMarks[dk])||{};
+    function shiftMarkOf(r){
+      var m=shiftMarksToday[r.staff.id];
+      return m&&(m.shift==="M"||m.shift==="E")?m.shift:"";
+    }
+    function segmentOf(r){return shiftMarkOf(r)==="E"?"E":"M"}
+    function schedChip(r){
+      var sh=shiftMarkOf(r),pending=!sh&&r.status.key==="duty";
+      var cls=(r.over?"over":r.open?"onbreak":r.status.key)+(pending?" shift-pending":"");
+      var tip=r.cell?schedDisplayLabel(r.cell):"";
+      if(tip===r.status.label||tip==="Duty")tip="";
+      var badge=sh?'<span class="shift-me-badge '+sh.toLowerCase()+'" data-shift="'+sh+'">'+sh+"</span>"
+        :(pending?"<small>M/E?</small>":"");
+      return '<span class="home-chip '+cls+'"'+(tip?' title="'+esc(tip)+'"':"")+'><b>'+esc(r.staff.name)+"</b>"+badge+chipNote(r)+"</span>";
+    }
+    function segmentTable(seg){
+      var inSeg=rows.filter(function(r){return segmentOf(r)===seg});
+      var marked=inSeg.filter(function(r){return shiftMarkOf(r)===seg}).length;
+      var pendingDuty=seg==="M"?inSeg.filter(function(r){
+        return !shiftMarkOf(r)&&r.status.key==="duty"}).length:0;
+      var head=(seg==="M"?"🌅 Morning (M)":"🌙 Evening (E)")+" — "+marked+
+        (pendingDuty?' <small>• M/E set cheyyathavar '+pendingDuty+"</small>":"");
+      var body="";
+      order.forEach(function(k){
+        var g=groups[k],inGroup=inSeg.filter(function(r){return r.canon.key===k});
+        if(!inGroup.length)return;
+        var secIdx=order.indexOf(k);
+        var segDuty=inGroup.filter(function(r){return r.status.key==="duty"}).length;
+        body+='<tr><td class="shift-seg-sec"><button type="button" class="home-who-btn" aria-label="View who is on duty in '+esc(g.label)+'" onclick="homeStatusWho(\'duty\','+secIdx+')">'+esc(g.label)+"</button>"+
+          "<small>"+segDuty+" on duty</small></td>"+
+          '<td><div class="home-chips">'+inGroup.map(schedChip).join("")+"</div></td></tr>";
+      });
+      if(!body)body='<tr><td colspan="2" class="empty">'+
+        (seg==="M"?"Morning (M) staff illa.":"Evening (E) staff mark cheythittilla.")+"</td></tr>";
+      return '<div class="shift-segment '+seg.toLowerCase()+'">'+
+        '<div class="shift-seg-head">'+head+"</div>"+
+        '<div class="tblwrap"><table class="shift-seg-table"><thead><tr><th>Section</th><th>Staff</th></tr></thead><tbody>'+
+        body+"</tbody></table></div></div>";
+    }
+    var schedHtml=rows.length?
+      '<div class="shift-segments">'+segmentTable("M")+segmentTable("E")+"</div>"
+      :'<p class="empty">No staff found for this branch.</p>';
     var c=clockText();
     var dutyStart=(state.settings&&state.settings.dutyStart)||"08:00";
     var dutyCutoff=(state.settings&&state.settings.dutyCutoff)||"02:00";
@@ -12966,7 +13002,17 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     var sc={duty:0,off:0,pending:0,sick:0,absent:0,extra:0};
     rows.forEach(function(r){sc[r.status.key]=(sc[r.status.key]||0)+1});
     var acts=activityTypes();
+    /* Morning / Evening count Live Chart KPI-il thanne —
+       additional table illa, name-inte koode M/E badge-um undu. */
+    var shiftMarksLive=(state.shiftMarks&&state.shiftMarks[d.dk])||{};
+    function liveShiftCount(seg){
+      return rows.filter(function(r){
+        var m=shiftMarksLive[r.staff.id];
+        return r.status.key==="duty"&&m&&m.shift===seg}).length;
+    }
     var kpis='<div class="cs-live-kpi good"><b>'+sc.duty+'</b><span>On Duty</span></div>'+
+      '<div class="cs-live-kpi"><b>'+liveShiftCount("M")+'</b><span>🌅 Morning (M)</span></div>'+
+      '<div class="cs-live-kpi"><b>'+liveShiftCount("E")+'</b><span>🌙 Evening (E)</span></div>'+
       '<div class="cs-live-kpi"><b>'+rows.length+'</b><span>Total Staff</span></div>'+
       '<div class="cs-live-kpi'+(sc.sick?" bad":"")+'"><b>'+sc.sick+'</b><span>Sick Leave</span></div>'+
       '<div class="cs-live-kpi'+(sc.absent?" bad":"")+'"><b>'+sc.absent+'</b><span>Absent</span></div>'+
@@ -13294,37 +13340,33 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
 .shift-me-badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:800;vertical-align:1px}
 .shift-me-badge.m{background:#fef0c7;color:#b54708;border:1px solid #f79009}
 .shift-me-badge.e{background:#e0eaff;color:#3538cd;border:1px solid #3538cd}
-.shift-me-summary{margin-top:10px}
-.shift-me-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
-@media(max-width:560px){.shift-me-grid{grid-template-columns:1fr}}
-.shift-me-col{border-radius:12px;padding:10px 12px;border:1px solid #eaecf0;background:#fff}
-.shift-me-col.m{background:#fffaeb;border-color:#fedf89}
-.shift-me-col.e{background:#eef4ff;border-color:#b2ccff}
-.shift-me-col h4{margin:0 0 6px;font-size:15px}
-.shift-me-col.m h4{color:#b54708}.shift-me-col.e h4{color:#3538cd}
-.shift-me-chips{display:flex;flex-wrap:wrap;gap:5px}
-.shift-me-chip{background:#fff;border:1px solid #d0d5dd;border-radius:999px;padding:3px 9px;font-size:12.5px;font-weight:600;color:#1d2939}
-.shift-me-col.m .shift-me-chip{border-color:#f79009}
-.shift-me-col.e .shift-me-chip{border-color:#3538cd}
-.shift-me-pack{margin-top:10px;border:1px dashed #98a2b3;border-radius:12px;padding:10px 12px;background:#f9fafb}
-.shift-me-pack h4{margin:0 0 6px;font-size:14px;color:#123a7a}
-.shift-me-empty{font-size:12.5px;color:#667085}
-.shift-me-cats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-@media(max-width:560px){.shift-me-cats{grid-template-columns:1fr}}
-.shift-me-cat{border:1px solid #eaecf0;border-radius:12px;padding:10px 12px;background:#fff}
-.shift-me-cat.pack{border:1px dashed #98a2b3;background:#f9fafb}
-.shift-me-cat h4{margin:0 0 7px;font-size:14px;color:#123a7a;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.shift-me-cat .shift-me-line{display:flex;gap:7px;align-items:flex-start;margin-top:5px}
-.shift-me-cat .shift-me-line>b{flex:none;width:58px;font-size:12.5px;padding-top:3px}
-.shift-me-cat .shift-me-line .m-lab{color:#b54708}.shift-me-cat .shift-me-line .e-lab{color:#3538cd}
+/* Today's Schedule two segment tables (Morning / Evening) —
+   single dashboard-inte ullil thanne, additional table illa. */
+.shift-segments{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+@media(max-width:760px){.shift-segments{grid-template-columns:1fr}}
+.shift-segment{border:1px solid #eaecf0;border-radius:12px;overflow:hidden;background:#fff;min-width:0}
+.shift-segment.m{border-color:#fedf89}
+.shift-segment.e{border-color:#b2ccff}
+.shift-seg-head{padding:9px 12px;font-size:15px;font-weight:800}
+.shift-seg-head small{font-size:12px;font-weight:700}
+.shift-segment.m .shift-seg-head{background:#fffaeb;color:#b54708}
+.shift-segment.e .shift-seg-head{background:#eef4ff;color:#3538cd}
+.shift-seg-table{width:100%;border-collapse:collapse}
+.shift-seg-table th,.shift-seg-table td{padding:7px 9px;border-top:1px solid #eaecf0;text-align:left;vertical-align:top}
+.shift-seg-table thead th{font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:#475467;background:#f9fafb}
+.shift-seg-sec{width:118px;font-size:13px;font-weight:800;color:#123a7a}
+.shift-seg-sec small{display:block;margin-top:2px;font-size:11.5px;font-weight:700;color:#667085}
+.home-chip.shift-pending{border-style:dashed;border-color:#98a2b3;background:#fff}
+.home-chip .shift-me-badge{margin-left:0}
 </style>
 <script>
 /* SHIFT_ME_V1 — Staff update-il Morning (M) / Evening (E) button.
    Time Board staff card-ilum, roster (present staff) list-ilum oro
    staff-inum M / E button; just click cheythal aa divasathe shift
-   save aavum (same button veendum click = clear). Dashboard
-   (Time summary + Home / Live Chart) Morning-um Evening-um separate
-   aayi kanikkum; Packing Staff-inte M/E separate box-ilum. */
+   save aavum (same button veendum click = clear). Dashboard-il
+   additional table illa: Today's Schedule-inte ullil thanne
+   Morning (M) / Evening (E) two segment table aayi kanikkum,
+   ella category-um (Packing Staff-um) aa table-kalil thanne. */
 (function(){
   function escH(t){return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
   function el(id){return document.getElementById(id)}
@@ -13380,31 +13422,6 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
       morning:pick(marked,"M",null),evening:pick(marked,"E",null),
       packM:pick(marked,"M",true),packE:pick(marked,"E",true),
       otherM:pick(marked,"M",false),otherE:pick(marked,"E",false)};
-  }
-  function chips(list){
-    if(!list.length)return '<span class="shift-me-empty">—</span>';
-    return '<div class="shift-me-chips">'+list.map(function(s){
-      return '<span class="shift-me-chip">'+escH(s.name)+'</span>'}).join("")+'</div>';
-  }
-  function summaryInner(g,compact){
-    var html='<h3 style="margin:0">🌅🌙 Morning / Evening — Today</h3>'+
-      '<div class="shift-me-grid">'+
-      '<div class="shift-me-col m"><h4>🌅 Morning (M) — '+g.morning.length+'</h4>'+chips(g.morning)+'</div>'+
-      '<div class="shift-me-col e"><h4>🌙 Evening (E) — '+g.evening.length+'</h4>'+chips(g.evening)+'</div>'+
-      '</div>'+
-      '<div class="shift-me-cats">'+g.categories.map(function(c){
-        return '<div class="shift-me-cat'+(c.pack?" pack":"")+'"><h4><span>'+(c.pack?"📦 ":"")+escH(c.name)+'</span>'+
-          '<span>🌅 M '+c.morning.length+' • 🌙 E '+c.evening.length+'</span></h4>'+
-          '<div class="shift-me-line"><b class="m-lab">🌅 M</b>'+chips(c.morning)+'</div>'+
-          '<div class="shift-me-line"><b class="e-lab">🌙 E</b>'+chips(c.evening)+'</div>'+
-          (c.notSet?'<p class="note" style="margin:6px 0 0">Shift set cheyyathavar: '+c.notSet+'</p>':"")+
-          '</div>';
-      }).join("")+'</div>';
-    if(!compact){
-      if(g.notSet.length)html+='<p class="note" style="margin:8px 0 0">Shift set cheyyatha duty staff: <b>'+g.notSet.length+'</b> — staff card-ile <b>M</b> / <b>E</b> button click cheyyu.</p>';
-      else if(g.duty.length)html+='<p class="note" style="margin:8px 0 0">✅ Ella duty staff-inum Morning / Evening set aanu.</p>';
-    }
-    return html;
   }
   function sigOf(g){
     return g.dk+"|"+(canAct()?"act":"view")+"|"+
@@ -13480,41 +13497,17 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
       item.appendChild(span);
     });
   }
-  function syncSummaries(g,sig){
-    /* Time Board dashboard summary */
-    var sc=el("summaryCard");
-    if(sc&&state&&!isStaff()){
-      var dash=el("shiftMeDash");
-      if(!dash||dash.getAttribute("data-sig")!==sig){
-        if(dash)dash.remove();
-        dash=document.createElement("div");
-        dash.id="shiftMeDash";dash.className="shift-me-summary";
-        dash.setAttribute("data-sig",sig);
-        dash.innerHTML=summaryInner(g,false);
-        sc.appendChild(dash);
-      }
-    }
-    /* Home / Live Chart dashboard — public-inu marked aayal mathram,
-       login cheythavarkku eppozhum (M/E set cheyyan ormapeduthan). */
-    var home=el("homeSummary");
-    if(home&&state&&!isStaff()){
-      var show=canAct()||g.marked.length>0;
-      var card=el("shiftMeHome");
-      if(!show){if(card)card.remove()}
-      else if(!card||card.getAttribute("data-sig")!==sig){
-        if(card)card.remove();
-        card=document.createElement("div");
-        card.id="shiftMeHome";card.className="card homecard shift-me-summary";
-        card.setAttribute("data-sig",sig);
-        card.innerHTML=summaryInner(g,true);
-        var first=home.firstElementChild;
-        if(first&&first.nextSibling)home.insertBefore(card,first.nextSibling);
-        else home.appendChild(card);
-      }
-    }
+  function syncSummaries(){
+    /* Additional Morning/Evening table/card illa: M/E Today's
+       Schedule-inte ullile two segment table-il thanne aanu.
+       Pazhaya extra card undenkil remove cheyyunnu. */
+    ["shiftMeHome","shiftMeDash"].forEach(function(id){
+      var n=el(id);if(n)n.remove();
+    });
   }
   function syncNameBadges(g){
-    /* Home chips / Live Chart table name-inte koode M/E badge.
+    /* Live Chart table name-inte koode M/E badge (Today Schedule
+       chips-il badge segment table-il thanne undu).
        Same name randu section-il different shift aanenkil badge illa. */
     var byName={};
     g.marked.forEach(function(x){
@@ -13522,7 +13515,7 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
       if(byName[k]&&byName[k]!==x.shift)byName[k]="?";
       else byName[k]=x.shift;
     });
-    document.querySelectorAll("#homeSummary .home-chip > b, #csLiveChartCard td > b").forEach(function(b){
+    document.querySelectorAll("#csLiveChartCard td > b").forEach(function(b){
       var name=(b.textContent||"").trim().toLowerCase(),sh=byName[name]||"";
       var parent=b.parentElement,old=parent?parent.querySelector(":scope > .shift-me-badge"):null;
       if(old&&(!sh||sh==="?"||old.getAttribute("data-shift")!==sh))old.remove(),old=null;
