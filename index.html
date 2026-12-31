@@ -7951,7 +7951,7 @@ window.STAFFHUB_V2_AUTH = { enabled: true, url: "https://kfdwzatuomojmhajyfvp.su
             backBy=fmtTime(new Date(new Date(om.outAt).getTime()+Math.max(0,allow-(total-elapsed))*60000).toISOString());
           }
         }catch(e){}
-        return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td>'+fmtTime(r.outAt)+'</td><td>'+backBy+'</td></tr>'}).join("")+
+        return '<tr><td><b>'+esc(window.staffDisplayNameME?window.staffDisplayNameME(r.staff):r.staff.name)+'</b></td><td>'+fmtTime(r.outAt)+'</td><td>'+backBy+'</td></tr>'}).join("")+
       '</table></div>';
   }
   function dutyTimingText(){
@@ -7976,7 +7976,7 @@ window.STAFFHUB_V2_AUTH = { enabled: true, url: "https://kfdwzatuomojmhajyfvp.su
       .map(function(c){return '<div class="spec-count"><b>'+c[1]+'</b><span>'+c[0]+'</span></div>'}).join("");
     var table='<div class="tblwrap"><table><tr><th>Staff Name</th><th>Shift</th><th>Status</th><th>Break</th></tr>'+
       rows.map(function(r){var bo=breakOutToday(r.staff);
-        return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td>'+esc(shiftOf(r.staff,r.status))+'</td>'+
+        return '<tr><td><b>'+esc(window.staffDisplayNameME?window.staffDisplayNameME(r.staff):r.staff.name)+'</b></td><td>'+esc(shiftOf(r.staff,r.status))+'</td>'+
         '<td><span class="spec-label spec-'+r.status.key+'">'+esc(r.status.label)+'</span></td>'+
         '<td>'+(bo?fmtTime(bo):"—")+'</td></tr>'}).join("")+'</table></div>';
     var breakRows=staff.map(function(st){var bo=breakOutToday(st);return bo?{staff:st,outAt:bo}:null}).filter(Boolean)
@@ -8159,6 +8159,22 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
 .home-chip.off{background:#fef0c7;border-color:#fedf89}.home-chip.pending{background:#ffe6d5;border-color:#ffc6a3}
 .home-chip.sick,.home-chip.absent{background:#fee4e2;border-color:#fecdca}.home-chip.extra{background:#e0eaff;border-color:#b2ccff}
 .home-chip.onbreak{background:#fff4e5;border-color:#f79009}.home-chip.over{background:#fee4e2;border-color:#f04438}
+/* DASH_CLEAR_V1: name clear, activity pattern clear.
+   Out now = activity pill (icon + name + Out time, activity colour).
+   Done = green pill (tick + activity name + done). Tick alone illa. */
+.home-chips{gap:7px}
+.home-chip{flex-wrap:wrap;max-width:100%;padding:6px 10px;font-size:13.5px;border-radius:10px;background:#fff}
+.home-chip b{font-size:14px;letter-spacing:.01em}
+.home-chip .staff-id-note{font-size:11px;font-weight:700;color:#667085}
+.act-pill{display:inline-flex;align-items:center;gap:4px;border:1.5px solid #d0d5dd;border-radius:999px;padding:2px 8px;font-size:11.5px;font-weight:800;line-height:1.35;white-space:nowrap}
+.act-pill.out.act-break{background:#fff4e5;border-color:#f79009;color:#b54708}
+.act-pill.out.act-prayer{background:#e6f4f1;border-color:#0f766e;color:#115e59}
+.act-pill.out.act-washroom{background:#e0eaff;border-color:#3538cd;color:#3538cd}
+.act-pill.out.act-other,.act-pill.out{background:#f2f4f7;border-color:#98a2b3;color:#344054}
+.act-pill.done{background:#e8f6ec;border-color:#12b76a;color:#027a48}
+.act-pill.status{background:#fff;border-color:#d0d5dd;color:#475467}
+.act-pill.over-note{background:#fee4e2;border-color:#f04438;color:#b42318}
+.dash-legend{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 10px;font-size:12px;font-weight:700;color:#475467}
 </style>
 <script>
 /* HOME_TODAY_FULL_V1 — Home (Public + Admin): today's FULL schedule,
@@ -8183,6 +8199,22 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
   }
   setInterval(tickClock,1000);
   var lastRows=[],lastOrder=[],lastActs=[],lastLabels=[];
+  /* DASH_CLEAR_V1: staff name ID mathram aayi kanikkaruthu.
+     Record name numeric/ID aanenkil known name kanikkum; public-inu
+     Staff ID kanikkilla, logged-in CS/Supervisor/Admin-inu name-inte
+     koode ID cheruthayi kanikkum (identify cheyyan easy). */
+  var KNOWN_STAFF_NAMES={"334100":"AHMED","333732":"AHMAD","80971":"ABDLLAH",
+    "320445":"HANEEN","333729":"SUHA","332275":"RAHMA","3322775":"RAHMA",
+    "64081":"ZAINAB"};
+  function staffDisplayName(st){
+    if(!st)return "";
+    var name=String(st.name||"").trim(),id=String(st.id||"").trim();
+    if(KNOWN_STAFF_NAMES[id]&&(!name||name===id||/^\d+$/.test(name)))
+      return KNOWN_STAFF_NAMES[id];
+    if(!name||name===id||/^\d+$/.test(name))return "Staff (name not set)";
+    return name;
+  }
+  window.staffDisplayNameME=staffDisplayName;
   window.homeActivityWho=function(kind,idx,actId){
     var key=(idx==null||idx<0)?null:lastOrder[idx];
     var act=lastActs.filter(function(a){return a.id===actId})[0]||{id:"break",name:"Break",icon:"☕"};
@@ -8202,7 +8234,7 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
           var backBy=fmtTime(new Date(new Date(x.a.open.outAt).getTime()+Math.max(0,x.a.allow-(x.a.total-elapsed))*60000).toISOString());
           t="Out "+fmtTime(x.a.open.outAt)+" • Back by "+backBy;
         }else{var last=x.a.done[x.a.done.length-1];t=fmtTime(last.outAt)+" – "+fmtTime(last.inAt)}
-        return '<tr><td><b>'+esc(x.r.staff.name)+'</b></td><td>'+esc(x.r.section)+'</td><td>'+esc(t)+
+        return '<tr><td><b>'+esc(staffDisplayName(x.r.staff))+'</b></td><td>'+esc(x.r.section)+'</td><td>'+esc(t)+
           (x.a.over?' <span class="breakstatus over">🔴 Over +'+fmtDur(x.a.extra)+'</span>':"")+'</td></tr>';
       }).join("")+"</table></div>"
       :'<p class="empty">No one yet today.</p>';
@@ -8221,8 +8253,12 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
     var title=(secLabel?secLabel+" — ":"")+label+" ("+list.length+(dutyTotal?"/"+dutyTotal:"")+")";
     var body=list.length?'<div class="tblwrap"><table class="home-compact"><tr><th>Name</th><th>Section</th><th>Today</th></tr>'+
       list.map(function(r){
-        var note=r.open?"☕ On Break "+fmtTime(r.open.outAt):r.done.length?"✅ Break Complete":"";
-        return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td>'+esc(r.section)+'</td><td>'+
+        var noteParts=[];
+        lastActs.forEach(function(a){var x=r.acts[a.id];if(!x)return;
+          if(x.open)noteParts.push((a.icon||"📌")+" "+a.name+" • Out "+fmtTime(x.open.outAt));
+          if(x.done.length)noteParts.push("✅ "+a.name+" done")});
+        var note=noteParts.join(" • ");
+        return '<tr><td><b>'+esc(staffDisplayName(r.staff))+'</b></td><td>'+esc(r.section)+'</td><td>'+
           '<span class="spec-label spec-'+r.status.key+'">'+esc(r.status.label)+'</span>'+(note?" "+esc(note):"")+'</td></tr>';
       }).join("")+"</table></div>"
       :'<p class="empty">No one in this status today.</p>';
@@ -8292,7 +8328,7 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
     rows.sort(function(a,b){
       return a.canon.order-b.canon.order||
         String(a.section).localeCompare(String(b.section))||
-        String(a.staff.name).localeCompare(String(b.staff.name));
+        staffDisplayName(a.staff).localeCompare(staffDisplayName(b.staff));
     });
 
     /* Section counts: the four named sections always show (even at 0),
@@ -8337,15 +8373,25 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       .map(function(c){return '<button type="button" onclick="homeStatusWho(\''+c[1]+'\',-1)">'+c[0]+': <b>'+(c[1]==="duty"?c[2]+"/"+rows.length:c[2])+'</b></button>'}).join("");
 
     function chipNote(r){
-      var notes=[];
+      /* Clear pattern: Out now pill = icon + activity name + Out time
+         (activity colour); Done pill = green, tick + activity name +
+         done + total. Randum undenkil randum separate pill aayi
+         kanikkum — tick mathram kandu confusion varilla. */
+      var pills=[];
+      if(r.status.key!=="duty")
+        pills.push('<span class="act-pill status">'+esc(r.status.label)+"</span>");
       lastActs.forEach(function(a){
         var x=r.acts[a.id];if(!x)return;
-        if(x.open)notes.push((a.icon||"📌")+" "+fmtTime(x.open.outAt)+(x.over?" 🔴":""));
-        else if(x.done.length)notes.push("✅ "+esc(a.name));
+        if(x.open)pills.push('<span class="act-pill out act-'+esc(a.id)+'">'+
+          esc(a.icon||"📌")+" "+esc(a.name)+" • Out "+esc(fmtTime(x.open.outAt))+
+          (x.over?" • 🔴 Over":"")+"</span>");
       });
-      if(r.status.key!=="duty")notes.unshift(esc(r.status.label));
-      notes=notes.filter(function(n,i){return notes.indexOf(n)===i});
-      return notes.length?"<small>"+notes.join(" • ")+"</small>":"";
+      lastActs.forEach(function(a){
+        var x=r.acts[a.id];if(!x||!x.done.length)return;
+        pills.push('<span class="act-pill done">✅ '+esc(a.name)+" done"+
+          (x.total?" • "+esc(fmtDur(x.total)):"")+"</span>");
+      });
+      return pills.join("");
     }
     /* Today's Schedule = ONE dashboard, TWO segment tables mathram:
        🌅 Morning (M) table + 🌙 Evening (E) table. Additional
@@ -8371,7 +8417,9 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
       if(tip===r.status.label||tip==="Duty")tip="";
       var badge=sh?'<span class="shift-me-badge '+sh.toLowerCase()+'" data-shift="'+sh+'">'+sh+"</span>"
         :(pending?"<small>M/E?</small>":"");
-      return '<span class="home-chip '+cls+'"'+(tip?' title="'+esc(tip)+'"':"")+'><b>'+esc(r.staff.name)+"</b>"+badge+chipNote(r)+"</span>";
+      var showId=(typeof me!=="undefined"&&me&&!(typeof isStaff==="function"&&isStaff())&&r.staff.id);
+      return '<span class="home-chip '+cls+'"'+(tip?' title="'+esc(tip)+'"':"")+'><b>'+esc(staffDisplayName(r.staff))+"</b>"+
+        (showId?'<span class="staff-id-note">ID '+esc(r.staff.id)+"</span>":"")+badge+chipNote(r)+"</span>";
     }
     function segmentTable(seg){
       var inSeg=rows.filter(function(r){return segmentOf(r)===seg});
@@ -8418,6 +8466,11 @@ tr.home-secband td{padding:6px 8px;font-size:13px}
         "<h3 style=\"margin:14px 0 8px\">📅 Today's Schedule</h3>"+
         (rows.length?'<button type="button" class="me-share-btn" aria-label="Share Morning Evening JPEG PDF" onclick="morningEveningShareMenu()"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 15v6h14v-6"/></svg>Share</button>':"")+
       "</div>"+
+      (rows.length?'<div class="dash-legend"><span>Pattern:</span>'+
+        '<span class="act-pill out act-break">☕ Break • Out time</span>'+
+        '<span class="act-pill out act-prayer">🕌 Prayer • Out time</span>'+
+        '<span class="act-pill done">✅ Activity done</span>'+
+        '<span>= Out now / Complete clear aayi ariyam</span></div>':"")+
       '<div class="home-sched">'+schedHtml+"</div>"+
     "</div>";
     tickClock();
@@ -13029,7 +13082,7 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
         tds[1].querySelectorAll(".home-chip").forEach(function(ch){
           var b=ch.querySelector("b"),badge=ch.querySelector(".shift-me-badge");
           var notes=[];
-          ch.querySelectorAll("small").forEach(function(sm){
+          ch.querySelectorAll(".act-pill,small").forEach(function(sm){
             var t=clean(sm.textContent);if(t)notes.push(t)});
           var cs=null;try{cs=window.getComputedStyle(ch)}catch(e){}
           var bs=null;try{if(badge)bs=window.getComputedStyle(badge)}catch(e){}
@@ -13301,7 +13354,7 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
         '<div class="tblwrap"><table><tr><th>Name</th><th>Status</th>'+
         acts.map(function(a){return '<th>'+esc(a.name)+'</th>'}).join("")+'</tr>'+
         list.map(function(r){
-          return '<tr><td><b>'+esc(r.staff.name)+'</b></td><td>'+
+          return '<tr><td><b>'+esc(window.staffDisplayNameME?window.staffDisplayNameME(r.staff):r.staff.name)+'</b></td><td>'+
             esc(r.status.label)+(r.status.note?" — "+esc(r.status.note):"")+'</td>'+
             acts.map(function(a){
               var x=r.acts[a.id];
@@ -13326,7 +13379,7 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
       todayActions.map(function(x){
         var end=x.m.inAt?new Date(x.m.inAt):new Date();
         var dur=Math.max(0,(end-new Date(x.m.outAt))/60000);
-        return '<tr><td><b>'+esc(x.r.staff.name)+'</b></td><td>'+esc(x.r.section)+
+        return '<tr><td><b>'+esc(window.staffDisplayNameME?window.staffDisplayNameME(x.r.staff):x.r.staff.name)+'</b></td><td>'+esc(x.r.section)+
           '</td><td>'+esc(x.a.name)+'</td><td>'+esc(fmtTime(x.m.outAt))+'</td><td>'+
           (x.m.inAt?esc(fmtTime(x.m.inAt)):"Still out")+'</td><td>'+esc(fmtDur(dur))+
           '</td></tr>'}).join("")+'</table></div>'
@@ -13334,7 +13387,7 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     var overHtml=overRows.length?
       '<div class="tblwrap"><table><tr><th>Staff</th><th>Activity</th><th>Total</th><th>Limit</th><th>Extra</th></tr>'+
       overRows.map(function(x){
-        return '<tr><td><b>'+esc(x.r.staff.name)+'</b></td><td>'+esc(x.a.name)+
+        return '<tr><td><b>'+esc(window.staffDisplayNameME?window.staffDisplayNameME(x.r.staff):x.r.staff.name)+'</b></td><td>'+esc(x.a.name)+
           '</td><td>'+esc(fmtDur(x.x.total))+'</td><td>'+esc(fmtDur(x.x.allow))+
           '</td><td>🔴 +'+esc(fmtDur(x.x.extra))+'</td></tr>'}).join("")+
       '</table></div>'
