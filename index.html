@@ -4205,220 +4205,7 @@ function downloadExcel(){
   if(!requireReports())return;
   var d=reportData();
   var html="<html xmlns:x='urn:schemas-microsoft-com:office:excel'><head><meta charset='UTF-8'><style>"+REPORT_DOC_CSS+"</style></head><body>"+
-    reportBodyHtml(d,true)+"
-<style id="public-final-v2">
-/* PUBLIC_FINAL_V2 — Public: Home dashboard, Schedule (date select),
-   Performance Summary graph mukalil, Performance Data thazhe,
-   Cash / Install / Admin pazhayathu pole. Daily Activity mathram illa. */
-.pub-sched-date{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:10px 0}
-.pub-sched-date>div{flex:1 1 170px}
-.pub-perf-summary{border-top:4px solid #c9a227}
-</style>
-<script>
-/* PUBLIC_FINAL_V2 */
-(function(){
-  function isPub(){try{return !me}catch(e){return true}}
-
-  /* ---------- Schedule: date select cheythu check cheyyam ---------- */
-  var schedDate="";
-  window.publicSchedDateShow=function(){
-    var i=document.getElementById("pubSchedDate");
-    if(i&&i.value)schedDate=i.value;
-    renderSchedule();
-  };
-  window.publicSchedDateToday=function(){schedDate="";renderSchedule()};
-  var prevRenderSchedule=renderSchedule;
-  renderSchedule=function(){
-    if(!isPub()||!state){prevRenderSchedule();return}
-    var el=document.getElementById("view-schedule");if(!el)return;
-    var dk=schedDate||dutyTodayKey(),isToday=dk===dutyTodayKey();
-    var dateObj=new Date(dk+"T12:00:00");
-    if(isNaN(dateObj)){dk=dutyTodayKey();isToday=true;dateObj=new Date(dk+"T12:00:00")}
-    var col=((dateObj.getDay()+6)%7)+2,disp=null,grid=null;
-    try{disp=scheduleDisplayGridForDate(dateObj);grid=disp?disp.grid:null}catch(e){}
-    var dutyIds={};
-    try{dutyStaffList(dk).forEach(function(x){dutyIds[x.id]=true})}catch(e){}
-    var rows=activeStaff().map(function(st){
-      var cell="",status=null;
-      if(grid){var row=scheduleRowForStaff(grid,st);if(row)cell=String(row[col]==null?"":row[col])}
-      var mark=null;try{mark=dutyStatusMarkFor(st.id,dk)}catch(e){}
-      if(mark&&mark.status){
-        var label=dutyStatusLabel(mark.status);
-        status={key:label==="Duty"?"duty":label==="Week Off"?"off":label==="Pending Off"?"pending":
-          label==="Sick Leave"?"sick":label==="Absent"?"absent":"extra",label:label};
-      }else if(cell&&typeof schedStatus==="function"){
-        var sk=schedStatus(cell);
-        status={key:sk==="annual"||sk==="vacation"?"extra":sk,
-          label:sk==="duty"?"Duty":sk==="off"?"Week Off":sk==="pending"?"Pending Off":
-            sk==="vacation"?"Vacation":sk==="annual"?"Annual Leave":
-            /absent/i.test(cell)?"Absent":"Sick Leave"};
-      }else{
-        status=dutyIds[st.id]?{key:"duty",label:"Duty"}:{key:"off",label:"Week Off"};
-      }
-      var note="";
-      if(isToday){var om=openMovement(st.id);
-        note=om?esc(activityIcon(om.type))+" On "+esc(activityLabel(om.type))+" "+fmtTime(om.outAt):"";}
-      return{staff:st,section:sectionOf(st).name,cell:cell,status:status,note:note};
-    }).sort(function(a,b){
-      return String(a.section).localeCompare(String(b.section))||
-        String(a.staff.name).localeCompare(String(b.staff.name))});
-    var onDuty=rows.filter(function(r){return r.status.key==="duty"}).length;
-    var sections=[],bySection={};
-    rows.forEach(function(r){
-      if(!bySection[r.section]){bySection[r.section]=[];sections.push(r.section)}
-      bySection[r.section].push(r);
-    });
-    var tables=sections.map(function(sec){
-      var list=bySection[sec];
-      var duty=list.filter(function(r){return r.status.key==="duty"}).length;
-      return '<h3 class="pub-sec-head">'+esc(sec)+' — '+duty+"/"+list.length+' on duty</h3>'+
-        '<div class="tblwrap"><table class="home-compact pub-sched"><tr><th>Name</th><th>Schedule</th><th>Status</th><th>Break</th></tr>'+
-        list.map(function(r){
-          var sched=r.cell&&typeof schedDisplayLabel==="function"?schedDisplayLabel(r.cell):r.cell;
-          if(sched===r.status.label||sched==="Duty")sched="—";
-          return '<tr><td><b>'+esc(r.staff.name)+'</b></td>'+
-            '<td>'+esc(sched||"—")+'</td>'+
-            '<td><span class="spec-label spec-'+r.status.key+'">'+esc(r.status.label)+'</span></td>'+
-            '<td>'+(r.note||'<span class="meta">—</span>')+'</td></tr>';
-        }).join("")+'</table></div>';
-    }).join("");
-    el.innerHTML='<div class="card"><h2>📅 Schedule'+(isToday?" — Today":"")+'</h2>'+
-      '<div class="pub-sched-date"><div><label>Select date</label>'+
-      '<input id="pubSchedDate" type="date" value="'+esc(dk)+'" onchange="publicSchedDateShow()"></div>'+
-      '<button class="btn" onclick="publicSchedDateShow()">Show</button>'+
-      (isToday?"":'<button class="btn ghost" onclick="publicSchedDateToday()">Today</button>')+
-      '</div>'+
-      '<p class="note"><b>'+esc(SCHED_DAY_FULL[(dateObj.getDay()+6)%7])+' '+esc(schedFmtDate(dateObj))+'</b> • '+onDuty+"/"+rows.length+' on duty</p>'+
-      (disp&&disp.fallback?'<p class="note">Latest saved schedule pattern — this week not updated yet.</p>':"")+
-      (rows.length?tables:'<p class="note">No staff found for this branch.</p>')+
-      '</div>';
-  };
-  window.renderSchedule=renderSchedule;
-
-  /* ---------- Performance: Summary graph mukalil, Data thazhe ---------- */
-  var from="",to="";
-  function today(){return dutyTodayKey()}
-  function range(){if(!from)from=today();if(!to)to=today();return{from:from,to:to}}
-  window.publicPerfFinalShow=function(){
-    var f=document.getElementById("pubPerfFinalFrom"),
-        t=document.getElementById("pubPerfFinalTo");
-    from=f&&f.value?f.value:today();to=t&&t.value?t.value:today();
-    renderPerformance();
-  };
-  window.publicPerfFinalToday=function(){from=today();to=today();renderPerformance()};
-  function staffOk(st){return st&&st.active!==false&&
-    (typeof inCurrentBranch!=="function"||inCurrentBranch(st))}
-  function inRange(e,r){var d=String(e.date||"");return d>=r.from&&d<=r.to}
-  function stars10(n){var o="";for(var i=0;i<10;i++)o+=i<n?"★":"☆";return o}
-  function sectionName(st){try{return sectionOf(st).name}catch(e){return ""}}
-  function tbl(head,rows,empty){
-    if(!rows.length)return '<p class="note">'+empty+'</p>';
-    return '<div class="tblwrap"><table class="home-compact"><tr>'+head+'</tr>'+rows.join("")+'</table></div>';
-  }
-  function summaryHtml(r){
-    var pf=perfData(),map={};
-    (pf.loyalty||[]).forEach(function(e){
-      if(e.status==="rejected"||!inRange(e,r))return;
-      var st=staffById(e.staffId);if(!staffOk(st))return;
-      if(!map[st.id])map[st.id]={staff:st,downloads:0,points:0,entries:0};
-      map[st.id].downloads+=Number(e.count)||0; /* 2+10=12 total, oru row */
-      map[st.id].points+=perfLoyaltyPoints(e);map[st.id].entries++;
-    });
-    var rows=Object.keys(map).map(function(k){return map[k]})
-      .sort(function(a,b){return b.downloads-a.downloads||
-        String(a.staff.name).localeCompare(String(b.staff.name))});
-    var target=perfLoyaltyTarget();
-    var total=rows.reduce(function(a,x){return a+x.downloads},0);
-    var body=rows.map(function(x,i){
-      var pct=perfLoyaltyPct(x.downloads),sn=perfLoyaltyStars(x.downloads);
-      return '<tr><td><b>#'+(i+1)+'</b></td>'+
-        '<td><b>'+esc(x.staff.name)+'</b><br><span class="meta">'+esc(sectionName(x.staff))+'</span></td>'+
-        '<td><span class="spec-stars">'+stars10(sn)+'</span> '+sn+'/10<br>'+
-        '<span class="meta"><b>'+x.downloads+'</b> / '+target+' downloads • '+Math.round(pct)+'% • '+x.points+' pts'+
-        (x.entries>1?' • '+x.entries+' entries total':'')+'</span></td>'+
-        '<td><div class="spec-bar"><i style="width:'+Math.round(pct)+'%"></i></div></td></tr>';
-    });
-    if(rows.length)body.push('<tr><td colspan="4" class="meta">Total: <b>'+total+
-      '</b> downloads • Loyalty Account target: <b>'+target+'</b></td></tr>');
-    return '<div class="card pub-perf-summary"><h2>📊 Performance Summary</h2>'+
-      '<p class="note">📱 Loyalty graph — total downloads per staff in the selected dates.</p>'+
-      tbl('<th>Rank</th><th>Name</th><th>Rating</th><th>Graph</th>',body,
-        'No Loyalty update in the selected dates.')+'</div>';
-  }
-  function dataHtml(r){
-    var pf=perfData(),map={};
-    function add(st,feature,detail,sortVal){
-      var k=st.id+"|"+feature;
-      if(!map[k])map[k]={staff:st,feature:feature,detail:detail,entries:0,sortVal:sortVal||0};
-      map[k].entries++;map[k].detail=detail;map[k].sortVal=sortVal||0;
-    }
-    var loy={},beh={};
-    (pf.loyalty||[]).forEach(function(e){
-      if(e.status==="rejected"||!inRange(e,r))return;
-      var st=staffById(e.staffId);if(!staffOk(st))return;
-      if(!loy[st.id])loy[st.id]={staff:st,downloads:0,entries:0};
-      loy[st.id].downloads+=Number(e.count)||0;loy[st.id].entries++;
-    });
-    Object.keys(loy).forEach(function(id){var x=loy[id];
-      add(x.staff,"📱 Loyalty",x.downloads+" download(s) total",x.downloads);
-      map[id+"|📱 Loyalty"].entries=x.entries;});
-    (pf.behaviour||[]).forEach(function(e){
-      if(e.status==="rejected"||!inRange(e,r))return;
-      var st=staffById(e.staffId);if(!staffOk(st))return;
-      if(!beh[st.id])beh[st.id]={staff:st,points:0,entries:0};
-      beh[st.id].points+=perfBehaviourPoints(e);beh[st.id].entries++;
-    });
-    Object.keys(beh).forEach(function(id){var x=beh[id];
-      add(x.staff,"⭐ Behaviour",(x.points>0?"+":"")+x.points+" pts total",x.points);
-      map[id+"|⭐ Behaviour"].entries=x.entries;});
-    var ids={};
-    try{activeStaff().forEach(function(st){if(staffOk(st))ids[st.id]=true})}catch(e){}
-    perfBoards().forEach(function(b){
-      Object.keys(ids).forEach(function(id){
-        var st=staffById(id),stats=null;
-        try{stats=perfBoardStats(b,id,r,ids)}catch(e){}
-        if(st&&stats&&stats.entries){
-          var label=(b.icon||"🏆")+" "+b.name;
-          var val="";try{val=perfBoardValueHtml(b,stats)}catch(e){val=String(stats.sortValue||0)}
-          add(st,label,val,stats.sortValue);map[id+"|"+label].entries=stats.entries;
-        }
-      });
-    });
-    var rows=Object.keys(map).map(function(k){return map[k]})
-      .sort(function(a,b){return String(a.feature).localeCompare(String(b.feature))||
-        b.sortVal-a.sortVal||String(a.staff.name).localeCompare(String(b.staff.name))});
-    return '<div class="card"><h2>🏆 Performance Data'+(rows.length?" ("+rows.length+")":"")+'</h2>'+
-      tbl('<th>Name</th><th>Section</th><th>Feature</th><th>Total</th>',
-        rows.map(function(x){
-          return '<tr><td><b>'+esc(x.staff.name)+'</b></td><td>'+esc(sectionName(x.staff))+'</td>'+
-            '<td><span class="spec-label spec-duty">'+esc(x.feature)+'</span></td>'+
-            '<td>'+x.detail+(x.entries>1?'<br><span class="meta">'+x.entries+' entries total</span>':"")+'</td></tr>';
-        }),'No performance data in the selected dates.')+'</div>';
-  }
-  var prevRenderPerformance=renderPerformance;
-  renderPerformance=function(){
-    if(!isPub()||!state){prevRenderPerformance();return}
-    var el=document.getElementById("view-performance");if(!el)return;
-    var r=range(),isToday=r.from===today()&&r.to===today(),valid=r.from<=r.to;
-    el.innerHTML='<div class="card"><h2>🏆 Performance</h2>'+
-      '<p class="note">'+(isToday
-        ?'<b>Today\'s performance update</b> — '+esc(fmtDutyDateKey(r.from))+
-         '. Previous day / week / month venamenkil date select cheyyu.'
-        :'<b>'+esc(fmtDutyDateKey(r.from))+' – '+esc(fmtDutyDateKey(r.to))+'</b> performance update.')+'</p>'+
-      '<div class="pub-perf-date">'+
-      '<div><label>From date</label><input id="pubPerfFinalFrom" type="date" value="'+esc(r.from)+'"></div>'+
-      '<div><label>To date</label><input id="pubPerfFinalTo" type="date" value="'+esc(r.to)+'"></div>'+
-      '<button class="btn" onclick="publicPerfFinalShow()">Show</button>'+
-      (isToday?"":'<button class="btn ghost" onclick="publicPerfFinalToday()">Today</button>')+
-      '</div></div>'+
-      (valid?summaryHtml(r)+dataHtml(r)
-        :'<div class="card"><p class="note">Select a valid From date and To date.</p></div>');
-  };
-  window.renderPerformance=renderPerformance;
-})();
-</script>
-
-</body></html>";
+    reportBodyHtml(d,true)+"</body></html>";
   downloadBlob("﻿"+html,"application/vnd.ms-excel",reportFileBase()+".xls");
 }
 function downloadWord(){
@@ -7801,9 +7588,16 @@ function installApp(){
     var tab=(typeof currentTimeTab!=="undefined"&&currentTimeTab)||"dashboard";
     var key=sec==="time"?tab:sec;
     var t=document.getElementById("v2title");if(t)t.textContent=titles[key]||titles[sec]||"Staff Hub";
+    /* SIDE_MENU_SINGLE: oru highlight mathram. Time section-il
+       Reports/Admin tab aanenkil aa button mathram on, Time alla
+       (randum on aayirunnu — overlap/flicker). */
+    var wantNav=sec==="time"
+      ?(tab==="reports"?"reports":tab==="admin"?"admin":"time"):sec;
     document.querySelectorAll("[data-v2nav]").forEach(function(b){
       var n=b.getAttribute("data-v2nav");
-      b.classList.toggle("on",n===sec||n===key||(n==="more"&&["cash","reports","admin","manual"].indexOf(key)>=0));
+      var inBottom=!!(b.closest&&b.closest(".v2bottom"));
+      b.classList.toggle("on",n===wantNav||
+        (inBottom&&n==="more"&&["cash","reports","admin","manual"].indexOf(wantNav)>=0));
     });
     document.querySelectorAll("[data-v2tool]").forEach(function(b){b.classList.toggle("on",b.getAttribute("data-v2tool")===tab)});
     var p=document.getElementById("v2profile");
@@ -13666,10 +13460,11 @@ body:not(.csmode2) #csSideLive,body:not(.csmode2) #csSideReports{display:none!im
     });
     /* CS bottom bar: Timeline / Reports highlight onnu mathram. */
     if(isCS()){
-      var onReports=tab==="reports";
+      var csWant=sec==="home"?"home":
+        (sec==="time"&&tab==="reports")?"performance":"time";
       document.querySelectorAll(".v2bottom [data-v2nav]").forEach(function(b){
         var n=b.getAttribute("data-v2nav");
-        b.classList.toggle("on",onReports?n==="performance":n==="time");
+        b.classList.toggle("on",n===csWant);
       });
     }
   }
@@ -14760,6 +14555,565 @@ body.pub-no-daily .v2bottom [data-v2nav="more"]{order:4}
   }
   window.syncPublicNoDaily=sync;
   sync();setInterval(sync,400);
+})();
+</script>
+
+<style id="public-final-v2">
+/* PUBLIC_FINAL_V2 — Public: Home dashboard, Schedule (date select),
+   Performance Summary graph mukalil, Performance Data thazhe,
+   Cash / Install / Admin pazhayathu pole. Daily Activity mathram illa. */
+.pub-sched-date{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:10px 0}
+.pub-sched-date>div{flex:1 1 170px}
+.pub-perf-summary{border-top:4px solid #c9a227}
+</style>
+<script>
+/* PUBLIC_FINAL_V2 */
+(function(){
+  function isPub(){try{return !me}catch(e){return true}}
+
+  /* ---------- Schedule: date select cheythu check cheyyam ---------- */
+  var schedDate="";
+  window.publicSchedDateShow=function(){
+    var i=document.getElementById("pubSchedDate");
+    if(i&&i.value)schedDate=i.value;
+    renderSchedule();
+  };
+  window.publicSchedDateToday=function(){schedDate="";renderSchedule()};
+  var prevRenderSchedule=renderSchedule;
+  renderSchedule=function(){
+    if(!isPub()||!state){prevRenderSchedule();return}
+    var el=document.getElementById("view-schedule");if(!el)return;
+    var dk=schedDate||dutyTodayKey(),isToday=dk===dutyTodayKey();
+    var dateObj=new Date(dk+"T12:00:00");
+    if(isNaN(dateObj)){dk=dutyTodayKey();isToday=true;dateObj=new Date(dk+"T12:00:00")}
+    var col=((dateObj.getDay()+6)%7)+2,disp=null,grid=null;
+    try{disp=scheduleDisplayGridForDate(dateObj);grid=disp?disp.grid:null}catch(e){}
+    var dutyIds={};
+    try{dutyStaffList(dk).forEach(function(x){dutyIds[x.id]=true})}catch(e){}
+    var rows=activeStaff().map(function(st){
+      var cell="",status=null;
+      if(grid){var row=scheduleRowForStaff(grid,st);if(row)cell=String(row[col]==null?"":row[col])}
+      var mark=null;try{mark=dutyStatusMarkFor(st.id,dk)}catch(e){}
+      if(mark&&mark.status){
+        var label=dutyStatusLabel(mark.status);
+        status={key:label==="Duty"?"duty":label==="Week Off"?"off":label==="Pending Off"?"pending":
+          label==="Sick Leave"?"sick":label==="Absent"?"absent":"extra",label:label};
+      }else if(cell&&typeof schedStatus==="function"){
+        var sk=schedStatus(cell);
+        status={key:sk==="annual"||sk==="vacation"?"extra":sk,
+          label:sk==="duty"?"Duty":sk==="off"?"Week Off":sk==="pending"?"Pending Off":
+            sk==="vacation"?"Vacation":sk==="annual"?"Annual Leave":
+            /absent/i.test(cell)?"Absent":"Sick Leave"};
+      }else{
+        status=dutyIds[st.id]?{key:"duty",label:"Duty"}:{key:"off",label:"Week Off"};
+      }
+      var note="";
+      if(isToday){var om=openMovement(st.id);
+        note=om?esc(activityIcon(om.type))+" On "+esc(activityLabel(om.type))+" "+fmtTime(om.outAt):"";}
+      return{staff:st,section:sectionOf(st).name,cell:cell,status:status,note:note};
+    }).sort(function(a,b){
+      return String(a.section).localeCompare(String(b.section))||
+        String(a.staff.name).localeCompare(String(b.staff.name))});
+    var onDuty=rows.filter(function(r){return r.status.key==="duty"}).length;
+    var sections=[],bySection={};
+    rows.forEach(function(r){
+      if(!bySection[r.section]){bySection[r.section]=[];sections.push(r.section)}
+      bySection[r.section].push(r);
+    });
+    var tables=sections.map(function(sec){
+      var list=bySection[sec];
+      var duty=list.filter(function(r){return r.status.key==="duty"}).length;
+      return '<h3 class="pub-sec-head">'+esc(sec)+' — '+duty+"/"+list.length+' on duty</h3>'+
+        '<div class="tblwrap"><table class="home-compact pub-sched"><tr><th>Name</th><th>Schedule</th><th>Status</th><th>Break</th></tr>'+
+        list.map(function(r){
+          var sched=r.cell&&typeof schedDisplayLabel==="function"?schedDisplayLabel(r.cell):r.cell;
+          if(sched===r.status.label||sched==="Duty")sched="—";
+          return '<tr><td><b>'+esc(r.staff.name)+'</b></td>'+
+            '<td>'+esc(sched||"—")+'</td>'+
+            '<td><span class="spec-label spec-'+r.status.key+'">'+esc(r.status.label)+'</span></td>'+
+            '<td>'+(r.note||'<span class="meta">—</span>')+'</td></tr>';
+        }).join("")+'</table></div>';
+    }).join("");
+    el.innerHTML='<div class="card"><h2>📅 Schedule'+(isToday?" — Today":"")+'</h2>'+
+      '<div class="pub-sched-date"><div><label>Select date</label>'+
+      '<input id="pubSchedDate" type="date" value="'+esc(dk)+'" onchange="publicSchedDateShow()"></div>'+
+      '<button class="btn" onclick="publicSchedDateShow()">Show</button>'+
+      (isToday?"":'<button class="btn ghost" onclick="publicSchedDateToday()">Today</button>')+
+      '</div>'+
+      '<p class="note"><b>'+esc(SCHED_DAY_FULL[(dateObj.getDay()+6)%7])+' '+esc(schedFmtDate(dateObj))+'</b> • '+onDuty+"/"+rows.length+' on duty</p>'+
+      (disp&&disp.fallback?'<p class="note">Latest saved schedule pattern — this week not updated yet.</p>':"")+
+      (rows.length?tables:'<p class="note">No staff found for this branch.</p>')+
+      '</div>';
+  };
+  window.renderSchedule=renderSchedule;
+
+  /* ---------- Performance: Summary graph mukalil, Data thazhe ---------- */
+  var from="",to="";
+  function today(){return dutyTodayKey()}
+  function range(){if(!from)from=today();if(!to)to=today();return{from:from,to:to}}
+  window.publicPerfFinalShow=function(){
+    var f=document.getElementById("pubPerfFinalFrom"),
+        t=document.getElementById("pubPerfFinalTo");
+    from=f&&f.value?f.value:today();to=t&&t.value?t.value:today();
+    renderPerformance();
+  };
+  window.publicPerfFinalToday=function(){from=today();to=today();renderPerformance()};
+  function staffOk(st){return st&&st.active!==false&&
+    (typeof inCurrentBranch!=="function"||inCurrentBranch(st))}
+  function inRange(e,r){var d=String(e.date||"");return d>=r.from&&d<=r.to}
+  function stars10(n){var o="";for(var i=0;i<10;i++)o+=i<n?"★":"☆";return o}
+  function sectionName(st){try{return sectionOf(st).name}catch(e){return ""}}
+  function tbl(head,rows,empty){
+    if(!rows.length)return '<p class="note">'+empty+'</p>';
+    return '<div class="tblwrap"><table class="home-compact"><tr>'+head+'</tr>'+rows.join("")+'</table></div>';
+  }
+  function summaryHtml(r){
+    var pf=perfData(),map={};
+    (pf.loyalty||[]).forEach(function(e){
+      if(e.status==="rejected"||!inRange(e,r))return;
+      var st=staffById(e.staffId);if(!staffOk(st))return;
+      if(!map[st.id])map[st.id]={staff:st,downloads:0,points:0,entries:0};
+      map[st.id].downloads+=Number(e.count)||0; /* 2+10=12 total, oru row */
+      map[st.id].points+=perfLoyaltyPoints(e);map[st.id].entries++;
+    });
+    var rows=Object.keys(map).map(function(k){return map[k]})
+      .sort(function(a,b){return b.downloads-a.downloads||
+        String(a.staff.name).localeCompare(String(b.staff.name))});
+    var target=perfLoyaltyTarget();
+    var total=rows.reduce(function(a,x){return a+x.downloads},0);
+    var body=rows.map(function(x,i){
+      var pct=perfLoyaltyPct(x.downloads),sn=perfLoyaltyStars(x.downloads);
+      return '<tr><td><b>#'+(i+1)+'</b></td>'+
+        '<td><b>'+esc(x.staff.name)+'</b><br><span class="meta">'+esc(sectionName(x.staff))+'</span></td>'+
+        '<td><span class="spec-stars">'+stars10(sn)+'</span> '+sn+'/10<br>'+
+        '<span class="meta"><b>'+x.downloads+'</b> / '+target+' downloads • '+Math.round(pct)+'% • '+x.points+' pts'+
+        (x.entries>1?' • '+x.entries+' entries total':'')+'</span></td>'+
+        '<td><div class="spec-bar"><i style="width:'+Math.round(pct)+'%"></i></div></td></tr>';
+    });
+    if(rows.length)body.push('<tr><td colspan="4" class="meta">Total: <b>'+total+
+      '</b> downloads • Loyalty Account target: <b>'+target+'</b></td></tr>');
+    return '<div class="card pub-perf-summary"><h2>📊 Performance Summary</h2>'+
+      '<p class="note">📱 Loyalty graph — total downloads per staff in the selected dates.</p>'+
+      tbl('<th>Rank</th><th>Name</th><th>Rating</th><th>Graph</th>',body,
+        'No Loyalty update in the selected dates.')+'</div>';
+  }
+  function dataHtml(r){
+    var pf=perfData(),map={};
+    function add(st,feature,detail,sortVal){
+      var k=st.id+"|"+feature;
+      if(!map[k])map[k]={staff:st,feature:feature,detail:detail,entries:0,sortVal:sortVal||0};
+      map[k].entries++;map[k].detail=detail;map[k].sortVal=sortVal||0;
+    }
+    var loy={},beh={};
+    (pf.loyalty||[]).forEach(function(e){
+      if(e.status==="rejected"||!inRange(e,r))return;
+      var st=staffById(e.staffId);if(!staffOk(st))return;
+      if(!loy[st.id])loy[st.id]={staff:st,downloads:0,entries:0};
+      loy[st.id].downloads+=Number(e.count)||0;loy[st.id].entries++;
+    });
+    Object.keys(loy).forEach(function(id){var x=loy[id];
+      add(x.staff,"📱 Loyalty",x.downloads+" download(s) total",x.downloads);
+      map[id+"|📱 Loyalty"].entries=x.entries;});
+    (pf.behaviour||[]).forEach(function(e){
+      if(e.status==="rejected"||!inRange(e,r))return;
+      var st=staffById(e.staffId);if(!staffOk(st))return;
+      if(!beh[st.id])beh[st.id]={staff:st,points:0,entries:0};
+      beh[st.id].points+=perfBehaviourPoints(e);beh[st.id].entries++;
+    });
+    Object.keys(beh).forEach(function(id){var x=beh[id];
+      add(x.staff,"⭐ Behaviour",(x.points>0?"+":"")+x.points+" pts total",x.points);
+      map[id+"|⭐ Behaviour"].entries=x.entries;});
+    var ids={};
+    try{activeStaff().forEach(function(st){if(staffOk(st))ids[st.id]=true})}catch(e){}
+    perfBoards().forEach(function(b){
+      Object.keys(ids).forEach(function(id){
+        var st=staffById(id),stats=null;
+        try{stats=perfBoardStats(b,id,r,ids)}catch(e){}
+        if(st&&stats&&stats.entries){
+          var label=(b.icon||"🏆")+" "+b.name;
+          var val="";try{val=perfBoardValueHtml(b,stats)}catch(e){val=String(stats.sortValue||0)}
+          add(st,label,val,stats.sortValue);map[id+"|"+label].entries=stats.entries;
+        }
+      });
+    });
+    var rows=Object.keys(map).map(function(k){return map[k]})
+      .sort(function(a,b){return String(a.feature).localeCompare(String(b.feature))||
+        b.sortVal-a.sortVal||String(a.staff.name).localeCompare(String(b.staff.name))});
+    return '<div class="card"><h2>🏆 Performance Data'+(rows.length?" ("+rows.length+")":"")+'</h2>'+
+      tbl('<th>Name</th><th>Section</th><th>Feature</th><th>Total</th>',
+        rows.map(function(x){
+          return '<tr><td><b>'+esc(x.staff.name)+'</b></td><td>'+esc(sectionName(x.staff))+'</td>'+
+            '<td><span class="spec-label spec-duty">'+esc(x.feature)+'</span></td>'+
+            '<td>'+x.detail+(x.entries>1?'<br><span class="meta">'+x.entries+' entries total</span>':"")+'</td></tr>';
+        }),'No performance data in the selected dates.')+'</div>';
+  }
+  var prevRenderPerformance=renderPerformance;
+  renderPerformance=function(){
+    if(!isPub()||!state){prevRenderPerformance();return}
+    var el=document.getElementById("view-performance");if(!el)return;
+    var r=range(),isToday=r.from===today()&&r.to===today(),valid=r.from<=r.to;
+    el.innerHTML='<div class="card"><h2>🏆 Performance</h2>'+
+      '<p class="note">'+(isToday
+        ?'<b>Today\'s performance update</b> — '+esc(fmtDutyDateKey(r.from))+
+         '. Previous day / week / month venamenkil date select cheyyu.'
+        :'<b>'+esc(fmtDutyDateKey(r.from))+' – '+esc(fmtDutyDateKey(r.to))+'</b> performance update.')+'</p>'+
+      '<div class="pub-perf-date">'+
+      '<div><label>From date</label><input id="pubPerfFinalFrom" type="date" value="'+esc(r.from)+'"></div>'+
+      '<div><label>To date</label><input id="pubPerfFinalTo" type="date" value="'+esc(r.to)+'"></div>'+
+      '<button class="btn" onclick="publicPerfFinalShow()">Show</button>'+
+      (isToday?"":'<button class="btn ghost" onclick="publicPerfFinalToday()">Today</button>')+
+      '</div></div>'+
+      (valid?summaryHtml(r)+dataHtml(r)
+        :'<div class="card"><p class="note">Select a valid From date and To date.</p></div>');
+  };
+  window.renderPerformance=renderPerformance;
+})();
+</script>
+
+<style id="reports-clear-v9">
+/* REPORTS_CLEAR_V9 — Reports area perfection: one clear flow,
+   no confusion. 1 Select report -> 2 View -> 3 Share/Download.
+   Additive presentation layer only; every report, graph, table,
+   extract and role rule underneath is unchanged. */
+#view-reports .rep-steps{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px}
+#view-reports .rep-steps span{background:#eef4fb;color:#123a7a;border:1px solid #d6e2f0;
+  border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:650}
+#view-reports .rep-steps b{color:#b54708}
+#view-reports .grid2 label{font-size:12px;font-weight:700;letter-spacing:.04em;
+  text-transform:uppercase;color:#475467}
+#view-reports .rep-quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#view-reports .rep-quick button{border:1px solid #cfd8e3;background:#fff;color:#123a7a;
+  border-radius:999px;padding:5px 12px;font-size:13px;font-weight:600;cursor:pointer;min-height:34px}
+#view-reports .rep-quick button.on{background:#123a7a;color:#fff;border-color:#123a7a}
+#view-reports .rep-selected{background:#123a7a;color:#fff;border-radius:8px;
+  padding:10px 14px;margin:14px 0 10px;font-size:14px;line-height:1.5}
+#view-reports .rep-selected b{color:#f2b705}
+#view-reports #reportActions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#view-reports .rep-group-label{flex:1 0 100%;font-size:11.5px;font-weight:750;
+  letter-spacing:.07em;text-transform:uppercase;color:#667085;margin-top:8px}
+#view-reports .rep-group-label:first-child{margin-top:0}
+#view-reports #reportEachPanel{margin-top:16px;border:1px solid #d9e1ea;border-radius:8px;padding:12px 14px}
+#view-reports #reportEachPanel h3{cursor:pointer;margin:0;display:flex;justify-content:space-between;gap:10px;align-items:center}
+#view-reports #reportEachPanel .rep-toggle{font-size:12.5px;font-weight:700;color:#123a7a;
+  background:#eef4fb;border-radius:999px;padding:3px 10px;white-space:nowrap}
+#view-reports #reportEachPanel.rep-collapsed .rep-each-grid,
+#view-reports #reportEachPanel.rep-collapsed p.note{display:none!important}
+#view-reports #reportChart{margin-top:14px}
+#view-reports #reportTimeTables h3,#view-reports #reportCashTables h3,
+#view-reports #reportScheduleTables h3,#view-reports #reportPerfTables h3{margin:20px 0 8px}
+@media(max-width:560px){
+  #view-reports #reportActions .btn{flex:1 1 30%;min-height:42px}
+  #view-reports #waManager{flex:1 1 100%;width:auto!important}
+  #view-reports .rep-selected{font-size:13.5px}
+}
+@media print{#view-reports .rep-steps,#view-reports .rep-selected,
+  #view-reports .rep-quick,#view-reports #reportEachPanel{display:none!important}}
+</style>
+<script>
+/* REPORTS_CLEAR_V9
+   Confusion removed:
+   - Long instruction paragraph + duplicate range/branch notes gone;
+     one "Selected:" bar says exactly what is shown / will extract.
+   - Filters numbered 1 Report, 2 Date, 3 Section, 4 Staff, with
+     Today / Yesterday / This Week / This Month quick chips.
+   - Buttons grouped: Share/Print first, then Download files, then
+     WhatsApp text — no mixed row of look-alike buttons.
+   - "Share each report separately" collapsed until tapped.
+   - Empty graph cards / empty entry tables hidden when real data
+     cards exist (All category no longer stacks blank boxes).
+   Roles unchanged: CS = view + one Share; extract = Supervisor/
+   Manager + Admin; Public/Staff locked as before. */
+(function(){
+  function el(id){return document.getElementById(id)}
+  function setText(n,t){if(n&&n.textContent!==t)n.textContent=t}
+  function isCS(){try{return typeof isCustomerService==="function"&&isCustomerService()}catch(e){return false}}
+  function canExtract(){
+    try{if(typeof canExtractReport==="function")return canExtractReport()}catch(e){}
+    try{return isMain()||isSupervisor()}catch(e){return false}
+  }
+  function selText(id){
+    var s=el(id);if(!s||s.selectedIndex<0)return "";
+    return String(s.options[s.selectedIndex].textContent||"")
+      .replace(/^[^A-Za-z0-9]+/,"").trim();
+  }
+  function fmtKey(k){
+    try{return fmtDutyDateKey(k)}catch(e){return k||""}
+  }
+  window.repQuickDate=function(kind){
+    var today;try{today=dutyTodayKey()}catch(e){today=new Date().toISOString().slice(0,10)}
+    var d=new Date(today+"T12:00:00"),from=new Date(d),to=new Date(d);
+    if(kind==="yesterday"){from.setDate(from.getDate()-1);to=new Date(from)}
+    else if(kind==="week"){from.setDate(from.getDate()-((from.getDay()+6)%7));
+      to=new Date(from);to.setDate(to.getDate()+6)}
+    else if(kind==="month"){from=new Date(d.getFullYear(),d.getMonth(),1);
+      to=new Date(d.getFullYear(),d.getMonth()+1,0)}
+    function key(x){return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+
+      "-"+String(x.getDate()).padStart(2,"0")}
+    var per=el("rPeriod");if(per)per.value="custom";
+    if(el("rFrom"))el("rFrom").value=key(from);
+    if(el("rTo"))el("rTo").value=key(to);
+    if(typeof renderReport==="function")renderReport();
+  };
+  window.repToggleEach=function(){
+    var p=el("reportEachPanel");if(!p)return;
+    var open=p.classList.contains("rep-collapsed");
+    p.classList.toggle("rep-collapsed",!open);
+    p.dataset.repOpen=open?"1":"";
+    sync();
+  };
+  function labelFor(inputId,text){
+    var n=el(inputId);if(!n)return;
+    var box=n.parentElement;
+    var lab=box?box.querySelector("label"):null;
+    if(lab)setText(lab,text);
+  }
+  function groupLabel(ra,id,text,order,show){
+    var g=el(id);
+    if(!g){g=document.createElement("div");g.id=id;g.className="rep-group-label";
+      g.textContent=text;ra.appendChild(g)}
+    if(g.style.order!==String(order))g.style.order=order;
+    var want=show?"":"none";
+    if(g.style.display!==want)g.style.display=want;
+  }
+  function place(btn,order,text){
+    if(!btn)return;
+    if(btn.style.order!==String(order))btn.style.order=order;
+    if(text)setText(btn,text);
+  }
+  function sync(){
+    var view=el("view-reports");if(!view)return;
+    var card=view.querySelector(".card");if(!card)return;
+    var h2=card.querySelector("h2");
+    if(h2&&!/Reports/.test(h2.textContent))setText(h2,"Reports");
+    if(h2&&!el("repSteps")){
+      var steps=document.createElement("div");steps.id="repSteps";steps.className="rep-steps";
+      steps.innerHTML="<span><b>1</b> Select report</span><span><b>2</b> View below</span>"+
+        "<span><b>3</b> Share / Download</span>";
+      h2.insertAdjacentElement("afterend",steps);
+    }
+    labelFor("rType","1 — Report");
+    labelFor("rFrom","2 — Date (From – To)");
+    labelFor("rSection","3 — Section");
+    labelFor("rStaffSearch","4 — Staff (optional)");
+    var search=el("rStaffSearch");
+    if(search&&search.placeholder!=="Type Staff ID or name — or leave All staff")
+      search.placeholder="Type Staff ID or name — or leave All staff";
+    /* Quick date chips under From–To */
+    var from=el("rFrom"),to=el("rTo");
+    if(from&&from.parentElement&&from.parentElement.parentElement&&!el("repQuick")){
+      var q=document.createElement("div");q.id="repQuick";q.className="rep-quick";
+      q.innerHTML=[["today","Today"],["yesterday","Yesterday"],
+        ["week","This Week"],["month","This Month"]].map(function(x){
+        return '<button type="button" data-rep-quick="'+x[0]+
+          '" onclick="repQuickDate(\''+x[0]+'\')">'+x[1]+"</button>"}).join("");
+      from.parentElement.parentElement.appendChild(q);
+    }
+    /* Duplicate / long notes out; Selected bar replaces them */
+    view.querySelectorAll("p.note").forEach(function(p){
+      var t=p.textContent||"";
+      if(/Select From date|Choose Daily|only that category is shown/.test(t))
+        p.style.display="none";
+    });
+    var rangeNote=el("rRangeNote");if(rangeNote)rangeNote.style.display="none";
+    var roster=el("reportRosterNote");
+    if(roster&&!/Duty roster/.test(roster.textContent))roster.style.display="none";
+    else if(roster)roster.style.display="";
+    var ra=el("reportActions");
+    var summary=el("repSelected");
+    if(ra&&!summary){
+      summary=document.createElement("div");summary.id="repSelected";
+      summary.className="rep-selected";
+      ra.insertAdjacentElement("beforebegin",summary);
+    }
+    if(summary){
+      var cat=selText("rType")||"All";
+      var dates=from&&from.value?fmtKey(from.value):"";
+      if(to&&to.value&&to.value!==(from&&from.value))dates+=" – "+fmtKey(to.value);
+      var sec=selText("rSection")||"All sections";
+      var staffSel=el("rStaff");
+      var staff=(staffSel&&staffSel.value)?selText("rStaff"):"All staff";
+      var escH=function(x){return String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;")};
+      var html="<b>Selected:</b> "+escH(cat)+(dates?" • "+escH(dates):"")+" • "+escH(sec)+" • "+escH(staff)+
+        "<br>Below graph + tables, and every Share / Download, use only this selection.";
+      if(summary.innerHTML!==html)summary.innerHTML=html;
+      var locked=false;
+      try{locked=typeof canReports==="function"&&!canReports()}catch(e){}
+      summary.style.display=locked?"none":"";
+    }
+    /* Quick chip active state */
+    if(from&&to){
+      document.querySelectorAll("[data-rep-quick]").forEach(function(b){
+        var kind=b.getAttribute("data-rep-quick"),on=false;
+        var today;try{today=dutyTodayKey()}catch(e){today=""}
+        var d=new Date(today+"T12:00:00");
+        function key(x){return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+
+          "-"+String(x.getDate()).padStart(2,"0")}
+        if(kind==="today")on=from.value===today&&to.value===today;
+        else if(kind==="yesterday"){var y=new Date(d);y.setDate(y.getDate()-1);
+          on=from.value===key(y)&&to.value===key(y)}
+        else if(kind==="week"){var f=new Date(d);f.setDate(f.getDate()-((f.getDay()+6)%7));
+          var t2=new Date(f);t2.setDate(t2.getDate()+6);
+          on=from.value===key(f)&&to.value===key(t2)}
+        else if(kind==="month"){
+          on=from.value===key(new Date(d.getFullYear(),d.getMonth(),1))&&
+             to.value===key(new Date(d.getFullYear(),d.getMonth()+1,0))}
+        b.classList.toggle("on",!!on);
+      });
+    }
+    /* Grouped actions, clear names, one order every time */
+    if(ra){
+      var showGroups=canExtract()&&!isCS();
+      groupLabel(ra,"repGrpShare","Share / Print — selected report",1,showGroups);
+      groupLabel(ra,"repGrpDownload","Download file — selected report",10,showGroups);
+      groupLabel(ra,"repGrpWa","WhatsApp — text summary only",20,showGroups);
+      var byOnclick={};
+      ra.querySelectorAll("button").forEach(function(b){
+        byOnclick[b.getAttribute("onclick")||""]=b;
+      });
+      place(el("reportSharePdfBtn"),2,"📤 Share PDF");
+      place(el("reportShareJpgBtn"),3,"📤 Share JPG");
+      place(el("csReportShareBtn"),2,"📤 Share");
+      place(el("reportPrintBtn")||byOnclick["printReport()"],4,"🖨 Print");
+      place(byOnclick["shareReportChart()"],5,"📤 Share chart JPG");
+      place(byOnclick["downloadExcel()"],11,"⬇ Excel file");
+      place(byOnclick["downloadWord()"],12,"⬇ Word file");
+      place(byOnclick["downloadPDF()"],13,"⬇ PDF file");
+      place(byOnclick["downloadCSV()"],14,"⬇ Extract CSV");
+      place(byOnclick["downloadReportChartJPG()"],15,"⬇ JPG file");
+      var perfBtn=el("reportPerfDownloadBtn");
+      if(perfBtn){if(perfBtn.style.order!=="16")perfBtn.style.order=16;
+        if(!/Performance Excel/.test(perfBtn.textContent))
+          perfBtn.textContent="⬇ Performance Excel";}
+      var wa=el("waManager");
+      if(wa&&wa.style.order!=="21")wa.style.order=21;
+      place(byOnclick["shareWhatsApp()"],22,"💬 Send WhatsApp");
+    }
+    /* Separate-share panel: collapsed, clear heading */
+    var panel=el("reportEachPanel");
+    if(panel){
+      if(!panel.dataset.repOpen)panel.classList.add("rep-collapsed");
+      var ph=panel.querySelector("h3");
+      if(ph){
+        var open=!panel.classList.contains("rep-collapsed");
+        var want='<span>Share one data separately — Absent / Week Off / Sick / Break…</span>'+
+          '<span class="rep-toggle">'+(open?"Hide ▲":"Show ▼")+"</span>";
+        if(ph.innerHTML!==want)ph.innerHTML=want;
+        if(ph.getAttribute("onclick")!=="repToggleEach()")
+          ph.setAttribute("onclick","repToggleEach()");
+      }
+      var pn=panel.querySelector("p.note");
+      if(pn)setText(pn,"Same date / section / staff selection above. PDF / JPG / Excel / Print — file only, no link.");
+    }
+    /* Empty graph cards: hide when real cards exist */
+    var chart=el("reportChart");
+    if(chart){
+      var cards=Array.prototype.slice.call(chart.querySelectorAll(".gf-card"));
+      var real=cards.filter(function(c){return !c.querySelector(".gf-empty")});
+      var empties=cards.filter(function(c){return c.querySelector(".gf-empty")&&
+        c.id!=="reportAiBasis"&&c.id!=="reportOverHeat"&&c.id!=="reportStarCard"});
+      empties.forEach(function(c,i){
+        c.style.display=(real.length||i>0)?"none":"";
+      });
+    }
+    /* Empty entry tables: hide heading + table (totals stay) */
+    ["entriesTable","perfEntriesTable","cashEntriesTable"].forEach(function(id){
+      var t=el(id);if(!t)return;
+      var wrap=t.closest?t.closest(".tblwrap"):t.parentElement;
+      var head=wrap?wrap.previousElementSibling:null;
+      var empty=!!t.querySelector("td.empty");
+      if(wrap)wrap.style.display=empty?"none":"";
+      if(head&&head.tagName==="H3")head.style.display=empty?"none":"";
+    });
+  }
+  window.syncReportsClear=sync;
+  var prevRenderReport=window.renderReport;
+  if(typeof prevRenderReport==="function"&&!prevRenderReport.__clearWrapped){
+    var wrapped=function(){
+      var r=prevRenderReport.apply(this,arguments);
+      try{sync()}catch(e){}
+      return r;
+    };
+    wrapped.__clearWrapped=true;
+    window.renderReport=wrapped;
+    try{eval("renderReport=window.renderReport")}catch(e){}
+  }
+  try{sync()}catch(e){}
+  setInterval(function(){try{sync()}catch(e){}},800);
+})();
+</script>
+
+<style id="side-menu-single-v10">
+/* SIDE_MENU_SINGLE_V10 — side menu overlap fix: buttons oru
+   column-il, full width, gap-ode; Time-um Reports-um orumichu
+   highlight aavilla. */
+@media(min-width:1024px){
+  .v2side{display:flex!important;flex-direction:column;gap:2px}
+  .v2side .v2logo{flex:none}
+  .v2side button{display:flex!important;width:100%!important;box-sizing:border-box;
+    position:static!important;margin:0!important;min-height:44px;align-items:center;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+.menudrawer .menusub button{position:static!important}
+@media print{.v2side{display:none!important}}
+</style>
+<script>
+/* SIDE_MENU_SINGLE_V10 — final guard: side menu / bottom bar /
+   drawer-il oru samayam oru highlight mathram, duplicate button
+   illa. Root v2SyncUI-um fix cheythittundu (Time+Reports randum
+   on aavunnathu nirthi); ee guard bakki timers-inem pidikkum. */
+(function(){
+  function isCS(){try{return typeof isCustomerService==="function"&&isCustomerService()}catch(e){return false}}
+  function wantNav(){
+    var sec=(typeof currentSection!=="undefined"&&currentSection)||"home";
+    var tab=(typeof currentTimeTab!=="undefined"&&currentTimeTab)||"dashboard";
+    if(sec==="time")return tab==="reports"?"reports":tab==="admin"?"admin":"time";
+    return sec;
+  }
+  function sync(){
+    var want=wantNav(),cs=isCS();
+    /* Desktop side menu */
+    var side=document.querySelector(".v2side");
+    if(side){
+      var seen={},picked=false;
+      side.querySelectorAll("button").forEach(function(b){
+        if(b.id==="v2sideLogout")return;
+        var nav=b.getAttribute("data-v2nav")||"";
+        var label=(b.textContent||"").replace(/\s+/g," ").trim().toLowerCase();
+        var dupKey=nav?("nav:"+nav):("label:"+label);
+        if(label&&seen[dupKey]){
+          if(b.style.display!=="none")b.style.display="none";
+          b.classList.remove("on");return;
+        }
+        if(label)seen[dupKey]=true;
+        var match=nav===want||
+          (want==="time"&&(label==="time"||label==="time management"))||
+          (want==="admin"&&label==="admin panel")||
+          (want==="cash"&&label.indexOf("cash")===0);
+        var on=!!match&&!picked&&b.style.display!=="none";
+        if(on)picked=true;
+        if(b.classList.contains("on")!==on)b.classList.toggle("on",on);
+      });
+    }
+    /* Phone bottom bar: CS-inu performance button = Reports */
+    var bottomWant=(cs&&want==="reports")?"performance":want;
+    document.querySelectorAll(".v2bottom [data-v2nav]").forEach(function(b){
+      var n=b.getAttribute("data-v2nav");
+      var on=n===bottomWant||
+        (n==="more"&&["cash","reports","admin","manual"].indexOf(want)>=0&&!cs);
+      if(b.classList.contains("on")!==on)b.classList.toggle("on",on);
+    });
+    /* Drawer sub-menu: Time Board / Reports / Admin onnu mathram */
+    var tab=(typeof currentTimeTab!=="undefined"&&currentTimeTab)||"dashboard";
+    var sec=(typeof currentSection!=="undefined"&&currentSection)||"home";
+    ["dashboard","manual","reports","admin"].forEach(function(x){
+      var b=document.getElementById("menusub-"+x);if(!b)return;
+      var on=sec==="time"&&tab===x;
+      if(b.classList.contains("on")!==on)b.classList.toggle("on",on);
+    });
+  }
+  window.syncSideMenuSingle=sync;
+  try{sync()}catch(e){}
+  setInterval(function(){try{sync()}catch(e){}},400);
 })();
 </script>
 
