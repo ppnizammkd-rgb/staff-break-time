@@ -2319,7 +2319,7 @@ function addDutyStaffDirect(staffId){
 function dutyStatusSelectHtml(staffId){
   var mark=dutyStatusMarkFor(staffId);
   return '<select aria-label="Mark status" style="width:auto;padding:5px 7px;font-size:13px" onchange="if(this.value===\'DUTY\'){markDutyStatus(\''+staffId+'\',\'DUTY\',\'\')}else{openDutyStatusModal(\''+staffId+'\',this.value)}this.value=\'\'">'+
-    '<option value="">'+(mark?"Change status…":"Mark status…")+'</option>'+
+    '<option value="">'+(mark?esc(dutyStatusLabel(mark.status)):"Mark status…")+'</option>'+
     '<option value="DUTY">✅ Duty</option>'+
     '<option value="ABSENT">Absent</option>'+
     '<option value="SICK LEAVE">Sick Leave</option><option value="OFF">Week Off</option>'+
@@ -2797,7 +2797,7 @@ function renderDashboard(){
       idBox.innerHTML=idMatches.length?'<div class="ok" style="margin-top:12px"><b>🔎 Staff search (ID or name)</b>'+idMatches.map(function(s){
         var onDuty=active.some(function(x){return x.id===s.id}),_mark=dutyStatusMarkFor(s.id);
         return '<div class="row" style="justify-content:space-between;margin-top:8px;align-items:center"><span><b>'+esc(s.name)+'</b>'+(s.staffId?' · ID '+esc(s.staffId):' · No ID')+' · '+esc(sectionOf(s).name)+' · '+(onDuty?'<b>On duty today</b>':_mark?'<span class="badge '+dutyStatusBadgeClass(_mark.status)+'">'+esc(dutyStatusLabel(_mark.status))+'</span>'+(_mark.explanation?' <span class="note">Explanation: '+esc(_mark.explanation)+'</span>':""):esc(todayScheduleStatusForStaff(s)))+'</span>'+
-          (isCustomerService()?'':(onDuty||_mark)?dutyStatusSelectHtml(s.id):'<button class="btn green sm" onclick="addDutyStaffDirect(\''+s.id+'\')">➕ Add to Duty</button>')+'</div>';
+          ((onDuty||_mark)?dutyStatusSelectHtml(s.id):'<button class="btn green sm" onclick="addDutyStaffDirect(\''+s.id+'\')">➕ Add to Duty</button>')+'</div>';
       }).join("")+'</div>':"";
     }else idBox.innerHTML="";
   }
@@ -2837,12 +2837,16 @@ function renderDashboard(){
     var totals='<div class="totals">Today — '+activityTypes().map(function(a){return esc(a.name)+": <b>"+fmtDur(t[a.id]||0)+"</b> / "+fmtDur(allowanceForType(s.id,a.id))}).join(" • ")+
       breakProgressHtml(s.id,dutyTodayKey())+"</div>"+
       overTypes.map(function(a){return overDetailHtml(s.id,a.id,dutyTodayKey(),dutyTodayKey())}).join("");
-    var acts=(mark&&!onDuty)?(canAct()?'<div class="actions"><button class="btn green full" onclick="openDutyStatusModal(\''+s.id+'\',\'DUTY\')">✅ Back to Duty</button></div>':'<div class="actions"><div class="note" style="text-align:center;padding:6px">'+esc(dutyStatusLabel(mark.status))+' today</div></div>'):!canAct()?'<div class="actions"><div class="note" style="text-align:center;padding:6px">🔒 Login to note time</div></div>':om?
+    /* Week Off / Annual / Sick / Absent etc.: no big Back-to-Duty
+       button. Staff stays in that status option (badge + status
+       select below showing the current status); duty-il aakkan
+       status filter-il ✅ Duty select cheythal mathram maarum. */
+    var acts=(mark&&!onDuty)?(canAct()?"":'<div class="actions"><div class="note" style="text-align:center;padding:6px">'+esc(dutyStatusLabel(mark.status))+' today</div></div>'):!canAct()?'<div class="actions"><div class="note" style="text-align:center;padding:6px">🔒 Login to note time</div></div>':om?
       '<div class="actions"><button class="btn green full" onclick="cameBack(\''+s.id+'\')">↩ Came Back from '+activityLabel(om.type)+' — '+fmtTime(new Date().toISOString())+"</button></div>":
       '<div class="actions">'+activityTypes().map(function(a){
         return '<button class="btn" style="background:'+activityColor(a.id)+'" onclick="goOut(\''+s.id+'\',\''+a.id+'\')">'+esc(a.icon||"")+" "+esc(a.name)+"</button>";
       }).join("")+"</div>";
-    var markRow=(canAct()&&!isCustomerService())?'<div class="row" style="margin-top:7px;justify-content:flex-end">'+dutyStatusSelectHtml(s.id)+"</div>":"";
+    var markRow=canAct()?'<div class="row" style="margin-top:7px;justify-content:flex-end">'+dutyStatusSelectHtml(s.id)+"</div>":"";
     return '<div class="staffcard'+(over?" over":"")+((mark&&!onDuty)?" marked":"")+'"'+(om?' style="border-left:4px solid '+activityColor(om.type)+'"':"")+'>'+head+mid+explainHtml+totals+acts+markRow+"</div>";
   }).join("");
   updateTimers();
