@@ -470,6 +470,7 @@ body:has(.modal.open) .v2bottom{display:none}
   <button id="sec-cash" onclick="showSection('cash')">💵 Cash Card Difference</button>
   <button id="sec-schedule" onclick="showSection('schedule')">📅 Schedule</button>
   <button id="sec-performance" onclick="showSection('performance')">🏆 Staff Performance</button>
+  <button id="sec-attendance" onclick="showAttendance()">🗓️ Attendance &amp; Leave</button>
 </nav>
 <!-- APP -->
 <main id="appView">
@@ -589,6 +590,7 @@ body:has(.modal.open) .v2bottom{display:none}
   <section id="view-schedule" class="hidden"></section>
   <!-- STAFF PERFORMANCE (ranking public; details Supervisor/Admin only) -->
   <section id="view-performance" class="hidden"></section>
+  <section id="view-attendance" class="hidden"><div id="attendance-root"></div></section>
 </main>
 
 <footer>
@@ -16090,6 +16092,216 @@ window.dashShiftFilter=function(mode,btn){
     var isM=seg.classList.contains("m");
     seg.style.display=(mode==="both"||(mode==="m"&&isM)||(mode==="e"&&!isM))?"":"none";
   });
+};
+</script>
+<style>.att-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.att-head h2{flex:1}
+.att-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:12px 0}
+.att-card{background:#fff;border:1px solid #e4e7ec;border-radius:12px;padding:14px}.att-card b{display:block;font-size:26px;color:#123a7a}
+.att-chart div{display:grid;grid-template-columns:150px 1fr 36px;gap:8px;align-items:center;margin:4px 0}
+.att-chart i{display:block;height:12px;background:#2e90fa;border-radius:99px;min-width:2px}
+.att-tools{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.att-tools input,.att-tools select,.att-table input,.att-table select{padding:8px;border:1px solid #d0d5dd;border-radius:8px}
+.att-scroll{overflow:auto}.att-table{border-collapse:collapse;width:100%;min-width:860px;background:#fff}
+.att-table th,.att-table td{border-bottom:1px solid #eaecf0;padding:8px;text-align:left;vertical-align:top}
+.att-err{color:#b42318}.att-ok{color:#067647}
+.st-Present{background:#dcfae6}.st-Absent{background:#fee4e2}.st-Sick-Leave{background:#ffe6d5}
+.st-Week-Off{background:#e0eaff}.st-Pending-Off{background:#fef0c7}
+@media(max-width:640px){.att-chart div{grid-template-columns:105px 1fr 30px}.att-tools>*{flex:1 1 42%}}
+@media print{button,.att-tools{display:none}}
+</style>
+<script>/* Staff Hub Attendance & Leave module. Requires window.STAFFHUB_V2_AUTH {url,anonKey}
+   and supabase-attendance.sql run in that project. No localStorage database:
+   session token only (existing StaffHubAuth key); all records live in Supabase. */
+(function(g){
+"use strict";
+var STATUSES=["Present","Absent","Sick Leave","Week Off","Pending Off","Annual Leave","Other Approved Leave"];
+var SHIFTS=["Morning","Evening","Both","Off"];
+var MANAGERS=["main","admin","sub","supervisor","manager"];
+function summarize(rows){var m={};rows.forEach(function(r){var s=m[r.staff_id]||(m[r.staff_id]={staff_id:r.staff_id,staff_name:r.staff_name,department:r.department||"",working:0,present:0,absent:0,sick:0,weekOff:0,pendingOff:0,otherLeave:0,total:0});
+ s.total++; if(r.status==="Present"){s.present++;s.working++} else if(r.status==="Absent")s.absent++;
+ else if(r.status==="Sick Leave")s.sick++; else if(r.status==="Week Off")s.weekOff++;
+ else if(r.status==="Pending Off")s.pendingOff++; else s.otherLeave++;});
+ return Object.keys(m).map(function(k){var s=m[k];var denom=s.present+s.absent+s.sick;
+  s.attendancePct=denom?Math.round(s.present/denom*1000)/10:0;return s})
+  .sort(function(a,b){return a.staff_name.localeCompare(b.staff_name)});}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function today(){return new Date().toISOString().slice(0,10)}
+if(typeof module!=="undefined"&&module.exports){module.exports={summarize:summarize,STATUSES:STATUSES};return;}
+
+var cfg=g.STAFFHUB_V2_AUTH||{}, root=null, profile=null, staff=[], rows=[], sick=[], docs=[];
+var state={date:today(),from:today().slice(0,8)+"01",to:today(),q:"",dept:"",dirty:{}};
+function session(){try{return JSON.parse(localStorage.getItem("staffhub.v2.session")||"null")}catch(e){return null}}
+function headers(x){var s=session(),h={apikey:cfg.anonKey,"Content-Type":"application/json"};
+ if(s)h.Authorization="Bearer "+s.access_token; if(x)for(var k in x)h[k]=x[k]; return h;}
+async function api(path,opts){opts=opts||{};var r=await fetch(cfg.url+path,{method:opts.method||"GET",
+ headers:headers(opts.headers),body:opts.raw?opts.body:(opts.body?JSON.stringify(opts.body):undefined)});
+ var t=await r.text(),d=null;try{d=t?JSON.parse(t):null}catch(e){}
+ if(!r.ok){var msg=(d&&(d.message||d.msg||d.hint))||("HTTP "+r.status);
+  if(r.status===404||/relation|does not exist|schema cache/i.test(msg))
+   msg="Attendance tables not found. Run supabase-attendance.sql in Supabase SQL Editor first. ("+msg+")";
+  throw new Error(msg);} return d;}
+function detectStaff(){var cands=[g.state&&g.state.staff,g.DB&&g.DB.staff,g.staffList,g.allStaff];
+ for(var i=0;i<cands.length;i++)if(Array.isArray(cands[i])&&cands[i].length)
+  return cands[i].filter(function(s){return s&&s.active!==false}).map(function(s){
+   return{staff_id:String(s.id||s.staff_id||s.staffId||""),staff_name:s.name||s.staff_name||"",
+    department:s.section||s.department||""}}).filter(function(s){return s.staff_id&&s.staff_name});
+ return [];}
+async function loadProfile(){var s=session();if(!s)return null;
+ var r=await api("/rest/v1/profiles?id=eq."+s.user.id+"&select=id,role,username,active");
+ profile=r&&r[0];if(!profile||profile.active===false)throw new Error("No active profile. Ask Admin.");
+ if(MANAGERS.indexOf(String(profile.role).toLowerCase())<0)
+  throw new Error("Attendance is for Admin / Supervisor only. Your role: "+profile.role);
+ return profile;}
+async function loadAll(){staff=detectStaff();
+ rows=await api("/rest/v1/daily_attendance?attendance_date=gte."+state.from+
+  "&attendance_date=lte."+state.to+"&select=*&order=attendance_date.asc,staff_name.asc&limit=10000");
+ sick=await api("/rest/v1/sick_leave_records?select=*&order=sick_start_date.desc&limit=1000");
+ docs=await api("/rest/v1/sick_leave_documents?select=*&order=uploaded_at.desc&limit=1000");
+ if(!staff.length){var seen={};rows.forEach(function(r){seen[r.staff_id]={staff_id:r.staff_id,staff_name:r.staff_name,department:r.department}});staff=Object.values(seen);}}
+function rowFor(id){return rows.find(function(r){return r.staff_id===id&&r.attendance_date===state.date})||{}}
+function opts(list,val){return list.map(function(x){return'<option'+(x===val?" selected":"")+'>'+x+'</option>'}).join("")}
+function render(){if(!root)return;
+ if(!profile){root.innerHTML='<div class="att-card"><h2>Supervisor Login</h2><p>Use your Staff Hub supervisor username and password.</p>'+
+  '<input id="att-user" placeholder="Username" autocomplete="username"> <input id="att-pass" type="password" placeholder="Password" autocomplete="current-password"> '+
+  '<button id="att-login">Login</button><p id="att-msg" class="att-err"></p></div>';
+  root.querySelector("#att-login").onclick=login;return;}
+ var day=rows.filter(function(r){return r.attendance_date===state.date});
+ function count(st){return day.filter(function(r){return r.status===st}).length}
+ var pct=day.length?Math.round(count("Present")/day.length*100):0;
+ var depts=[...new Set(staff.map(function(s){return s.department}).filter(Boolean))];
+ var list=staff.filter(function(s){return(!state.dept||s.department===state.dept)&&
+  (s.staff_name+" "+s.staff_id).toLowerCase().includes(state.q.toLowerCase())});
+ var sum=summarize(rows.filter(function(r){return r.attendance_date>=state.from&&r.attendance_date<=state.to}));
+ root.innerHTML=
+ '<div class="att-head"><h2>Attendance & Leave</h2><span>'+esc(profile.username||profile.role)+' ('+esc(profile.role)+')</span> <button id="att-out">Logout</button></div>'+
+ '<div class="att-cards">'+[["Total Staff",staff.length],["Present Today",count("Present")],["Absent",count("Absent")],
+  ["Sick Leave",count("Sick Leave")],["Week Off",count("Week Off")],["Pending Off",count("Pending Off")],["Attendance %",pct+"%"]]
+  .map(function(c){return'<div class="att-card"><b>'+c[1]+'</b><span>'+c[0]+'</span></div>'}).join("")+'</div>'+
+ '<div class="att-chart">'+STATUSES.map(function(st){var n=count(st);return'<div><span>'+st+'</span><i style="width:'+(day.length?n/day.length*100:0)+'%"></i><b>'+n+'</b></div>'}).join("")+'</div>'+
+ '<h3>Daily Attendance</h3><div class="att-tools"><input type="date" id="att-date" value="'+state.date+'">'+
+ '<input id="att-q" placeholder="Search name / ID" value="'+esc(state.q)+'"><select id="att-dept"><option value="">All Departments</option>'+
+ depts.map(function(d){return'<option'+(d===state.dept?" selected":"")+'>'+esc(d)+'</option>'}).join("")+'</select>'+
+ '<select id="att-bulk-status">'+opts(STATUSES,"Present")+'</select><select id="att-bulk-shift">'+opts(SHIFTS,"Morning")+'</select>'+
+ '<button id="att-bulk">Apply to shown</button><button id="att-save">Save Changes</button></div><p id="att-msg"></p>'+
+ '<div class="att-scroll"><table class="att-table"><thead><tr><th>Staff</th><th>Status</th><th>Shift</th><th>Start</th><th>End</th><th>Hours</th><th>Remarks</th><th></th></tr></thead><tbody>'+
+ list.map(function(s){var r=rowFor(s.staff_id),d=state.dirty[s.staff_id]||{};
+  var v=function(k,def){return d[k]!==undefined?d[k]:(r[k]!==undefined&&r[k]!==null?r[k]:def)};
+  return'<tr data-id="'+esc(s.staff_id)+'"><td><b>'+esc(s.staff_name)+'</b><br><small>'+esc(s.staff_id)+' · '+esc(s.department)+'</small></td>'+
+  '<td><select data-f="status" class="st-'+String(v("status","Present")).replace(/ /g,"-")+'">'+opts(STATUSES,v("status","Present"))+'</select></td>'+
+  '<td><select data-f="shift">'+opts(SHIFTS,v("shift","Morning"))+'</select></td>'+
+  '<td><input type="time" data-f="duty_start" value="'+esc(String(v("duty_start","")).slice(0,5))+'"></td>'+
+  '<td><input type="time" data-f="duty_end" value="'+esc(String(v("duty_end","")).slice(0,5))+'"></td>'+
+  '<td><input type="number" step="0.5" min="0" max="24" data-f="working_hours" value="'+esc(v("working_hours",""))+'"></td>'+
+  '<td><input data-f="remarks" value="'+esc(v("remarks",""))+'"></td>'+
+  '<td>'+(v("status","")==="Pending Off"?'<button data-convert="1">Convert to Week Off</button>':"")+'</td></tr>'}).join("")+
+ '</tbody></table></div>'+(staff.length?"":'<p class="att-err">No staff list detected from existing app. Integration must pass getStaff() — see INTEGRATION.md.</p>')+
+ '<h3>Sick Leave</h3><div class="att-tools"><select id="sl-staff">'+staff.map(function(s){return'<option value="'+esc(s.staff_id)+'">'+esc(s.staff_name)+' ('+esc(s.staff_id)+')</option>'}).join("")+'</select>'+
+ '<input type="date" id="sl-from" value="'+state.date+'"><input type="date" id="sl-to" value="'+state.date+'">'+
+ '<input id="sl-reason" placeholder="Reason / remarks"><input type="file" id="sl-file" accept=".pdf,.jpg,.jpeg,.png">'+
+ '<button id="sl-add">Add Sick Leave</button></div><div class="att-scroll"><table class="att-table"><thead><tr><th>Staff</th><th>Sick Dates</th><th>Days</th><th>Reason</th><th>Certificate (upload date)</th><th>Status</th><th></th></tr></thead><tbody>'+
+ sick.map(function(r){var ds=docs.filter(function(d){return d.sick_leave_id===r.id});
+  return'<tr><td>'+esc(r.staff_name)+'<br><small>'+esc(r.staff_id)+'</small></td><td>'+r.sick_start_date+' → '+r.sick_end_date+'</td><td>'+r.total_days+'</td><td>'+esc(r.reason)+'</td><td>'+
+  ds.map(function(d){return'<button data-doc="'+esc(d.storage_path)+'">'+esc(d.file_name)+'</button><br><small>Uploaded '+new Date(d.uploaded_at).toLocaleString()+'</small>'}).join("<br>")+
+  '</td><td>'+r.approval_status+'</td><td><button data-approve="'+r.id+'">Approve</button> <button data-reject="'+r.id+'">Reject</button></td></tr>'}).join("")+
+ '</tbody></table></div>'+
+ '<h3>Staff Summary</h3><div class="att-tools"><button data-preset="daily">Daily</button><button data-preset="weekly">Weekly</button>'+
+ '<button data-preset="monthly">Monthly</button><input type="date" id="att-from" value="'+state.from+'"><input type="date" id="att-to" value="'+state.to+'">'+
+ '<button id="att-range">Apply Range</button><button id="att-csv">Excel (CSV)</button><button id="att-pdf">PDF</button></div>'+
+ '<div class="att-scroll"><table class="att-table" id="att-summary"><thead><tr><th>Staff</th><th>Dept</th><th>Working</th><th>Present</th><th>Absent</th><th>Sick</th><th>Week Off</th><th>Pending Off</th><th>Other Leave</th><th>%</th></tr></thead><tbody>'+
+ sum.map(function(s){return'<tr><td>'+esc(s.staff_name)+'<br><small>'+esc(s.staff_id)+'</small></td><td>'+esc(s.department)+'</td><td>'+s.working+'</td><td>'+s.present+'</td><td>'+s.absent+'</td><td>'+s.sick+'</td><td>'+s.weekOff+'</td><td>'+s.pendingOff+'</td><td>'+s.otherLeave+'</td><td>'+s.attendancePct+'%</td></tr>'}).join("")+
+ '</tbody></table></div>';
+ bind(sum);}
+function msg(t,err){var e=root.querySelector("#att-msg");if(e){e.textContent=t;e.className=err?"att-err":"att-ok"}}
+async function refresh(){try{await loadAll();render()}catch(e){render();msg(e.message,true)}}
+async function login(){var u=root.querySelector("#att-user").value.trim(),p=root.querySelector("#att-pass").value;
+ var email=u.includes("@")?u:(/^\d+$/.test(u)?"staff-"+u+"@staffhub.local":u.toLowerCase()+"@staffhub.local");
+ try{var s=await api("/auth/v1/token?grant_type=password",{method:"POST",body:{email:email,password:p}});
+  localStorage.setItem("staffhub.v2.session",JSON.stringify(s));await loadProfile();await refresh();}
+ catch(e){msg(e.message,true)}}
+function collect(id){var s=staff.find(function(x){return x.staff_id===id}),r=rowFor(id),d=state.dirty[id]||{};
+ var out={staff_id:id,staff_name:s.staff_name,department:s.department,attendance_date:state.date,
+  status:d.status||r.status||"Present",shift:d.shift||r.shift||"Morning",
+  duty_start:(d.duty_start!==undefined?d.duty_start:r.duty_start)||null,
+  duty_end:(d.duty_end!==undefined?d.duty_end:r.duty_end)||null,
+  working_hours:(d.working_hours!==undefined?d.working_hours:r.working_hours)||null,
+  remarks:d.remarks!==undefined?d.remarks:(r.remarks||""),updated_by:profile.id};
+ if(out.working_hours!=="")out.working_hours=Number(out.working_hours);else out.working_hours=null;return out;}
+async function save(ids){var payload=ids.map(collect);
+ await api("/rest/v1/daily_attendance?on_conflict=staff_id,attendance_date",{method:"POST",
+  headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:payload});
+ ids.forEach(function(id){delete state.dirty[id]});await refresh();msg("Saved "+payload.length+" record(s) to Supabase.");}
+function bind(sum){var q=function(s){return root.querySelector(s)},qa=function(s){return[...root.querySelectorAll(s)]};
+ q("#att-out").onclick=async function(){try{await api("/auth/v1/logout",{method:"POST"})}catch(e){}
+  localStorage.removeItem("staffhub.v2.session");profile=null;render()};
+ q("#att-date").onchange=function(e){state.date=e.target.value;state.dirty={};
+  if(state.date<state.from||state.date>state.to){state.from=state.date.slice(0,8)+"01";state.to=state.date;refresh()}else render()};
+ q("#att-q").oninput=function(e){state.q=e.target.value;render();var i=q("#att-q");i.focus();i.setSelectionRange(i.value.length,i.value.length)};
+ q("#att-dept").onchange=function(e){state.dept=e.target.value;render()};
+ qa(".att-table tbody tr[data-id] [data-f]").forEach(function(el){el.onchange=function(){
+  var id=el.closest("tr").dataset.id;(state.dirty[id]=state.dirty[id]||{})[el.dataset.f]=el.value;}});
+ qa("[data-convert]").forEach(function(b){b.onclick=async function(){var id=b.closest("tr").dataset.id;
+  (state.dirty[id]=state.dirty[id]||{}).status="Week Off";
+  (state.dirty[id]).shift="Off";try{await save([id])}catch(e){msg(e.message,true)}}});
+ q("#att-bulk").onclick=function(){qa("tr[data-id]").forEach(function(tr){var id=tr.dataset.id;
+  state.dirty[id]=Object.assign(state.dirty[id]||{},{status:q("#att-bulk-status").value,shift:q("#att-bulk-shift").value})});render()};
+ q("#att-save").onclick=async function(){var ids=Object.keys(state.dirty);
+  if(!ids.length){msg("No changes to save.");return}try{await save(ids)}catch(e){msg(e.message,true)}};
+ q("#sl-add").onclick=addSick;
+ qa("[data-approve],[data-reject]").forEach(function(b){b.onclick=async function(){
+  var id=b.dataset.approve||b.dataset.reject;
+  try{await api("/rest/v1/sick_leave_records?id=eq."+id,{method:"PATCH",headers:{Prefer:"return=minimal"},
+   body:{approval_status:b.dataset.approve?"Approved":"Rejected",approved_by:profile.id}});refresh()}
+  catch(e){msg(e.message,true)}}});
+ qa("[data-doc]").forEach(function(b){b.onclick=async function(){try{
+  var d=await api("/storage/v1/object/sign/sick-certificates/"+b.dataset.doc,{method:"POST",body:{expiresIn:300}});
+  window.open(cfg.url+"/storage/v1"+d.signedURL,"_blank")}catch(e){msg(e.message,true)}}});
+ qa("[data-preset]").forEach(function(b){b.onclick=function(){var t=new Date(state.date+"T00:00:00");
+  if(b.dataset.preset==="daily"){state.from=state.to=state.date}
+  else if(b.dataset.preset==="weekly"){var d=new Date(t);d.setDate(d.getDate()-((d.getDay()+6)%7));
+   state.from=d.toISOString().slice(0,10);d.setDate(d.getDate()+6);state.to=d.toISOString().slice(0,10)}
+  else{state.from=state.date.slice(0,8)+"01";state.to=new Date(t.getFullYear(),t.getMonth()+1,0).toISOString().slice(0,10)}
+  refresh()}});
+ q("#att-range").onclick=function(){state.from=q("#att-from").value;state.to=q("#att-to").value;refresh()};
+ q("#att-csv").onclick=function(){var csv="Staff ID,Staff,Department,Working,Present,Absent,Sick,Week Off,Pending Off,Other Leave,Attendance %\n"+
+  sum.map(function(s){return[s.staff_id,s.staff_name,s.department,s.working,s.present,s.absent,s.sick,s.weekOff,s.pendingOff,s.otherLeave,s.attendancePct]
+   .map(function(x){return'"'+String(x).replace(/"/g,'""')+'"'}).join(",")}).join("\n");
+  download(new Blob([csv],{type:"text/csv"}),"attendance-summary.csv")};
+ q("#att-pdf").onclick=function(){var w=window.open("","_blank");
+  w.document.write("<title>Attendance Summary</title><h2>Attendance Summary "+state.from+" to "+state.to+"</h2>"+
+   q("#att-summary").outerHTML);w.document.close();w.print()};}
+function download(blob,name){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+async function addSick(){var id=root.querySelector("#sl-staff").value,
+ s=staff.find(function(x){return x.staff_id===id}),f=root.querySelector("#sl-file").files[0];
+ try{if(f&&!/^(application\/pdf|image\/jpeg|image\/png)$/.test(f.type))throw new Error("Only PDF, JPG, PNG allowed.");
+  if(f&&f.size>10485760)throw new Error("File must be under 10 MB.");
+  var rec=await api("/rest/v1/sick_leave_records",{method:"POST",headers:{Prefer:"return=representation"},
+   body:{staff_id:id,staff_name:s.staff_name,department:s.department,
+    sick_start_date:root.querySelector("#sl-from").value,sick_end_date:root.querySelector("#sl-to").value,
+    reason:root.querySelector("#sl-reason").value,created_by:profile.id}});
+  if(f){var path=profile.id+"/"+Date.now()+"-"+f.name.replace(/[^\w.\-]/g,"_");
+   await api("/storage/v1/object/sick-certificates/"+path,{method:"POST",raw:true,body:f,
+    headers:{"Content-Type":f.type,"x-upsert":"false"}});
+   await api("/rest/v1/sick_leave_documents",{method:"POST",headers:{Prefer:"return=minimal"},
+    body:{sick_leave_id:rec[0].id,storage_path:path,file_name:f.name,mime_type:f.type,file_size:f.size,uploaded_by:profile.id}});}
+  await refresh();msg("Sick leave saved.");}catch(e){msg(e.message,true)}}
+g.StaffHubAttendance={mount:async function(el,opts){root=typeof el==="string"?document.querySelector(el):el;
+ if(opts&&opts.getStaff){var gs=opts.getStaff;detectStaff=function(){return gs()||[]}}
+ if(!cfg.url||!cfg.anonKey){root.innerHTML='<p class="att-err">Supabase v2 config missing.</p>';return}
+ try{if(session())await loadProfile()}catch(e){profile=null;render();msg(e.message,true);return}
+ if(profile)await refresh();else render();}};
+})(typeof window!=="undefined"?window:globalThis);
+</script>
+<script>
+window.showAttendance=function(){
+  document.querySelectorAll('main section').forEach(function(s){s.classList.add('hidden')});
+  var v=document.getElementById('view-attendance'); if(v)v.classList.remove('hidden');
+  document.querySelectorAll('nav.sections button').forEach(function(b){b.classList.toggle('on',b.id==='sec-attendance')});
+  if(window.StaffHubAttendance) StaffHubAttendance.mount('#attendance-root',{getStaff:function(){
+    try{ return (state.staff||[]).filter(function(s){return s.active!==false}).map(function(s){
+      var sec=(state.sections||[]).find(function(x){return x.id===s.sectionId});
+      return {staff_id:String(s.staffId||s.id),staff_name:s.name,department:sec?sec.name:''};
+    }); }catch(e){ return []; }
+  }});
+  window.scrollTo({top:0,behavior:'smooth'});
 };
 </script>
 </body>
